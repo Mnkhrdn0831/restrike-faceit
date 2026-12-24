@@ -143,7 +143,17 @@ input,select,textarea{font-size:16px!important}
 /* Member directory */
 .member-row{align-items:center;gap:12px}.member-row .social-player{min-width:0;flex:1}.member-row .social-player strong{display:block;overflow-wrap:anywhere}.member-row .role-badge{display:inline-flex;margin:5px 0 0}.member-role-select{max-width:130px;background:#211b2c;color:#fff;border:1px solid #76517f;border-radius:8px;padding:9px;font-weight:700}.member-row .social-avatar{flex:0 0 38px}
 
+
 /* Discord-only authentication: prevent author form styles from overriding the hidden attribute. */
 #authForm[hidden], .auth-divider[hidden] { display: none !important; }
 #authForm { display: none !important; }
 #discordLoginButton { display: block; width: 100%; margin-top: 24px; }
+
+
+/* Notifications center */
+.notification-nav{position:relative}.notification-badge{margin-left:auto;min-width:21px;padding:3px 6px;border-radius:99px;background:#ff2b9d;color:#fff;font-size:10px;text-align:center;box-shadow:0 0 12px #ff2b9d66}
+.notification-actions{display:flex;gap:8px;flex-wrap:wrap}.notification-row{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid #494052;border-radius:12px;background:#17141d;margin:8px 0}.notification-row.is-unread{border-color:#b52d87;background:linear-gradient(100deg,#32152b,#19151f)}.notification-icon{flex:0 0 38px;height:38px;display:grid;place-items:center;border-radius:10px;background:#39203d;color:#ff65bd;font-weight:900;font-size:12px}.notification-copy{min-width:0;flex:1}.notification-copy strong{display:block;color:#fff}.notification-copy p{margin:5px 0;color:#d4ced9;overflow-wrap:anywhere}.notification-copy small{color:#9992a0}.notification-row-actions{display:flex;gap:5px;flex-wrap:wrap}.notification-row-actions button{white-space:nowrap}.notification-row.is-read{opacity:.72}.notification-list{gap:8px}
+@media(max-width:600px){.notification-row{flex-wrap:wrap}.notification-row-actions{width:100%;justify-content:flex-end}.notification-actions{width:100%}}
+
+/* Friend avatars */
+.social-avatar{overflow:hidden;display:grid;place-items:center}.social-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
