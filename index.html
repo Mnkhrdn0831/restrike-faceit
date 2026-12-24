@@ -229,7 +229,16 @@
 
       <section class="dash-view" data-view="ranking" hidden>
         <div class="dash-section-intro"><span class="eyebrow">THE CLIMB STARTS HERE</span><h2>GLOBAL <em>RANKINGS</em></h2><p>Top RE:STRIKE competitors.</p></div>
-        <div class="dash-panel"><div class="ranking-empty"><strong>LEADERBOARD</strong><p>Rankings will appear here when verified match results and ELO updates are connected.</p></div></div>
+        <div class="dash-panel leaderboard-panel">
+          <div class="leaderboard-toolbar"><span>TOP PLAYERS</span><button class="btn btn-ghost social-small" id="refreshLeaderboard" type="button">REFRESH ↻</button></div>
+          <div id="leaderboardMessage" class="dash-note" aria-live="polite">Loading global rankings…</div>
+          <div class="leaderboard-table-wrap">
+            <table class="leaderboard-table">
+              <thead><tr><th>#</th><th>PLAYER</th><th>RANK</th><th>ELO</th><th>COUNTRY</th></tr></thead>
+              <tbody id="leaderboardRows"><tr><td colspan="5">Loading leaderboard…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <section class="dash-view" data-view="matches" hidden>
