@@ -47,11 +47,59 @@
     const adminNav=$$('.dash-nav').find(b=>b.dataset.dashView==='admin');
     if(adminNav)adminNav.hidden=!['server_leader','staff','moderator','support'].includes(currentRole);
     const adminView=$('[data-view="admin"]');
-    if(adminView && currentRole==='server_leader'){
-      const note=adminView.querySelector('.ranking-empty p');
-      if(note)note.textContent='Server Leader access confirmed. Member management and role controls will be connected to the secure admin tools.';
+    if(adminView){
+      const canManage=['server_leader','staff','moderator','support'].includes(currentRole);
+      adminView.dataset.access=canManage?'granted':'denied';
+      if(canManage && currentUser) loadAdminMembers().catch(error=>showAdminMemberError(error));
     }
   }
+  const roleOptions=['member','support','moderator','staff','server_leader'];
+  let adminMembers=[];
+  function showAdminMemberError(error){
+    console.error('Admin member list:',error);
+    const status=$('#adminMemberStatus'); if(status)status.textContent=`Could not load members: ${error?.message||'Unknown error'}. Check profiles and user_roles SELECT policies.`;
+    const count=$('#adminMemberCount'); if(count)count.textContent='ERROR';
+  }
+  function renderAdminMembers(){
+    const list=$('#adminMemberList'),search=$('#adminMemberSearch'); if(!list)return;
+    const q=(search?.value||'').trim().toLowerCase();
+    const rows=adminMembers.filter(row=>`${row.display_name||''} ${row.username||''} ${row.id||''}`.toLowerCase().includes(q));
+    const count=$('#adminMemberCount'); if(count)count.textContent=`${adminMembers.length} MEMBERS`;
+    if(!rows.length){list.innerHTML='<p class="dash-note">No matching members found.</p>';return;}
+    list.innerHTML=rows.map(row=>{
+      const role=row.role||'member',name=playerLabel(row),canEdit=currentRole==='server_leader';
+      const selector=canEdit?`<select class="admin-role-select" data-role-user="${escapeHtml(row.id)}" aria-label="Role for ${escapeHtml(name)}">${roleOptions.map(option=>`<option value="${option}" ${option===role?'selected':''}>${option.replace('_',' ').toUpperCase()}</option>`).join('')}</select>`:`<span class="admin-role-readonly">${role.replace('_',' ').toUpperCase()}</span>`;
+      return `<article class="admin-member-row"><div class="social-avatar">${escapeHtml(name.slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(row.id)} · ${Number(row.elo||0)} ELO</small><div>${roleBadgeMarkup(role)}</div></div><div class="admin-role-control">${selector}</div></article>`;
+    }).join('');
+  }
+  async function loadAdminMembers(){
+    if(!supabaseClient||!currentUser)return;
+    const status=$('#adminMemberStatus'); if(status)status.textContent='Loading registered members…';
+    const {data:profiles,error:profileError}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country').limit(200);
+    if(profileError)throw profileError;
+    const {data:roles,error:roleError}=await supabaseClient.from('user_roles').select('user_id,role');
+    if(roleError)throw roleError;
+    const roleByUser=Object.fromEntries((roles||[]).map(item=>[item.user_id,item.role]));
+    adminMembers=(profiles||[]).map(profile=>({...profile,role:roleByUser[profile.id]||'member'}));
+    if(status)status.textContent='Registered player accounts. Role changes are available to the Server Leader only.';
+    renderAdminMembers();
+  }
+  async function changeMemberRole(userId,role,select){
+    if(currentRole!=='server_leader'){alert('Only the Server Leader can change roles.');return;}
+    if(!roleOptions.includes(role)){alert('Invalid role.');return;}
+    select.disabled=true;
+    try{
+      const {error}=await supabaseClient.from('user_roles').upsert({user_id:userId,role,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+      if(error)throw error;
+      const row=adminMembers.find(item=>item.id===userId); if(row)row.role=role;
+      renderAdminMembers();
+      const status=$('#adminMemberStatus'); if(status)status.textContent=`Role updated to ${role.replace('_',' ').toUpperCase()}.`;
+    }catch(error){
+      alert(`Role update failed: ${error.message}. Supabase RLS must allow Server Leader role management.`);
+      select.value=adminMembers.find(item=>item.id===userId)?.role||'member';
+    }finally{select.disabled=false;}
+  }
+
   function showDashboard(user){
     currentUser=user||null;
     const signed=Boolean(user);
@@ -230,8 +278,14 @@
   const closeDashMenu=()=>{dashSidebar?.classList.remove('is-open');dashBackdrop?.classList.remove('is-open');dashMenuToggle?.setAttribute('aria-expanded','false');};
   dashMenuToggle?.addEventListener('click',()=>{const open=!dashSidebar?.classList.contains('is-open');dashSidebar?.classList.toggle('is-open',open);dashBackdrop?.classList.toggle('is-open',open);dashMenuToggle.setAttribute('aria-expanded',String(open));});
   dashBackdrop?.addEventListener('click',closeDashMenu);
-  $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.dashView==='lobby' && $('#matchLobbyNav')?.hidden)return;showView(b.dataset.dashView);closeDashMenu();if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();}));
+  $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.dashView==='lobby' && $('#matchLobbyNav')?.hidden)return;showView(b.dataset.dashView);closeDashMenu();if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();if(b.dataset.dashView==='admin'&&['server_leader','staff','moderator','support'].includes(currentRole))loadAdminMembers().catch(showAdminMemberError);}));
   $('#refreshLeaderboard')?.addEventListener('click',loadLeaderboard);
+  $('#refreshAdminMembers')?.addEventListener('click',()=>loadAdminMembers().catch(showAdminMemberError));
+  $('#adminMemberSearch')?.addEventListener('input',renderAdminMembers);
+  $('#adminMemberList')?.addEventListener('change',event=>{
+    const select=event.target.closest('[data-role-user]'); if(!select)return;
+    changeMemberRole(select.dataset.roleUser,select.value,select);
+  });
   $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goView)));
   $('#dashLogout')?.addEventListener('click',signOut);
   $('#queueButton')?.addEventListener('click',()=>{
