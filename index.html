@@ -26,13 +26,8 @@
 
     <nav id="mainNav">
       <a class="active" href="#home">HOME</a>
-      <a href="#leaderboard">RANKINGS</a>
-      <a href="#matches">MATCHES</a>
+      <a href="#leaderboard">LEADERBOARD</a>
       <a href="#how">HOW TO PLAY</a>
-      <div class="mobile-auth-links">
-        <button class="nav-auth-login" type="button" data-open-auth="login">LOG IN</button>
-        <button class="nav-auth-register" type="button" data-open-auth="register">CREATE ACCOUNT ↗</button>
-      </div>
     </nav>
 
     <div class="top-actions">
@@ -44,25 +39,30 @@
   <main id="home">
     <section class="hero">
       <div class="hero-copy">
-        <div class="eyebrow"><i></i> WORLD COUNTER-STRIKE COMMUNITY</div>
-        <h1>WELCOME TO<br><em>RE:STRIKE.</em></h1>
-        <p>Find your team. Enter the arena.<br>Earn your place at the top.</p>
+        <div class="eyebrow"><i></i> THE COMPETITIVE ARENA FOR RE:STRIKE</div>
+        <h1>PROVE<br>YOUR <em>SKILL.</em></h1>
+        <p>Queue up. Face the best. Climb the ranks.<br>Every match is a chance to make your mark.</p>
 
         <div class="hero-actions">
-          <button class="btn btn-primary btn-large" type="button" data-open-auth="register">JOIN THE ARENA <span>↗</span></button>
+          <button class="btn btn-primary btn-large" type="button" data-open-auth="register">START PLAYING <span>↗</span></button>
           <a class="text-link" href="#leaderboard">VIEW RANKINGS <span>→</span></a>
         </div>
 
         <div class="hero-stats">
-          <div><strong>5v5</strong><small>TEAM COMPETITION</small></div>
-          <div><strong>ELO</strong><small>RANKED PROGRESSION</small></div>
-          <div><strong>EU</strong><small>REGIONAL COMMUNITY</small></div>
+          <div><strong>5v5</strong><small>COMPETITIVE</small></div>
+          <div><strong>24/7</strong><small>QUEUE ACCESS</small></div>
+          <div><strong>ELO</strong><small>RANKED SYSTEM</small></div>
         </div>
       </div>
 
-      <div class="hero-visual" role="img" aria-label="RE:STRIKE Counter-Strike community artwork">
-        <div class="arena-label"><span class="live-dot"></span> RE:STRIKE // EU COMMUNITY</div>
-        <div class="visual-bottom"><span>RE:STRIKE</span><span>CS2 · SEASON 01</span></div>
+      <div class="hero-visual">
+        <div class="visual-grid"></div>
+        <div class="arena-label"><span class="live-dot"></span> ARENA // ONLINE</div>
+        <div class="hero-emblem">R<span>:</span>S</div>
+        <div class="visual-bottom">
+          <span>RE:STRIKE ARENA</span>
+          <span>01 — COMPETITIVE</span>
+        </div>
       </div>
 
       <div class="hero-index">01 <span>/</span> 03</div>
@@ -120,14 +120,6 @@
       <p class="demo-note">DEMO DATA — live player rankings will appear when real match data is available.</p>
     </section>
 
-    <section class="section matches-section" id="matches">
-      <div class="section-head">
-        <div><div class="eyebrow">COMPETE WITH THE COMMUNITY</div><h2> MATCH <em>CENTER</em></h2></div>
-        <span class="coming-soon">MATCHMAKING IN DEVELOPMENT</span>
-      </div>
-      <div class="match-placeholder"><span class="match-pulse"></span><div><strong>THE ARENA IS GETTING READY.</strong><p>Live queues and verified match results will appear here when matchmaking is connected.</p></div></div>
-    </section>
-
     <section class="section steps" id="how">
       <div class="eyebrow">YOUR NEXT MATCH IS WAITING</div>
       <h2>THREE STEPS.<br><em>ONE GOAL.</em></h2>
@@ -152,6 +144,84 @@
     </section>
   </main>
 
+
+  <main id="dashboard" class="dashboard-shell" hidden>
+    <aside class="dash-sidebar">
+      <div class="dash-user">
+        <div class="dash-avatar" id="dashAvatar">R</div>
+        <div><strong id="dashNickname">PLAYER</strong><small>RE:STRIKE MEMBER</small></div>
+      </div>
+      <div class="dash-nav-label">COMPETE</div>
+      <button class="dash-nav active" data-dash-view="overview"><span>▦</span> Overview</button>
+      <button class="dash-nav" data-dash-view="play"><span>⚔</span> Play 5v5</button>
+      <button class="dash-nav" data-dash-view="party"><span>♟</span> Party / Lobby</button>
+      <div class="dash-nav-label">YOUR PROGRESS</div>
+      <button class="dash-nav" data-dash-view="ranking"><span>♛</span> Rankings</button>
+      <button class="dash-nav" data-dash-view="matches"><span>◷</span> Match history</button>
+      <button class="dash-nav" data-dash-view="profile"><span>◎</span> Profile</button>
+      <div class="dash-sidebar-bottom">
+        <span class="online-indicator"></span> SYSTEM ONLINE
+        <button id="dashLogout" class="dash-logout">LOG OUT ↗</button>
+      </div>
+    </aside>
+
+    <section class="dash-main">
+      <div class="dash-topline">
+        <div><span class="eyebrow"><i></i> RE:STRIKE COMPETITIVE</span><h1 id="dashPageTitle">PLAYER OVERVIEW</h1></div>
+        <div class="dash-top-user"><span class="online-indicator"></span><span id="dashEmail">SIGNED IN</span></div>
+      </div>
+
+      <section class="dash-view" data-view="overview">
+        <div class="dash-welcome">
+          <div><p class="dash-kicker">WELCOME TO THE ARENA</p><h2>READY TO <em>COMPETE?</em></h2><p>Your next match starts with one click. Build your team, enter the queue and climb the ladder.</p>
+            <button class="btn btn-primary btn-large" data-go-view="play">FIND A MATCH ↗</button>
+          </div>
+          <div class="dash-rank-card"><span>YOUR CURRENT RANK</span><strong>UNRANKED</strong><small>Play placement matches to earn your first ELO.</small><div class="rank-progress"><i></i></div><small>0 / 10 placement matches</small></div>
+        </div>
+        <div class="dash-stat-grid">
+          <article><span>RATING</span><strong>—</strong><small>ELO points</small></article>
+          <article><span>WIN RATE</span><strong>—</strong><small>After first match</small></article>
+          <article><span>MATCHES</span><strong>0</strong><small>Played</small></article>
+          <article><span>W / L</span><strong>0 / 0</strong><small>Win / Loss</small></article>
+        </div>
+        <div class="dash-columns">
+          <article class="dash-panel"><div class="dash-panel-head"><h3>QUICK PLAY</h3><span class="tag-live">5V5</span></div><p>Join the competitive queue and get matched with players.</p><button class="btn btn-primary" data-go-view="play">OPEN MATCHMAKING ↗</button></article>
+          <article class="dash-panel"><div class="dash-panel-head"><h3>YOUR PARTY</h3><span class="tag-muted">NOT IN PARTY</span></div><p>Invite friends and build your five-player squad.</p><button class="btn btn-ghost" data-go-view="party">OPEN PARTY</button></article>
+        </div>
+        <p class="dash-note">Your account is connected. Competitive stats will populate when match and player-result services are connected.</p>
+      </section>
+
+      <section class="dash-view" data-view="play" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">FIND YOUR NEXT GAME</span><h2>COMPETITIVE <em>MATCHMAKING</em></h2><p>Choose your queue and prepare to compete.</p></div>
+        <div class="queue-card">
+          <div class="queue-art"><span>RE:</span><strong>5V5</strong><small>COMPETITIVE MODE</small></div>
+          <div class="queue-info"><span class="tag-live">● QUEUE AVAILABLE</span><h3>STANDARD 5V5</h3><p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p><div class="queue-meta"><span>MODE <b>5 vs 5</b></span><span>REGION <b>EUROPE</b></span><span>MAPS <b>ACTIVE DUTY</b></span></div><button id="queueButton" class="btn btn-primary btn-large">JOIN QUEUE ↗</button><p id="queueMessage" class="queue-message" aria-live="polite">Matchmaking service is not connected yet. Queue preview only.</p></div>
+        </div>
+        <div class="dash-panel"><h3>HOW MATCHMAKING WORKS</h3><div class="mini-steps"><span><b>01</b> Join queue</span><span><b>02</b> Find 10 players</span><span><b>03</b> Confirm match</span><span><b>04</b> Play & earn ELO</span></div></div>
+      </section>
+
+      <section class="dash-view" data-view="party" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">PLAY TOGETHER</span><h2>PARTY <em>LOBBY</em></h2><p>Build your squad before entering competitive matchmaking.</p></div>
+        <div class="dash-panel party-panel"><div class="party-code"><span>YOUR PARTY</span><strong>SOLO</strong><small>You are not in a party yet.</small></div><div class="party-slots"><div class="party-slot"><b>01</b><span id="partyOwner">You · Party leader</span><em>READY</em></div><div class="party-slot"><b>02</b><span>Waiting for player</span><em>EMPTY</em></div><div class="party-slot"><b>03</b><span>Waiting for player</span><em>EMPTY</em></div><div class="party-slot"><b>04</b><span>Waiting for player</span><em>EMPTY</em></div><div class="party-slot"><b>05</b><span>Waiting for player</span><em>EMPTY</em></div></div><p class="dash-note">Party invitations will be enabled when the party service is connected.</p></div>
+      </section>
+
+      <section class="dash-view" data-view="ranking" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">THE CLIMB STARTS HERE</span><h2>GLOBAL <em>RANKINGS</em></h2><p>Top RE:STRIKE competitors.</p></div>
+        <div class="dash-panel"><div class="ranking-empty"><strong>LEADERBOARD</strong><p>Rankings will appear here when verified match results and ELO updates are connected.</p></div></div>
+      </section>
+
+      <section class="dash-view" data-view="matches" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">YOUR COMPETITIVE RECORD</span><h2>MATCH <em>HISTORY</em></h2><p>Review your previous games and performance.</p></div>
+        <div class="dash-panel"><div class="ranking-empty"><strong>NO MATCHES YET</strong><p>Your match history will appear here after your first recorded competitive game.</p></div></div>
+      </section>
+
+      <section class="dash-view" data-view="profile" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">PLAYER IDENTITY</span><h2>YOUR <em>PROFILE</em></h2><p>Your RE:STRIKE account information.</p></div>
+        <div class="dash-panel profile-panel"><div class="dash-avatar profile-avatar" id="profileAvatar">R</div><div><span class="tag-live">ACCOUNT ACTIVE</span><h3 id="profileNickname">PLAYER</h3><p id="profileEmail">—</p><small>Competitive profile statistics will be added when player profiles are connected.</small></div></div>
+      </section>
+    </section>
+  </main>
+
   <footer>
     <a class="brand" href="#home">
       <span class="brand-mark">R<span>:</span></span>
@@ -171,19 +241,19 @@
       <form id="authForm">
         <label>
           PLAYER NICKNAME
-          <input name="nickname" required minlength="3" maxlength="20" placeholder="Your in-game name" autocomplete="nickname">
+          <input required minlength="3" maxlength="20" placeholder="Your in-game name" autocomplete="nickname">
         </label>
         <label>
           EMAIL ADDRESS
-          <input name="email" required type="email" placeholder="you@example.com" autocomplete="email">
+          <input required type="email" placeholder="you@example.com" autocomplete="email">
         </label>
         <label>
           PASSWORD
-          <input name="password" required type="password" minlength="8" placeholder="At least 8 characters" autocomplete="new-password">
+          <input required type="password" minlength="8" placeholder="At least 8 characters" autocomplete="new-password">
         </label>
         <button class="btn btn-primary btn-large" type="submit">CREATE ACCOUNT <span>↗</span></button>
       </form>
-      <button class="forgot-password" id="forgotPassword" type="button" hidden>FORGOT PASSWORD?</button>
+
       <p class="form-message" id="formMessage" aria-live="polite"></p>
     </section>
   </div>
