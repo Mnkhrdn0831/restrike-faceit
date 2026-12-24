@@ -1,107 +1,195 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090b0e">
-  <meta name="description" content="RE:STRIKE — competitive community arena. Queue up, compete, and climb the ranks.">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090a0d" />
+  <meta name="description" content="RE:STRIKE — community competitive arena. Queue up, compete, and climb the ranks." />
   <title>RE:STRIKE — Competitive Arena</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="noise"></div>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+
   <header class="topbar">
-    <a class="brand" href="#home"><span class="brand-symbol">R<span>:</span></span><span class="brand-name">RE:STRIKE</span></a>
-    <button class="mobile-menu" id="mobileMenu" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    <a class="brand" href="#home" aria-label="RE STRIKE home">
+      <span class="brand-mark">R<span>:</span></span>
+      <span>RE:STRIKE</span>
+    </a>
+
+    <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+
     <nav id="mainNav">
-      <a class="active" href="#home">OVERVIEW</a>
+      <a class="active" href="#home">HOME</a>
       <a href="#leaderboard">RANKINGS</a>
       <a href="#matches">MATCHES</a>
       <a href="#how">HOW TO PLAY</a>
+      <div class="mobile-auth-links">
+        <button class="nav-auth-login" type="button" data-open-auth="login">LOG IN</button>
+        <button class="nav-auth-register" type="button" data-open-auth="register">CREATE ACCOUNT ↗</button>
+      </div>
     </nav>
+
     <div class="top-actions">
-      <button class="btn btn-quiet" data-open-auth="login">LOG IN</button>
-      <button class="btn btn-accent" data-open-auth="register">CREATE ACCOUNT <span>↗</span></button>
+      <button class="btn btn-ghost" type="button" data-open-auth="login">LOG IN</button>
+      <button class="btn btn-primary" type="button" data-open-auth="register">PLAY NOW <span>↗</span></button>
     </div>
   </header>
 
   <main id="home">
-    <section class="hero shell">
+    <section class="hero">
       <div class="hero-copy">
-        <div class="eyebrow"><span class="pulse"></span> COMMUNITY COMPETITIVE PLATFORM <b>EU REGION</b></div>
-        <p class="overline">THE ARENA IS YOURS</p>
-        <h1>PLAY TO<br><em>PROVE IT.</em></h1>
-        <p class="hero-description">Find your team. Enter the arena.<br>Earn your place at the top.</p>
-        <div class="hero-buttons">
-          <button class="btn btn-accent btn-xl" data-open-auth="register">JOIN THE ARENA <span>↗</span></button>
-          <a class="btn btn-outline btn-xl" href="#leaderboard">VIEW RANKINGS</a>
+        <div class="eyebrow"><i></i> WORLD COUNTER-STRIKE COMMUNITY</div>
+        <h1>WELCOME TO<br><em>RE:STRIKE.</em></h1>
+        <p>Find your team. Enter the arena.<br>Earn your place at the top.</p>
+
+        <div class="hero-actions">
+          <button class="btn btn-primary btn-large" type="button" data-open-auth="register">JOIN THE ARENA <span>↗</span></button>
+          <a class="text-link" href="#leaderboard">VIEW RANKINGS <span>→</span></a>
         </div>
-        <div class="hero-metrics">
-          <div><strong>5<span>v</span>5</strong><small>TEAM COMPETITION</small></div>
+
+        <div class="hero-stats">
+          <div><strong>5v5</strong><small>TEAM COMPETITION</small></div>
           <div><strong>ELO</strong><small>RANKED PROGRESSION</small></div>
-          <div><strong>EU</strong><small>REGIONAL QUEUE</small></div>
+          <div><strong>EU</strong><small>REGIONAL COMMUNITY</small></div>
         </div>
       </div>
-      <div class="hero-art" aria-label="RE:STRIKE arena graphic">
-        <div class="art-grid"></div><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div>
-        <div class="art-cross">+</div><div class="art-word">R<span>:</span>S</div>
-        <div class="art-tag"><i></i> MATCHMAKING // ONLINE</div>
-        <div class="art-bottom"><span>RE:STRIKE</span><span>SEASON 01 / EU</span></div>
+
+      <div class="hero-visual" role="img" aria-label="RE:STRIKE Counter-Strike community artwork">
+        <div class="arena-label"><span class="live-dot"></span> RE:STRIKE // EU COMMUNITY</div>
+        <div class="visual-bottom"><span>RE:STRIKE</span><span>CS2 · SEASON 01</span></div>
       </div>
-      <div class="hero-index">01 <span>—</span> 04</div>
+
+      <div class="hero-index">01 <span>/</span> 03</div>
     </section>
 
-    <section class="ticker"><div>COMPETE <b>✳</b> IMPROVE <b>✳</b> CLIMB THE RANKS <b>✳</b> REPRESENT YOUR TEAM <b>✳</b> COMPETE <b>✳</b> IMPROVE <b>✳</b> CLIMB THE RANKS <b>✳</b></div></section>
+    <section class="section leaderboard" id="leaderboard">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">THE CLIMB STARTS HERE</div>
+          <h2>TOP <em>PLAYERS</em></h2>
+        </div>
+        <a class="text-link" href="#leaderboard">FULL LEADERBOARD ↗</a>
+      </div>
 
-    <section class="section shell" id="leaderboard">
-      <div class="section-heading">
-        <div><div class="eyebrow">THE COMPETITION</div><h2>TOP <em>PLAYERS</em></h2><p>Chase the points. Own the leaderboard.</p></div>
-        <span class="section-count">01 / RANKINGS</span>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>RANK</th>
+              <th>PLAYER</th>
+              <th>WINS</th>
+              <th>WIN RATE</th>
+              <th>ELO</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="rank rank-gold">01</span></td>
+              <td><span class="avatar">V</span><b>VEXOR</b><small class="country">EU</small></td>
+              <td>128</td><td>78%</td><td class="elo">2,480</td>
+            </tr>
+            <tr>
+              <td><span class="rank rank-silver">02</span></td>
+              <td><span class="avatar avatar-two">N</span><b>N0VAA</b><small class="country">EU</small></td>
+              <td>116</td><td>74%</td><td class="elo">2,365</td>
+            </tr>
+            <tr>
+              <td><span class="rank rank-bronze">03</span></td>
+              <td><span class="avatar avatar-three">K</span><b>KRYPT</b><small class="country">EU</small></td>
+              <td>103</td><td>71%</td><td class="elo">2,290</td>
+            </tr>
+            <tr>
+              <td><span class="rank">04</span></td>
+              <td><span class="avatar avatar-four">R</span><b>RAVEN</b><small class="country">EU</small></td>
+              <td>97</td><td>69%</td><td class="elo">2,210</td>
+            </tr>
+            <tr>
+              <td><span class="rank">05</span></td>
+              <td><span class="avatar avatar-five">Z</span><b>Z3RO</b><small class="country">EU</small></td>
+              <td>91</td><td>67%</td><td class="elo">2,175</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div class="leaderboard-card">
-        <div class="table-toolbar"><div><span class="live-dot"></span> GLOBAL LEADERBOARD</div><span class="season">SEASON 01 <b>·</b> EU</span></div>
-        <div class="table-scroll"><table><thead><tr><th>RANK</th><th>PLAYER</th><th>WINS</th><th>WIN RATE</th><th>RATING</th></tr></thead><tbody>
-          <tr><td><span class="rank gold">01</span></td><td><span class="player-avatar">V</span><b>VEXOR</b><small>EU</small></td><td>128</td><td>78%</td><td class="rating">2,480 <i>▲</i></td></tr>
-          <tr><td><span class="rank silver">02</span></td><td><span class="player-avatar blue">N</span><b>N0VAA</b><small>EU</small></td><td>116</td><td>74%</td><td class="rating">2,365</td></tr>
-          <tr><td><span class="rank bronze">03</span></td><td><span class="player-avatar purple">K</span><b>KRYPT</b><small>EU</small></td><td>103</td><td>71%</td><td class="rating">2,290</td></tr>
-          <tr><td><span class="rank">04</span></td><td><span class="player-avatar red">R</span><b>RAVEN</b><small>EU</small></td><td>97</td><td>69%</td><td class="rating">2,210</td></tr>
-          <tr><td><span class="rank">05</span></td><td><span class="player-avatar">Z</span><b>Z3RO</b><small>EU</small></td><td>91</td><td>67%</td><td class="rating">2,175</td></tr>
-        </tbody></table></div>
-        <div class="demo-note">SAMPLE DATA — live rankings will appear when verified match data is connected.</div>
-      </div>
+      <p class="demo-note">DEMO DATA — live player rankings will appear when real match data is available.</p>
     </section>
 
-    <section class="section shell" id="matches">
-      <div class="section-heading"><div><div class="eyebrow">YOUR NEXT CHALLENGE</div><h2>ENTER THE <em>GAME.</em></h2><p>Everything starts with one match.</p></div><span class="section-count">02 / MATCHMAKING</span></div>
-      <div class="feature-grid">
-        <article class="feature-card queue-card"><div class="card-top"><span class="card-icon">⌁</span><span class="status-pill"><i></i> COMING SOON</span></div><div class="card-number">01</div><h3>FIND A MATCH</h3><p>Queue for competitive games and get matched with players across the EU region.</p><button class="btn btn-accent" data-open-auth="register">GET STARTED <span>↗</span></button></article>
-        <article class="feature-card"><div class="card-top"><span class="card-icon">⌖</span><span class="status-pill muted">PLAYER PROGRESSION</span></div><div class="card-number">02</div><h3>BUILD YOUR RANK</h3><p>Track your rating, match history and progress as you compete.</p><div class="mini-stat"><strong>ELO</strong><span>YOUR PERFORMANCE, MEASURED.</span></div></article>
-        <article class="feature-card"><div class="card-top"><span class="card-icon">◇</span><span class="status-pill muted">COMMUNITY</span></div><div class="card-number">03</div><h3>PLAY AS A TEAM</h3><p>Create a squad, bring your teammates together and represent your team.</p><div class="mini-stat"><strong>5v5</strong><span>BUILT FOR TEAM PLAY.</span></div></article>
+    <section class="section matches-section" id="matches">
+      <div class="section-head">
+        <div><div class="eyebrow">COMPETE WITH THE COMMUNITY</div><h2> MATCH <em>CENTER</em></h2></div>
+        <span class="coming-soon">MATCHMAKING IN DEVELOPMENT</span>
       </div>
+      <div class="match-placeholder"><span class="match-pulse"></span><div><strong>THE ARENA IS GETTING READY.</strong><p>Live queues and verified match results will appear here when matchmaking is connected.</p></div></div>
     </section>
 
-    <section class="how-section" id="how"><div class="shell how-inner"><div><div class="eyebrow">GET IN. LOCK IN.</div><h2>THREE STEPS.<br><em>ONE ARENA.</em></h2></div><div class="steps">
-      <article><span>01</span><div><h3>CREATE YOUR ACCOUNT</h3><p>Register your player identity and join the community.</p></div></article>
-      <article><span>02</span><div><h3>BUILD YOUR SQUAD</h3><p>Connect with teammates and get ready to compete.</p></div></article>
-      <article><span>03</span><div><h3>CLIMB THE RANKS</h3><p>Play matches, improve your game and earn your rating.</p></div></article>
-    </div></div></section>
+    <section class="section steps" id="how">
+      <div class="eyebrow">YOUR NEXT MATCH IS WAITING</div>
+      <h2>THREE STEPS.<br><em>ONE GOAL.</em></h2>
+
+      <div class="step-grid">
+        <article>
+          <span>01</span>
+          <h3>CREATE ACCOUNT</h3>
+          <p>Set up your player identity and get ready to compete.</p>
+        </article>
+        <article>
+          <span>02</span>
+          <h3>FIND YOUR MATCH</h3>
+          <p>Join the queue and get matched with players at your level.</p>
+        </article>
+        <article>
+          <span>03</span>
+          <h3>CLIMB THE RANKS</h3>
+          <p>Win matches, earn ELO and make your name known.</p>
+        </article>
+      </div>
+    </section>
   </main>
 
-  <footer class="shell"><a class="brand" href="#home"><span class="brand-symbol">R<span>:</span></span><span class="brand-name">RE:STRIKE</span></a><span>UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH FACEIT</span><span>© 2026 RE:STRIKE</span></footer>
+  <footer>
+    <a class="brand" href="#home">
+      <span class="brand-mark">R<span>:</span></span>
+      <span>RE:STRIKE</span>
+    </a>
+    <span>UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH FACEIT</span>
+    <span>© 2026 RE:STRIKE</span>
+  </footer>
 
-  <div class="modal-backdrop" id="authModal" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <button class="modal-close" id="closeModal" type="button" aria-label="Close">×</button><div class="eyebrow">ENTER THE ARENA</div>
-    <h2 id="modalTitle">CREATE YOUR <em>ACCOUNT.</em></h2><p class="modal-copy">Create your player account to enter the competitive arena.</p>
-    <form id="authForm">
-      <label>PLAYER NICKNAME<input required minlength="3" maxlength="20" placeholder="Your in-game name" autocomplete="nickname"></label>
-      <label>EMAIL ADDRESS<input required type="email" placeholder="you@example.com" autocomplete="email"></label>
-      <label>PASSWORD<input required type="password" minlength="8" placeholder="At least 8 characters" autocomplete="new-password"></label>
-      <button class="btn btn-accent btn-xl" type="submit">CREATE ACCOUNT <span>↗</span></button>
-    </form><p class="form-message" id="formMessage" aria-live="polite"></p>
-  </section></div>
+  <div class="modal-backdrop" id="authModal" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="closeModal" type="button" aria-label="Close">×</button>
+      <div class="eyebrow">ENTER THE ARENA</div>
+      <h2 id="modalTitle">CREATE YOUR <em>ACCOUNT.</em></h2>
+      <p class="modal-copy">Create your player account to enter the competitive arena.</p>
+
+      <form id="authForm">
+        <label>
+          PLAYER NICKNAME
+          <input name="nickname" required minlength="3" maxlength="20" placeholder="Your in-game name" autocomplete="nickname">
+        </label>
+        <label>
+          EMAIL ADDRESS
+          <input name="email" required type="email" placeholder="you@example.com" autocomplete="email">
+        </label>
+        <label>
+          PASSWORD
+          <input name="password" required type="password" minlength="8" placeholder="At least 8 characters" autocomplete="new-password">
+        </label>
+        <button class="btn btn-primary btn-large" type="submit">CREATE ACCOUNT <span>↗</span></button>
+      </form>
+      <button class="forgot-password" id="forgotPassword" type="button" hidden>FORGOT PASSWORD?</button>
+      <p class="form-message" id="formMessage" aria-live="polite"></p>
+    </section>
+  </div>
+
+  <!-- Load Supabase before app.js. Keep this order. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
-</body></html>
+</body>
+</html>
