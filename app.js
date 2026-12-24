@@ -1,139 +1,188 @@
-// RE:STRIKE — Supabase browser authentication
-// Only the publishable key belongs in browser code. Never expose service_role.
-
+/* RE:STRIKE — Supabase Auth (browser client)
+   Uses the public publishable key only. Never put a service_role key in browser code. */
 (() => {
   'use strict';
 
   const SUPABASE_URL = 'https://ovltyxxpmheapiuxmqcn.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4HrPgBUiHO7u8gvO8jqTaw_WMQEQICE';
 
-  const $ = (id) => document.getElementById(id);
-  const modal = $('authModal');
-  const title = $('modalTitle');
-  const message = $('formMessage');
-  const copy = document.querySelector('.modal-copy');
-  const form = $('authForm');
-  const close = $('closeModal');
-  const mobileMenu = $('mobileMenu');
-  const nav = $('mainNav');
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const modal = $('#authModal');
+  const form = $('#authForm');
+  const message = $('#formMessage');
+  const title = $('#modalTitle');
+  const copy = $('.modal-copy');
+  const closeButton = $('#closeModal');
+  const mobileMenu = $('#mobileMenu');
+  const mainNav = $('#mainNav');
 
-  if (!modal || !title || !message || !copy || !form) {
-    console.error('[RE:STRIKE] Auth markup is incomplete. Check index.html IDs.');
+  if (!modal || !form || !message || !title || !closeButton) {
+    console.error('RE:STRIKE: required auth elements are missing from index.html.');
     return;
   }
 
-  if (!window.supabase?.createClient) {
-    message.textContent = 'Could not load the authentication library. Refresh and try again.';
-    message.style.color = '#ff6b6b';
-    console.error('[RE:STRIKE] Supabase JS CDN did not load.');
+  const nicknameInput = $('input[placeholder="Your in-game name"]', form) || $('input[name="nickname"]', form) || $('input[autocomplete="nickname"]', form);
+  const emailInput = $('input[type="email"]', form);
+  const passwordInput = $('input[type="password"]', form);
+  const submitButton = $('button[type="submit"]', form);
+  if (!emailInput || !passwordInput || !submitButton) {
+    console.error('RE:STRIKE: email, password, or submit field is missing.');
     return;
   }
 
-  const nickname = form.querySelector('input[placeholder="Your in-game name"]');
-  const email = form.querySelector('input[type="email"]');
-  const password = form.querySelector('input[type="password"]');
-  const submit = form.querySelector('button[type="submit"]');
+  let supabaseClient = null;
+  let authMode = 'register';
 
-  if (!nickname || !email || !password || !submit) {
-    console.error('[RE:STRIKE] Missing one or more auth form fields.');
-    return;
-  }
-
-  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-  let mode = 'register';
-
-  function showMessage(text, isError = false) {
+  function setMessage(text, isError = false) {
     message.textContent = text;
     message.style.color = isError ? '#ff6b6b' : '';
   }
 
-  function setMode(nextMode) {
-    mode = nextMode === 'login' ? 'login' : 'register';
-    const loggingIn = mode === 'login';
-    modal.hidden = false;
-    title.innerHTML = loggingIn ? 'WELCOME <em>BACK.</em>' : 'CREATE YOUR <em>ACCOUNT.</em>';
-    copy.textContent = loggingIn
-      ? 'Log in to your RE:STRIKE player account.'
-      : 'Create your player account to enter the competitive arena.';
-    const nicknameLabel = nickname.closest('label');
-    if (nicknameLabel) nicknameLabel.hidden = loggingIn;
-    nickname.required = !loggingIn;
-    password.autocomplete = loggingIn ? 'current-password' : 'new-password';
-    submit.innerHTML = loggingIn ? 'LOG IN <span>↗</span>' : 'CREATE ACCOUNT <span>↗</span>';
-    showMessage('');
+  function getNicknameLabel() {
+    return nicknameInput?.closest('label') || null;
   }
 
-  document.querySelectorAll('[data-open-auth]').forEach((button) => {
-    button.addEventListener('click', () => setMode(button.dataset.openAuth));
-  });
+  function setMode(mode) {
+    authMode = mode === 'login' ? 'login' : 'register';
+    const login = authMode === 'login';
+    modal.hidden = false;
+    title.innerHTML = login ? 'WELCOME <em>BACK.</em>' : 'CREATE YOUR <em>ACCOUNT.</em>';
+    if (copy) copy.textContent = login
+      ? 'Log in to your RE:STRIKE player account.'
+      : 'Create your player account to enter the competitive arena.';
+    const nicknameLabel = getNicknameLabel();
+    if (nicknameLabel) nicknameLabel.hidden = login;
+    if (nicknameInput) nicknameInput.required = !login;
+    submitButton.innerHTML = login ? 'LOG IN <span>↗</span>' : 'CREATE ACCOUNT <span>↗</span>';
+    setMessage('');
+    form.reset();
+    (login ? emailInput : nicknameInput || emailInput).focus();
+  }
 
-  close?.addEventListener('click', () => { modal.hidden = true; });
-  modal.addEventListener('click', (event) => {
-    if (event.target === modal) modal.hidden = true;
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') modal.hidden = true;
-  });
+  function closeModal() { modal.hidden = true; }
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    showMessage('');
+  function showAuthButtons(session) {
+    const signedIn = Boolean(session?.user);
+    $$('[data-open-auth="login"]').forEach(button => {
+      button.textContent = signedIn ? 'ACCOUNT' : 'LOG IN';
+      button.dataset.openAuth = signedIn ? 'account' : 'login';
+    });
+    $$('[data-open-auth="register"]').forEach(button => {
+      if (signedIn) button.textContent = 'SIGNED IN';
+    });
+  }
 
-    const emailValue = email.value.trim();
-    const passwordValue = password.value;
-    const nicknameValue = nickname.value.trim();
+  function openAccount() {
+    if (!supabaseClient) return;
+    supabaseClient.auth.getUser().then(({ data, error }) => {
+      if (error) return setMessage(error.message, true);
+      const user = data.user;
+      if (!user) return setMode('login');
+      setMode('login');
+      setMessage(`Signed in as ${user.email || 'your account'}.`);
+      modal.hidden = false;
+      submitButton.textContent = 'LOG OUT';
+      submitButton.onclick = async event => {
+        event.preventDefault();
+        submitButton.disabled = true;
+        const { error: signOutError } = await supabaseClient.auth.signOut();
+        submitButton.disabled = false;
+        submitButton.onclick = null;
+        if (signOutError) return setMessage(signOutError.message, true);
+        setMessage('You have been logged out.');
+        showAuthButtons(null);
+        setTimeout(closeModal, 700);
+      };
+    });
+  }
 
-    if (!emailValue || !passwordValue || (mode === 'register' && nicknameValue.length < 3)) {
-      showMessage('Enter a valid email, password, and a nickname of at least 3 characters.', true);
-      return;
-    }
+  // Supabase CDN must be loaded before app.js in index.html.
+  if (!window.supabase?.createClient) {
+    setMessage('Supabase library did not load. Check the Supabase CDN script in index.html and refresh.', true);
+    console.error('RE:STRIKE: window.supabase is unavailable.');
+  } else {
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
 
-    submit.disabled = true;
-    submit.textContent = 'PLEASE WAIT...';
+    supabaseClient.auth.getSession().then(({ data, error }) => {
+      if (error) console.error('RE:STRIKE session check:', error.message);
+      showAuthButtons(data?.session);
+    });
 
-    try {
-      if (mode === 'register') {
-        const { data, error } = await client.auth.signUp({
-          email: emailValue,
-          password: passwordValue,
-          options: { data: { nickname: nicknameValue } }
-        });
-        if (error) throw error;
+    supabaseClient.auth.onAuthStateChange((_event, session) => showAuthButtons(session));
+  }
 
-        showMessage(data.session
-          ? 'Account created. You are signed in.'
-          : 'Registration received. Check your email to confirm, then log in.');
-      } else {
-        const { error } = await client.auth.signInWithPassword({
-          email: emailValue,
-          password: passwordValue
-        });
-        if (error) throw error;
-        showMessage('Login successful. Welcome back!');
-        window.setTimeout(() => { modal.hidden = true; }, 900);
-      }
-    } catch (error) {
-      showMessage(error?.message || 'Authentication failed. Please try again.', true);
-    } finally {
-      submit.disabled = false;
-      submit.innerHTML = mode === 'login' ? 'LOG IN <span>↗</span>' : 'CREATE ACCOUNT <span>↗</span>';
-    }
-  });
-
-  mobileMenu?.addEventListener('click', () => {
-    const isOpen = nav?.classList.toggle('open') ?? false;
-    mobileMenu.setAttribute('aria-expanded', String(isOpen));
-  });
-
-  document.querySelectorAll('#mainNav a').forEach((link) => {
-    link.addEventListener('click', () => {
-      nav?.classList.remove('open');
-      mobileMenu?.setAttribute('aria-expanded', 'false');
+  $$('[data-open-auth]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (button.dataset.openAuth === 'account') openAccount();
+      else if (button.dataset.openAuth !== 'account') setMode(button.dataset.openAuth);
     });
   });
 
-  client.auth.getSession().then(({ data, error }) => {
-    if (error) console.error('[RE:STRIKE] Session check:', error.message);
-    else console.info('[RE:STRIKE] Supabase initialized. Signed in:', Boolean(data.session));
+  closeButton.addEventListener('click', closeModal);
+  modal.addEventListener('click', event => { if (event.target === modal) closeModal(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.hidden) closeModal(); });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!supabaseClient) {
+      setMessage('Supabase холболт ачаалагдсангүй. Хуудсаа refresh хийгээд дахин оролдоно уу.', true);
+      return;
+    }
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+    const nickname = nicknameInput?.value.trim() || '';
+    if (authMode === 'register' && nickname.length < 3) {
+      setMessage('Nickname must be at least 3 characters.', true);
+      nicknameInput?.focus();
+      return;
+    }
+
+    submitButton.disabled = true;
+    submitButton.textContent = authMode === 'login' ? 'LOGGING IN…' : 'CREATING ACCOUNT…';
+    setMessage('Connecting securely to Supabase…');
+
+    try {
+      if (authMode === 'register') {
+        const { data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: { data: { nickname, username: nickname, display_name: nickname } }
+        });
+        if (error) throw error;
+        if (data.session) {
+          setMessage('Account created successfully. You are now signed in.');
+          showAuthButtons(data.session);
+        } else {
+          setMessage('Registration received. Check your email and confirm your account, then log in.');
+        }
+      } else {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        setMessage('Login successful. Welcome back!');
+        showAuthButtons(data.session);
+        setTimeout(closeModal, 900);
+      }
+    } catch (error) {
+      console.error('RE:STRIKE authentication error:', error);
+      setMessage(error.message || 'Authentication failed. Please try again.', true);
+    } finally {
+      submitButton.disabled = false;
+      submitButton.onclick = null;
+      submitButton.innerHTML = authMode === 'login' ? 'LOG IN <span>↗</span>' : 'CREATE ACCOUNT <span>↗</span>';
+    }
   });
+
+  if (mobileMenu && mainNav) {
+    mobileMenu.addEventListener('click', () => {
+      const isOpen = mainNav.classList.toggle('open');
+      mobileMenu.setAttribute('aria-expanded', String(isOpen));
+    });
+    $$('a', mainNav).forEach(link => link.addEventListener('click', () => {
+      mainNav.classList.remove('open');
+      mobileMenu.setAttribute('aria-expanded', 'false');
+    }));
+  }
 })();
