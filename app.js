@@ -10,18 +10,42 @@
   const copy=$('.modal-copy'), closeButton=$('#closeModal'), mobileMenu=$('#mobileMenu'), mainNav=$('#mainNav');
   const home=$('#home'), footer=$('footer'), dashboard=$('#dashboard');
   const nicknameInput=$('input[placeholder="Your in-game name"]',form)||$('input[autocomplete="nickname"]',form);
+  const discordButton=$('#discordLogin'), forgotButton=$('#forgotPassword'), authSwitch=$('#authSwitch'), languageSelect=$('#languageSelect');
   const emailInput=$('input[type="email"]',form), passwordInput=$('input[type="password"]',form), submitButton=$('button[type="submit"]',form);
   if(!modal||!form||!message||!title||!closeButton||!dashboard||!emailInput||!passwordInput||!submitButton){console.error('RE:STRIKE: required page elements missing.');return;}
   let supabaseClient=null, authMode='register', currentUser=null, currentParty=null;
+  const translations={
+    en:{home:'HOME',leaderboard:'LEADERBOARD',how:'HOW TO PLAY',login:'LOG IN',play:'PLAY NOW',hero:'THE COMPETITIVE ARENA FOR RE:STRIKE',start:'START PLAYING',rankings:'VIEW RANKINGS',welcome:'Queue up. Face the best. Climb the ranks.',forgot:'Forgot password?',create:'Create account',existing:'Already have an account?',newUser: "Don't have an account?"},
+    ru:{home:'ГЛАВНАЯ',leaderboard:'РЕЙТИНГ',how:'КАК ИГРАТЬ',login:'ВОЙТИ',play:'ИГРАТЬ',hero:'СОРЕВНОВАТЕЛЬНАЯ АРЕНА RE:STRIKE',start:'НАЧАТЬ ИГРУ',rankings:'СМОТРЕТЬ РЕЙТИНГ',welcome:'Вступай в очередь. Сражайся с лучшими. Поднимайся в рейтинге.',forgot:'Забыли пароль?',create:'Создать аккаунт',existing:'Уже есть аккаунт?',newUser:'Нет аккаунта?'},
+    tr:{home:'ANA SAYFA',leaderboard:'SIRALAMA',how:'NASIL OYNANIR',login:'GİRİŞ',play:'OYNA',hero:'RE:STRIKE REKABET ARENASI',start:'OYUNA BAŞLA',rankings:'SIRALAMAYI GÖR',welcome:'Sıraya gir. En iyilerle mücadele et. Yüksel.',forgot:'Şifreni mi unuttun?',create:'Hesap oluştur',existing:'Zaten hesabın var mı?',newUser:'Hesabın yok mu?'}
+  };
+  function applyLanguage(lang){
+    const t=translations[lang]||translations.en; document.documentElement.lang=lang;
+    const nav=$$('#mainNav a'); if(nav[0])nav[0].textContent=t.home; if(nav[1])nav[1].textContent=t.leaderboard; if(nav[2])nav[2].textContent=t.how;
+    $$('[data-open-auth="login"]').forEach(b=>{if(!currentUser)b.textContent=t.login;});
+    $$('[data-open-auth="register"]').forEach(b=>{if(!currentUser)b.innerHTML=`${t.play} <span>↗</span>`;});
+    const eyebrow=$('.hero-copy .eyebrow'); if(eyebrow)eyebrow.innerHTML=`<i></i> ${t.hero}`;
+    const heroP=$('.hero-copy>p'); if(heroP)heroP.innerHTML=`${t.welcome}<br>Every match is a chance to make your mark.`;
+    const start=$('.hero-actions [data-open-auth="register"]'); if(start)start.innerHTML=`${t.start} <span>↗</span>`;
+    const rank=$('.hero-actions .text-link'); if(rank)rank.innerHTML=`${t.rankings} <span>→</span>`;
+    if(forgotButton)forgotButton.textContent=t.forgot;
+    if(authSwitch)authSwitch.innerHTML=authMode==='login'?`${t.newUser} <button type="button" data-auth-switch="register">${t.create}</button>`:`${t.existing} <button type="button" data-auth-switch="login">${t.login}</button>`;
+  }
   function setMessage(t,err=false){message.textContent=t;message.style.color=err?'#ff6b6b':'';}
   function setMode(mode){
     authMode=mode==='login'?'login':'register'; const login=authMode==='login';
     modal.hidden=false; title.innerHTML=login?'WELCOME <em>BACK.</em>':'CREATE YOUR <em>ACCOUNT.</em>';
     if(copy)copy.textContent=login?'Log in to your RE:STRIKE player account.':'Create your player account to enter the competitive arena.';
     const label=nicknameInput?.closest('label'); if(label)label.hidden=login;
+    if(emailInput.closest('label'))emailInput.closest('label').hidden=false;
+    if(passwordInput.closest('label'))passwordInput.closest('label').hidden=false;
+    if(authSwitch)authSwitch.hidden=false;
     if(nicknameInput)nicknameInput.required=!login;
     submitButton.type='submit';submitButton.disabled=false;
     submitButton.innerHTML=login?'LOG IN <span>↗</span>':'CREATE ACCOUNT <span>↗</span>';
+    if(forgotButton)forgotButton.hidden=!login;
+    if(authSwitch)authSwitch.innerHTML=login?'Don’t have an account? <button type="button" data-auth-switch="register">Create account</button>':'Already have an account? <button type="button" data-auth-switch="login">Log in</button>';
+    if(discordButton)discordButton.hidden=false;
     setMessage('');form.reset();(login?emailInput:nicknameInput||emailInput).focus();
   }
   function showAuthButtons(session){
@@ -71,7 +95,7 @@
   else{
     supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     supabaseClient.auth.getSession().then(({data,error})=>{if(error)console.error(error);showDashboard(data?.session?.user||null);});
-    supabaseClient.auth.onAuthStateChange((_event,session)=>showDashboard(session?.user||null));
+    supabaseClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){authMode='reset';modal.hidden=false;title.innerHTML='RESET <em>PASSWORD.</em>';if(copy)copy.textContent='Choose a new password for your RE:STRIKE account.';const nickLabel=nicknameInput?.closest('label');if(nickLabel)nickLabel.hidden=true;emailInput.closest('label').hidden=true;passwordInput.closest('label').hidden=false;passwordInput.required=true;passwordInput.value='';submitButton.innerHTML='SAVE NEW PASSWORD <span>↗</span>';if(discordButton)discordButton.hidden=true;if(forgotButton)forgotButton.hidden=true;if(authSwitch)authSwitch.hidden=true;setMessage('');}showDashboard(session?.user||null);});
   }
   $$('[data-open-auth]').forEach(button=>button.addEventListener('click',()=>{
     const mode=button.dataset.openAuth;
@@ -79,11 +103,28 @@
     else setMode(mode);
   }));
   closeButton.addEventListener('click',closeModal);
+  if(languageSelect){
+    languageSelect.addEventListener('change',()=>{applyLanguage(languageSelect.value);try{localStorage.setItem('restrike-language',languageSelect.value);}catch(_){}});
+    let saved='en';try{saved=localStorage.getItem('restrike-language')||'en';}catch(_){} languageSelect.value=saved;applyLanguage(saved);
+  }
+  authSwitch?.addEventListener('click',e=>{const b=e.target.closest('[data-auth-switch]');if(b)setMode(b.dataset.authSwitch);});
+  discordButton?.addEventListener('click',async()=>{
+    if(!supabaseClient){setMessage('Supabase is not ready. Refresh and try again.',true);return;}
+    discordButton.disabled=true;discordButton.textContent='CONNECTING TO DISCORD…';
+    try{const {error}=await supabaseClient.auth.signInWithOAuth({provider:'discord',options:{redirectTo:window.location.origin}});if(error)throw error;}
+    catch(err){setMessage(err.message||'Discord login failed.',true);discordButton.disabled=false;discordButton.innerHTML='<span class="discord-mark">◉</span> CONTINUE WITH DISCORD';}
+  });
+  forgotButton?.addEventListener('click',async()=>{
+    const email=emailInput.value.trim();if(!email){setMessage('Enter your email address first.',true);emailInput.focus();return;}
+    try{const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});if(error)throw error;setMessage('Password reset link sent. Check your email.');}
+    catch(err){setMessage(err.message||'Could not send reset email.',true);}
+  });
   modal.addEventListener('click',e=>{if(e.target===modal)closeModal();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal();});
   form.addEventListener('submit',async e=>{
     e.preventDefault();if(!supabaseClient){setMessage('Supabase холболт ачаалагдсангүй. Refresh хийгээд дахин оролдоно уу.',true);return;}
     const email=emailInput.value.trim(),password=passwordInput.value,nickname=nicknameInput?.value.trim()||'';
+    if(authMode==='reset'){if(password.length<8){setMessage('Password must be at least 8 characters.',true);return;}submitButton.disabled=true;try{const {error}=await supabaseClient.auth.updateUser({password});if(error)throw error;setMessage('Password updated. You can now sign in.');authMode='login';setTimeout(()=>{closeModal();setMode('login');},900);}catch(err){setMessage(err.message||'Could not update password.',true);}finally{submitButton.disabled=false;}return;}
     if(authMode==='register'&&nickname.length<3){setMessage('Nickname must be at least 3 characters.',true);nicknameInput?.focus();return;}
     submitButton.disabled=true;submitButton.textContent=authMode==='login'?'LOGGING IN…':'CREATING ACCOUNT…';setMessage('Connecting securely to Supabase…');
     try{
