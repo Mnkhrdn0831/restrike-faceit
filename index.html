@@ -157,6 +157,7 @@
       <button class="dash-nav" data-dash-view="lobby" id="matchLobbyNav" hidden><span>▣</span> Match Lobby</button>
       <button class="dash-nav" data-dash-view="party"><span>♟</span> Party / Lobby</button>
       <button class="dash-nav" data-dash-view="friends"><span>♧</span> Friends</button>
+      <button class="dash-nav notification-nav" data-dash-view="notifications"><span>♢</span> Notifications <b id="notificationBadge" class="notification-badge" hidden>0</b></button>
       <div class="dash-nav-label">YOUR PROGRESS</div>
       <button class="dash-nav" data-dash-view="ranking"><span>♛</span> Rankings</button>
       <button class="dash-nav" data-dash-view="matches"><span>◷</span> Match history</button>
@@ -238,6 +239,15 @@
           <div class="dash-panel"><h3>FIND PLAYERS</h3><form id="friendSearchForm" class="social-form"><input id="friendSearchInput" placeholder="Enter player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form><div id="friendSearchResults" class="social-list"><p class="dash-note">Search by exact or partial nickname.</p></div></div>
           <div class="dash-panel"><h3>FRIEND REQUESTS</h3><div id="friendRequestsList" class="social-list"><p class="dash-note">Loading requests…</p></div></div>
           <div class="dash-panel"><h3>YOUR FRIENDS</h3><div id="friendsList" class="social-list"><p class="dash-note">Loading friends…</p></div></div>
+        </div>
+      </section>
+
+      <section class="dash-view" data-view="notifications" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">YOUR UPDATES</span><h2>NOTIFICATIONS</h2><p>Friend requests, party invites and ELO changes.</p></div>
+        <div class="dash-panel">
+          <div class="dash-panel-head"><h3>RECENT NOTIFICATIONS</h3><div class="notification-actions"><button class="btn btn-ghost social-small" id="refreshNotifications" type="button">REFRESH ↻</button><button class="btn btn-primary social-small" id="markAllNotificationsRead" type="button">MARK ALL READ</button></div></div>
+          <p class="dash-note" id="notificationsMessage" aria-live="polite">Loading notifications…</p>
+          <div id="notificationsList" class="social-list notification-list"></div>
         </div>
       </section>
 
