@@ -31,7 +31,6 @@
     </nav>
 
     <div class="top-actions">
-      <label class="language-picker" aria-label="Language"><span>LANG</span><select id="languageSelect"><option value="en">EN</option><option value="ru">RU</option><option value="tr">TR</option></select></label>
       <button class="btn btn-ghost" type="button" data-open-auth="login">LOG IN</button>
       <button class="btn btn-primary" type="button" data-open-auth="register">PLAY NOW <span>↗</span></button>
     </div>
@@ -155,12 +154,19 @@
       <div class="dash-nav-label">COMPETE</div>
       <button class="dash-nav active" data-dash-view="overview"><span>▦</span> Overview</button>
       <button class="dash-nav" data-dash-view="play"><span>⚔</span> Play 5v5</button>
+      <button class="dash-nav" data-dash-view="lobby"><span>▣</span> Match Lobby</button>
       <button class="dash-nav" data-dash-view="party"><span>♟</span> Party / Lobby</button>
       <button class="dash-nav" data-dash-view="friends"><span>♧</span> Friends</button>
       <div class="dash-nav-label">YOUR PROGRESS</div>
       <button class="dash-nav" data-dash-view="ranking"><span>♛</span> Rankings</button>
       <button class="dash-nav" data-dash-view="matches"><span>◷</span> Match history</button>
       <button class="dash-nav" data-dash-view="profile"><span>◎</span> Profile</button>
+      <div class="dash-nav-label">COMMUNITY</div>
+      <button class="dash-nav" data-dash-view="tournaments"><span>♜</span> Tournaments</button>
+      <button class="dash-nav" data-dash-view="achievements"><span>✦</span> Achievements</button>
+      <button class="dash-nav" data-dash-view="chat"><span>▤</span> Chat</button>
+      <button class="dash-nav" data-dash-view="settings"><span>⚙</span> Settings</button>
+      <button class="dash-nav" data-dash-view="admin"><span>⬡</span> Admin Panel</button>
       <div class="dash-sidebar-bottom">
         <span class="online-indicator"></span> SYSTEM ONLINE
         <button id="dashLogout" class="dash-logout">LOG OUT ↗</button>
@@ -197,8 +203,15 @@
         <div class="dash-section-intro"><span class="eyebrow">FIND YOUR NEXT GAME</span><h2>COMPETITIVE <em>MATCHMAKING</em></h2><p>Choose your queue and prepare to compete.</p></div>
         <div class="queue-card">
           <div class="queue-art"><span>RE:</span><strong>5V5</strong><small>COMPETITIVE MODE</small></div>
-          <div class="queue-info"><span class="tag-live">● QUEUE AVAILABLE</span><h3>STANDARD 5V5</h3><p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p><div class="queue-meta"><span>MODE <b>5 vs 5</b></span><span>REGION <b>EUROPE</b></span><span>MAPS <b>ACTIVE DUTY</b></span></div><button id="queueButton" class="btn btn-primary btn-large">JOIN QUEUE ↗</button><p id="queueMessage" class="queue-message" aria-live="polite">Matchmaking service is not connected yet. Queue preview only.</p></div>
+          <div class="queue-info"><span class="tag-live">● QUEUE AVAILABLE</span><h3>STANDARD 5V5</h3><p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p><div class="queue-meta"><span>MODE <b>5 vs 5</b></span><span>REGION <b>EUROPE</b></span><span>MAPS <b>4 MAP POOL</b></span></div><button id="queueButton" class="btn btn-primary btn-large">JOIN QUEUE ↗</button><p id="queueMessage" class="queue-message" aria-live="polite">Live matchmaking requires the server-side queue service.</p></div>
         </div>
+        <div class="dash-panel map-vote-panel"><div class="dash-panel-head"><h3>MAP VOTE POOL</h3><span class="tag-muted">4 MAPS</span></div><div class="map-grid">
+          <button class="map-choice" data-map="Dust 2"><img src="https://placehold.co/640x360/17131c/ff8bc7?text=DUST+2" alt="Dust 2 map preview"><strong>DUST 2</strong><small>POPULAR CLASSIC</small></button>
+          <button class="map-choice" data-map="Mirage"><img src="https://placehold.co/640x360/17131c/ff8bc7?text=MIRAGE" alt="Mirage map preview"><strong>MIRAGE</strong><small>TACTICAL</small></button>
+          <button class="map-choice" data-map="Anubis"><img src="https://placehold.co/640x360/17131c/ff8bc7?text=ANUBIS" alt="Anubis map preview"><strong>ANUBIS</strong><small>CONTROL</small></button>
+          <button class="map-choice" data-map="Cobblestone"><img src="https://placehold.co/640x360/17131c/ff8bc7?text=COBBLESTONE" alt="Cobblestone map preview"><strong>COBBLESTONE</strong><small>CLASSIC</small></button>
+        </div><p id="mapVoteMessage" class="dash-note">Map voting opens after all 10 players accept the match.</p></div>
+        <div class="dash-panel"><h3>MATCH FLOW</h3><div class="mini-steps"><span><b>01</b> Join queue</span><span><b>02</b> 10 players accept</span><span><b>03</b> Map & side vote</span><span><b>04</b> Private lobby</span></div></div>
         <div class="dash-panel"><h3>HOW MATCHMAKING WORKS</h3><div class="mini-steps"><span><b>01</b> Join queue</span><span><b>02</b> Find 10 players</span><span><b>03</b> Confirm match</span><span><b>04</b> Play & earn ELO</span></div></div>
       </section>
 
@@ -242,6 +255,18 @@
         </div>
       </section>
 
+      <section class="dash-view" data-view="lobby" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">YOUR CURRENT GAME</span><h2>MATCH <em>LOBBY</em></h2><p>Match room, team details and result verification.</p></div>
+        <div class="dash-panel"><div class="dash-panel-head"><h3>TEAM LINEUP</h3><span class="tag-muted">5V5</span></div><div class="lobby-teams"><div class="lobby-team ct-team"><h3>COUNTER-TERRORISTS</h3><p>5 players · CT side</p><div class="lobby-player">Player 1 <b>READY</b></div><div class="lobby-player">Player 2 <b>READY</b></div><div class="lobby-player">Player 3 <b>READY</b></div><div class="lobby-player">Player 4 <b>READY</b></div><div class="lobby-player">Player 5 <b>READY</b></div></div><div class="lobby-team t-team"><h3>TERRORISTS</h3><p>5 players · T side</p><div class="lobby-player">Player 6 <b>READY</b></div><div class="lobby-player">Player 7 <b>READY</b></div><div class="lobby-player">Player 8 <b>READY</b></div><div class="lobby-player">Player 9 <b>READY</b></div><div class="lobby-player">Player 10 <b>READY</b></div></div></div></div>
+        <div class="dash-panel screenshot-panel"><div class="dash-panel-head"><h3>SCREENSHOT SUBMISSION</h3><span class="tag-muted">POST-MATCH</span></div><p>After the game, upload the final scoreboard screenshot here. The verification service will compare player names, teams, kills, deaths, ADR and result.</p><label class="upload-drop" for="scoreboardUpload"><strong>＋ UPLOAD SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="scoreboardUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><div id="screenshotPreview" class="screenshot-preview"></div><p class="dash-note" id="verificationStatus">No screenshots submitted. Automated verification service is not connected yet.</p></div>
+        <div class="dash-panel"><h3>RESULT & ELO</h3><p class="dash-note">ELO changes only after the match result is verified and finalized once by the server.</p></div>
+      </section>
+      <section class="dash-view" data-view="tournaments" hidden><div class="dash-section-intro"><span class="eyebrow">COMPETE TOGETHER</span><h2>COMMUNITY <em>TOURNAMENTS</em></h2></div><div class="dash-panel ranking-empty"><strong>TOURNAMENTS COMING SOON</strong><p>Upcoming brackets and registrations will appear here.</p></div></section>
+      <section class="dash-view" data-view="achievements" hidden><div class="dash-section-intro"><span class="eyebrow">YOUR MILESTONES</span><h2>ACHIEVEMENTS & <em>MEDALS</em></h2></div><div class="dash-panel ranking-empty"><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
+      <section class="dash-view" data-view="chat" hidden><div class="dash-section-intro"><span class="eyebrow">COMMUNITY</span><h2>GLOBAL <em>CHAT</em></h2></div><div class="dash-panel ranking-empty"><strong>CHAT SERVICE NOT CONNECTED</strong><p>Global, party and private match chat will be permission-protected.</p></div></section>
+      <section class="dash-view" data-view="settings" hidden><div class="dash-section-intro"><span class="eyebrow">ACCOUNT</span><h2>PLAYER <em>SETTINGS</em></h2></div><div class="dash-panel"><h3>LANGUAGE</h3><p class="dash-note">English · Русский · Türkçe</p><h3>ACCOUNT SECURITY</h3><p class="dash-note">Discord authentication and Supabase account security.</p></div></section>
+      <section class="dash-view" data-view="admin" hidden><div class="dash-section-intro"><span class="eyebrow">STAFF TOOLS</span><h2>ADMIN <em>PANEL</em></h2></div><div class="dash-panel ranking-empty"><strong>RESTRICTED AREA</strong><p>Admin access and role permissions must be enforced by server-side policies before this panel is enabled.</p></div></section>
+
       <section class="dash-view" data-view="matches" hidden>
         <div class="dash-section-intro"><span class="eyebrow">YOUR COMPETITIVE RECORD</span><h2>MATCH <em>HISTORY</em></h2><p>Review your previous games and performance.</p></div>
         <div class="dash-panel"><div class="ranking-empty"><strong>NO MATCHES YET</strong><p>Your match history will appear here after your first recorded competitive game.</p></div></div>
@@ -249,7 +274,7 @@
 
       <section class="dash-view" data-view="profile" hidden>
         <div class="dash-section-intro"><span class="eyebrow">PLAYER IDENTITY</span><h2>YOUR <em>PROFILE</em></h2><p>Your RE:STRIKE account information.</p></div>
-        <div class="dash-panel profile-panel"><div class="dash-avatar profile-avatar" id="profileAvatar">R</div><div><span class="tag-live">ACCOUNT ACTIVE</span><h3 id="profileNickname">PLAYER</h3><p id="profileEmail">—</p><small>Competitive profile statistics will be added when player profiles are connected.</small></div></div>
+        <div class="dash-panel profile-panel"><div class="dash-avatar profile-avatar" id="profileAvatar">R</div><div><span class="tag-live">ACCOUNT ACTIVE</span><h3 id="profileNickname">PLAYER</h3><p id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p><small>Discord username and avatar are loaded from authenticated provider metadata when available.</small></div></div>
       </section>
     </section>
   </main>
@@ -270,6 +295,8 @@
       <h2 id="modalTitle">CREATE YOUR <em>ACCOUNT.</em></h2>
       <p class="modal-copy">Create your player account to enter the competitive arena.</p>
 
+      <button class="btn btn-ghost btn-large discord-auth-button" id="discordLoginButton" type="button">CONTINUE WITH DISCORD</button>
+      <div class="auth-divider"><span>OR USE EMAIL</span></div>
       <form id="authForm">
         <label>
           PLAYER NICKNAME
@@ -286,10 +313,6 @@
         <button class="btn btn-primary btn-large" type="submit">CREATE ACCOUNT <span>↗</span></button>
       </form>
 
-      <button class="btn btn-discord btn-large" id="discordLogin" type="button"><span class="discord-mark">◉</span> CONTINUE WITH DISCORD</button>
-      <div class="auth-divider"><span>OR USE EMAIL</span></div>
-      <button class="auth-link" id="forgotPassword" type="button">Forgot password?</button>
-      <p class="auth-switch" id="authSwitch">Don't have an account? <button type="button" data-auth-switch="register">Create account</button></p>
       <p class="form-message" id="formMessage" aria-live="polite"></p>
     </section>
   </div>
