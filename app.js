@@ -10,42 +10,18 @@
   const copy=$('.modal-copy'), closeButton=$('#closeModal'), mobileMenu=$('#mobileMenu'), mainNav=$('#mainNav');
   const home=$('#home'), footer=$('footer'), dashboard=$('#dashboard');
   const nicknameInput=$('input[placeholder="Your in-game name"]',form)||$('input[autocomplete="nickname"]',form);
-  const discordButton=$('#discordLogin'), forgotButton=$('#forgotPassword'), authSwitch=$('#authSwitch'), languageSelect=$('#languageSelect');
   const emailInput=$('input[type="email"]',form), passwordInput=$('input[type="password"]',form), submitButton=$('button[type="submit"]',form);
   if(!modal||!form||!message||!title||!closeButton||!dashboard||!emailInput||!passwordInput||!submitButton){console.error('RE:STRIKE: required page elements missing.');return;}
   let supabaseClient=null, authMode='register', currentUser=null, currentParty=null;
-  const translations={
-    en:{home:'HOME',leaderboard:'LEADERBOARD',how:'HOW TO PLAY',login:'LOG IN',play:'PLAY NOW',hero:'THE COMPETITIVE ARENA FOR RE:STRIKE',start:'START PLAYING',rankings:'VIEW RANKINGS',welcome:'Queue up. Face the best. Climb the ranks.',forgot:'Forgot password?',create:'Create account',existing:'Already have an account?',newUser: "Don't have an account?"},
-    ru:{home:'ГЛАВНАЯ',leaderboard:'РЕЙТИНГ',how:'КАК ИГРАТЬ',login:'ВОЙТИ',play:'ИГРАТЬ',hero:'СОРЕВНОВАТЕЛЬНАЯ АРЕНА RE:STRIKE',start:'НАЧАТЬ ИГРУ',rankings:'СМОТРЕТЬ РЕЙТИНГ',welcome:'Вступай в очередь. Сражайся с лучшими. Поднимайся в рейтинге.',forgot:'Забыли пароль?',create:'Создать аккаунт',existing:'Уже есть аккаунт?',newUser:'Нет аккаунта?'},
-    tr:{home:'ANA SAYFA',leaderboard:'SIRALAMA',how:'NASIL OYNANIR',login:'GİRİŞ',play:'OYNA',hero:'RE:STRIKE REKABET ARENASI',start:'OYUNA BAŞLA',rankings:'SIRALAMAYI GÖR',welcome:'Sıraya gir. En iyilerle mücadele et. Yüksel.',forgot:'Şifreni mi unuttun?',create:'Hesap oluştur',existing:'Zaten hesabın var mı?',newUser:'Hesabın yok mu?'}
-  };
-  function applyLanguage(lang){
-    const t=translations[lang]||translations.en; document.documentElement.lang=lang;
-    const nav=$$('#mainNav a'); if(nav[0])nav[0].textContent=t.home; if(nav[1])nav[1].textContent=t.leaderboard; if(nav[2])nav[2].textContent=t.how;
-    $$('[data-open-auth="login"]').forEach(b=>{if(!currentUser)b.textContent=t.login;});
-    $$('[data-open-auth="register"]').forEach(b=>{if(!currentUser)b.innerHTML=`${t.play} <span>↗</span>`;});
-    const eyebrow=$('.hero-copy .eyebrow'); if(eyebrow)eyebrow.innerHTML=`<i></i> ${t.hero}`;
-    const heroP=$('.hero-copy>p'); if(heroP)heroP.innerHTML=`${t.welcome}<br>Every match is a chance to make your mark.`;
-    const start=$('.hero-actions [data-open-auth="register"]'); if(start)start.innerHTML=`${t.start} <span>↗</span>`;
-    const rank=$('.hero-actions .text-link'); if(rank)rank.innerHTML=`${t.rankings} <span>→</span>`;
-    if(forgotButton)forgotButton.textContent=t.forgot;
-    if(authSwitch)authSwitch.innerHTML=authMode==='login'?`${t.newUser} <button type="button" data-auth-switch="register">${t.create}</button>`:`${t.existing} <button type="button" data-auth-switch="login">${t.login}</button>`;
-  }
   function setMessage(t,err=false){message.textContent=t;message.style.color=err?'#ff6b6b':'';}
   function setMode(mode){
     authMode=mode==='login'?'login':'register'; const login=authMode==='login';
     modal.hidden=false; title.innerHTML=login?'WELCOME <em>BACK.</em>':'CREATE YOUR <em>ACCOUNT.</em>';
     if(copy)copy.textContent=login?'Log in to your RE:STRIKE player account.':'Create your player account to enter the competitive arena.';
     const label=nicknameInput?.closest('label'); if(label)label.hidden=login;
-    if(emailInput.closest('label'))emailInput.closest('label').hidden=false;
-    if(passwordInput.closest('label'))passwordInput.closest('label').hidden=false;
-    if(authSwitch)authSwitch.hidden=false;
     if(nicknameInput)nicknameInput.required=!login;
     submitButton.type='submit';submitButton.disabled=false;
     submitButton.innerHTML=login?'LOG IN <span>↗</span>':'CREATE ACCOUNT <span>↗</span>';
-    if(forgotButton)forgotButton.hidden=!login;
-    if(authSwitch)authSwitch.innerHTML=login?'Don’t have an account? <button type="button" data-auth-switch="register">Create account</button>':'Already have an account? <button type="button" data-auth-switch="login">Log in</button>';
-    if(discordButton)discordButton.hidden=false;
     setMessage('');form.reset();(login?emailInput:nicknameInput||emailInput).focus();
   }
   function showAuthButtons(session){
@@ -61,13 +37,19 @@
     if(footer)footer.hidden=signed;
     if(signed){
       const meta=user.user_metadata||{};
-      const nick=meta.nickname||meta.username||meta.display_name||(user.email||'PLAYER').split('@')[0];
+      const discordIdentity=(user.identities||[]).find(identity=>identity.provider==='discord');
+      const discordData=discordIdentity?.identity_data||{};
+      const nick=meta.global_name||meta.full_name||meta.nickname||meta.username||meta.name||discordData.global_name||discordData.username||discordData.name||(user.email||'PLAYER').split('@')[0];
+      const avatarUrl=meta.avatar_url||meta.picture||meta.avatar||discordData.avatar_url||discordData.picture||'';
+      const avatarMarkup=avatarUrl?`<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(nick)} avatar" referrerpolicy="no-referrer">`:escapeHtml(nick.slice(0,1).toUpperCase());
       $('#dashNickname').textContent=nick.toUpperCase();
-      $('#dashAvatar').textContent=nick.slice(0,1).toUpperCase();
-      $('#profileNickname').textContent=nick.toUpperCase();
-      $('#profileAvatar').textContent=nick.slice(0,1).toUpperCase();
-      $('#dashEmail').textContent=user.email||'SIGNED IN';
-      $('#profileEmail').textContent=user.email||'';
+      $('#dashAvatar').innerHTML=avatarMarkup;
+      $('#profileNickname').textContent=nick;
+      $('#profileAvatar').innerHTML=avatarMarkup;
+      $('#dashEmail').textContent=user.email||'DISCORD ACCOUNT';
+      $('#profileEmail').textContent=user.email||'Email not shared by Discord';
+      const discordId=discordData.sub||discordData.id||discordIdentity?.id||meta.provider_id||'';
+      const discordLabel=$('#discordIdentity'); if(discordLabel)discordLabel.textContent=discordIdentity?`DISCORD CONNECTED${discordId?' · ID '+discordId:''}`:'Signed-in account';
       const rankCard=$('.dash-rank-card strong'); if(rankCard) rankCard.textContent=meta.rank||'UNRANKED';
       const partyOwner=$('#partyOwner'); if(partyOwner) partyOwner.textContent=nick+' · Party leader';
       document.body.classList.add('is-authenticated');
@@ -81,7 +63,7 @@
   function showView(name){
     $$('.dash-view').forEach(v=>v.hidden=v.dataset.view!==name);
     $$('.dash-nav').forEach(b=>b.classList.toggle('active',b.dataset.dashView===name));
-    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',ranking:'GLOBAL RANKINGS',matches:'MATCH HISTORY',profile:'PLAYER PROFILE'};
+    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH LOBBY',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',ranking:'GLOBAL RANKINGS',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
   }
   async function signOut(){
@@ -95,36 +77,25 @@
   else{
     supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     supabaseClient.auth.getSession().then(({data,error})=>{if(error)console.error(error);showDashboard(data?.session?.user||null);});
-    supabaseClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){authMode='reset';modal.hidden=false;title.innerHTML='RESET <em>PASSWORD.</em>';if(copy)copy.textContent='Choose a new password for your RE:STRIKE account.';const nickLabel=nicknameInput?.closest('label');if(nickLabel)nickLabel.hidden=true;emailInput.closest('label').hidden=true;passwordInput.closest('label').hidden=false;passwordInput.required=true;passwordInput.value='';submitButton.innerHTML='SAVE NEW PASSWORD <span>↗</span>';if(discordButton)discordButton.hidden=true;if(forgotButton)forgotButton.hidden=true;if(authSwitch)authSwitch.hidden=true;setMessage('');}showDashboard(session?.user||null);});
+    supabaseClient.auth.onAuthStateChange((_event,session)=>showDashboard(session?.user||null));
   }
+  $('#discordLoginButton')?.addEventListener('click',async()=>{
+    if(!supabaseClient){setMessage('Supabase is not available. Refresh and try again.',true);return;}
+    const button=$('#discordLoginButton');button.disabled=true;button.textContent='CONNECTING TO DISCORD…';
+    try{const {error}=await supabaseClient.auth.signInWithOAuth({provider:'discord',options:{redirectTo:window.location.origin+window.location.pathname}});if(error)throw error;}
+    catch(error){setMessage(error.message||'Discord sign-in failed.',true);button.disabled=false;button.textContent='CONTINUE WITH DISCORD';}
+  });
   $$('[data-open-auth]').forEach(button=>button.addEventListener('click',()=>{
     const mode=button.dataset.openAuth;
     if(mode==='account'||mode==='dashboard'){if(currentUser)showDashboard(currentUser);else setMode('login');}
     else setMode(mode);
   }));
   closeButton.addEventListener('click',closeModal);
-  if(languageSelect){
-    languageSelect.addEventListener('change',()=>{applyLanguage(languageSelect.value);try{localStorage.setItem('restrike-language',languageSelect.value);}catch(_){}});
-    let saved='en';try{saved=localStorage.getItem('restrike-language')||'en';}catch(_){} languageSelect.value=saved;applyLanguage(saved);
-  }
-  authSwitch?.addEventListener('click',e=>{const b=e.target.closest('[data-auth-switch]');if(b)setMode(b.dataset.authSwitch);});
-  discordButton?.addEventListener('click',async()=>{
-    if(!supabaseClient){setMessage('Supabase is not ready. Refresh and try again.',true);return;}
-    discordButton.disabled=true;discordButton.textContent='CONNECTING TO DISCORD…';
-    try{const {error}=await supabaseClient.auth.signInWithOAuth({provider:'discord',options:{redirectTo:window.location.origin}});if(error)throw error;}
-    catch(err){setMessage(err.message||'Discord login failed.',true);discordButton.disabled=false;discordButton.innerHTML='<span class="discord-mark">◉</span> CONTINUE WITH DISCORD';}
-  });
-  forgotButton?.addEventListener('click',async()=>{
-    const email=emailInput.value.trim();if(!email){setMessage('Enter your email address first.',true);emailInput.focus();return;}
-    try{const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});if(error)throw error;setMessage('Password reset link sent. Check your email.');}
-    catch(err){setMessage(err.message||'Could not send reset email.',true);}
-  });
   modal.addEventListener('click',e=>{if(e.target===modal)closeModal();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal();});
   form.addEventListener('submit',async e=>{
     e.preventDefault();if(!supabaseClient){setMessage('Supabase холболт ачаалагдсангүй. Refresh хийгээд дахин оролдоно уу.',true);return;}
     const email=emailInput.value.trim(),password=passwordInput.value,nickname=nicknameInput?.value.trim()||'';
-    if(authMode==='reset'){if(password.length<8){setMessage('Password must be at least 8 characters.',true);return;}submitButton.disabled=true;try{const {error}=await supabaseClient.auth.updateUser({password});if(error)throw error;setMessage('Password updated. You can now sign in.');authMode='login';setTimeout(()=>{closeModal();setMode('login');},900);}catch(err){setMessage(err.message||'Could not update password.',true);}finally{submitButton.disabled=false;}return;}
     if(authMode==='register'&&nickname.length<3){setMessage('Nickname must be at least 3 characters.',true);nicknameInput?.focus();return;}
     submitButton.disabled=true;submitButton.textContent=authMode==='login'?'LOGGING IN…':'CREATING ACCOUNT…';setMessage('Connecting securely to Supabase…');
     try{
@@ -234,7 +205,16 @@
   $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goView)));
   $('#dashLogout')?.addEventListener('click',signOut);
   $('#queueButton')?.addEventListener('click',()=>{
-    const m=$('#queueMessage');m.textContent='Friends and Party are being connected. Live 10-player matchmaking is the next development stage.';
+    const m=$('#queueMessage');m.textContent='Queue preview only: live 10-player matching and accept prompts require the secure matchmaking backend.';
+  });
+  $$('.map-choice').forEach(button=>button.addEventListener('click',()=>{
+    $$('.map-choice').forEach(x=>x.classList.toggle('selected',x===button));
+    const label=$('#mapVoteMessage'); if(label) label.textContent=`Preview selection: ${button.dataset.map}. Official votes are collected only inside an accepted live match.`;
+  }));
+  $('#scoreboardUpload')?.addEventListener('change',e=>{
+    const files=[...(e.target.files||[])],box=$('#screenshotPreview'),status=$('#verificationStatus'); if(!box)return;
+    box.innerHTML=''; files.forEach(file=>{const url=URL.createObjectURL(file),item=document.createElement('div');item.className='screenshot-thumb';const img=document.createElement('img');img.src=url;img.alt='Selected scoreboard screenshot';const name=document.createElement('small');name.textContent=file.name;item.append(img,name);box.append(item);});
+    if(status)status.textContent=files.length?`${files.length} screenshot(s) selected locally. They have not been uploaded or verified.`:'No screenshots selected.';
   });
   if(mobileMenu&&mainNav){mobileMenu.addEventListener('click',()=>{const open=mainNav.classList.toggle('open');mobileMenu.setAttribute('aria-expanded',String(open));});$$('a',mainNav).forEach(a=>a.addEventListener('click',()=>{mainNav.classList.remove('open');mobileMenu.setAttribute('aria-expanded','false');}));}
 })();
