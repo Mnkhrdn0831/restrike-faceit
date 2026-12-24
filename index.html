@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#090a0d" />
   <meta name="description" content="RE:STRIKE — community competitive arena. Queue up, compete, and climb the ranks." />
-  <title>RE:STRIKE — Competitive Arena</title>
+  <title>RS-FACEIT — Competitive Arena</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,7 +19,7 @@
   <header class="topbar">
     <a class="brand" href="#home" aria-label="RE STRIKE home">
       <span class="brand-mark">R<span>:</span></span>
-      <span>RE:STRIKE</span>
+      <span>RS-FACEIT</span>
     </a>
 
     <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-expanded="false">☰</button>
@@ -30,7 +30,7 @@
       <a href="#how">HOW TO PLAY</a>
     </nav>
 
-    <div class="top-actions">
+    <div class="top-actions"><label class="language-picker" aria-label="Language"><span>LANG</span><select id="languageSelect"><option value="en">🇬🇧 EN</option><option value="ru">🇷🇺 RU</option><option value="tr">🇹🇷 TR</option></select></label>
       <button class="btn btn-ghost" type="button" data-open-auth="login">LOG IN</button>
       <button class="btn btn-primary" type="button" data-open-auth="register">PLAY NOW <span>↗</span></button>
     </div>
@@ -149,7 +149,7 @@
     <div class="dash-sidebar-backdrop" id="dashSidebarBackdrop"></div><aside class="dash-sidebar" id="dashSidebar">
       <div class="dash-user">
         <div class="dash-avatar" id="dashAvatar">R</div>
-        <div><strong id="dashNickname">PLAYER</strong><small>RE:STRIKE MEMBER</small></div>
+        <div><strong id="dashNickname">PLAYER</strong><small>RS-FACEIT MEMBER</small></div>
       </div>
       <div class="dash-nav-label">COMPETE</div>
       <button class="dash-nav active" data-dash-view="overview"><span>▦</span> Overview</button>
@@ -175,7 +175,7 @@
 
     <section class="dash-main">
       <div class="dash-topline"><button class="dash-menu-toggle" id="dashMenuToggle" type="button" aria-label="Open menu" aria-expanded="false">☰</button>
-        <div><span class="eyebrow"><i></i> RE:STRIKE COMPETITIVE</span><h1 id="dashPageTitle">PLAYER OVERVIEW</h1></div>
+        <div><span class="eyebrow"><i></i> RS-FACEIT COMPETITIVE</span><h1 id="dashPageTitle">PLAYER OVERVIEW</h1></div>
         <div class="dash-top-user"><span class="online-indicator"></span><span id="dashEmail">SIGNED IN</span></div>
       </div>
 
@@ -282,10 +282,10 @@
   <footer>
     <a class="brand" href="#home">
       <span class="brand-mark">R<span>:</span></span>
-      <span>RE:STRIKE</span>
+      <span>RS-FACEIT</span>
     </a>
     <span>UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH FACEIT</span>
-    <span>© 2026 RE:STRIKE</span>
+    <span>© 2026 RS-FACEIT</span>
   </footer>
 
   <div class="modal-backdrop" id="authModal" hidden>
@@ -296,8 +296,8 @@
       <p class="modal-copy">Create your player account to enter the competitive arena.</p>
 
       <button class="btn btn-ghost btn-large discord-auth-button" id="discordLoginButton" type="button">CONTINUE WITH DISCORD</button>
-      <div class="auth-divider"><span>OR USE EMAIL</span></div>
-      <form id="authForm">
+      <div class="auth-divider" hidden><span>DISCORD ONLY</span></div>
+      <form id="authForm" hidden>
         <label>
           PLAYER NICKNAME
           <input required minlength="3" maxlength="20" placeholder="Your in-game name" autocomplete="nickname">
