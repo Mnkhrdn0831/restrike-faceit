@@ -1,4 +1,4 @@
-/* RE:STRIKE â€” Supabase Auth (browser client)
+/* RE:STRIKE — Supabase Auth (browser client)
    Uses the public publishable key only. Never put a service_role key in browser code. */
 (() => {
   'use strict';
@@ -54,7 +54,7 @@
     const nicknameLabel = getNicknameLabel();
     if (nicknameLabel) nicknameLabel.hidden = login;
     if (nicknameInput) nicknameInput.required = !login;
-    submitButton.innerHTML = login ? 'LOG IN <span>â†—</span>' : 'CREATE ACCOUNT <span>â†—</span>';
+    submitButton.innerHTML = login ? 'LOG IN <span>↗</span>' : 'CREATE ACCOUNT <span>↗</span>';
     setMessage('');
     form.reset();
     (login ? emailInput : nicknameInput || emailInput).focus();
@@ -128,7 +128,7 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!supabaseClient) {
-      setMessage('Supabase Ñ…Ð¾Ð»Ð±Ð¾Ð»Ñ‚ Ð°Ñ‡Ð°Ð°Ð»Ð°Ð³Ð´ÑÐ°Ð½Ð³Ò¯Ð¹. Ð¥ÑƒÑƒÐ´ÑÐ°Ð° refresh Ñ…Ð¸Ð¹Ð³ÑÑÐ´ Ð´Ð°Ñ…Ð¸Ð½ Ð¾Ñ€Ð¾Ð»Ð´Ð¾Ð½Ð¾ ÑƒÑƒ.', true);
+      setMessage('Supabase холболт ачаалагдсангүй. Хуудсаа refresh хийгээд дахин оролдоно уу.', true);
       return;
     }
     const email = emailInput.value.trim();
@@ -141,8 +141,8 @@
     }
 
     submitButton.disabled = true;
-    submitButton.textContent = authMode === 'login' ? 'LOGGING INâ€¦' : 'CREATING ACCOUNTâ€¦';
-    setMessage('Connecting securely to Supabaseâ€¦');
+    submitButton.textContent = authMode === 'login' ? 'LOGGING IN…' : 'CREATING ACCOUNT…';
+    setMessage('Connecting securely to Supabase…');
 
     try {
       if (authMode === 'register') {
@@ -171,7 +171,7 @@
     } finally {
       submitButton.disabled = false;
       submitButton.onclick = null;
-      submitButton.innerHTML = authMode === 'login' ? 'LOG IN <span>â†—</span>' : 'CREATE ACCOUNT <span>â†—</span>';
+      submitButton.innerHTML = authMode === 'login' ? 'LOG IN <span>↗</span>' : 'CREATE ACCOUNT <span>↗</span>';
     }
   });
 
