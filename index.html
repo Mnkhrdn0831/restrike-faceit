@@ -265,7 +265,13 @@
       <section class="dash-view" data-view="achievements" hidden><div class="dash-section-intro"><span class="eyebrow">YOUR MILESTONES</span><h2>ACHIEVEMENTS & <em>MEDALS</em></h2></div><div class="dash-panel ranking-empty"><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
       <section class="dash-view" data-view="chat" hidden><div class="dash-section-intro"><span class="eyebrow">COMMUNITY</span><h2>GLOBAL <em>CHAT</em></h2></div><div class="dash-panel ranking-empty"><strong>CHAT SERVICE NOT CONNECTED</strong><p>Global, party and private match chat will be permission-protected.</p></div></section>
       <section class="dash-view" data-view="settings" hidden><div class="dash-section-intro"><span class="eyebrow">ACCOUNT</span><h2>PLAYER <em>SETTINGS</em></h2></div><div class="dash-panel"><h3>LANGUAGE</h3><p class="dash-note">English · Русский · Türkçe</p><h3>ACCOUNT SECURITY</h3><p class="dash-note">Discord authentication and Supabase account security.</p></div></section>
-      <section class="dash-view" data-view="admin" hidden><div class="dash-section-intro"><span class="eyebrow">STAFF TOOLS</span><h2>ADMIN <em>PANEL</em></h2></div><div class="dash-panel ranking-empty"><strong>RESTRICTED AREA</strong><p>Admin access and role permissions must be enforced by server-side policies before this panel is enabled.</p></div></section>
+      <section class="dash-view" data-view="admin" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">STAFF TOOLS</span><h2>ADMIN <em>PANEL</em></h2><p>Manage registered members and community roles.</p></div>
+        <div class="dash-panel"><div class="dash-panel-head"><h3>MEMBER LIST</h3><span class="tag-muted" id="memberCount">— MEMBERS</span></div>
+          <form id="memberSearchForm" class="social-form"><input id="memberSearchInput" placeholder="Search nickname or Player ID" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form>
+          <p class="dash-note" id="memberListMessage" aria-live="polite">Loading members…</p><div id="memberList" class="social-list"></div>
+        </div>
+      </section>
 
       <section class="dash-view" data-view="matches" hidden>
         <div class="dash-section-intro"><span class="eyebrow">YOUR COMPETITIVE RECORD</span><h2>MATCH <em>HISTORY</em></h2><p>Review your previous games and performance.</p></div>
