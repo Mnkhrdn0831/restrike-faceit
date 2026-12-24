@@ -14,6 +14,7 @@
   const title = $('#modalTitle');
   const copy = $('.modal-copy');
   const closeButton = $('#closeModal');
+  const forgotPassword = $('#forgotPassword');
   const mobileMenu = $('#mobileMenu');
   const mainNav = $('#mainNav');
 
@@ -55,6 +56,7 @@
     if (nicknameLabel) nicknameLabel.hidden = login;
     if (nicknameInput) nicknameInput.required = !login;
     submitButton.innerHTML = login ? 'LOG IN <span>↗</span>' : 'CREATE ACCOUNT <span>↗</span>';
+    if (forgotPassword) forgotPassword.hidden = !login;
     setMessage('');
     form.reset();
     (login ? emailInput : nicknameInput || emailInput).focus();
@@ -116,6 +118,7 @@
 
   $$('[data-open-auth]').forEach(button => {
     button.addEventListener('click', () => {
+      if (mainNav) { mainNav.classList.remove('open'); mobileMenu?.setAttribute('aria-expanded', 'false'); }
       if (button.dataset.openAuth === 'account') openAccount();
       else if (button.dataset.openAuth !== 'account') setMode(button.dataset.openAuth);
     });
@@ -124,6 +127,22 @@
   closeButton.addEventListener('click', closeModal);
   modal.addEventListener('click', event => { if (event.target === modal) closeModal(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.hidden) closeModal(); });
+
+  if (forgotPassword) {
+    forgotPassword.addEventListener('click', async () => {
+      if (!supabaseClient) return setMessage('Supabase холболт ачаалагдсангүй. Refresh хийгээд дахин оролдоно уу.', true);
+      const email = emailInput.value.trim();
+      if (!email) { setMessage('Нууц үг сэргээх имэйл хаягаа эхлээд оруулна уу.', true); emailInput.focus(); return; }
+      forgotPassword.disabled = true;
+      setMessage('Password reset email илгээж байна…');
+      try {
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+        if (error) throw error;
+        setMessage('Нууц үг сэргээх холбоосыг имэйл рүү илгээлээ. Inbox болон Spam хавтсаа шалгана уу.');
+      } catch (error) { setMessage(error.message || 'Password reset илгээж чадсангүй.', true); }
+      finally { forgotPassword.disabled = false; }
+    });
+  }
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
