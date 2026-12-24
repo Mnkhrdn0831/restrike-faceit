@@ -31,6 +31,7 @@
     </nav>
 
     <div class="top-actions">
+      <label class="language-picker" aria-label="Language"><span>LANG</span><select id="languageSelect"><option value="en">EN</option><option value="ru">RU</option><option value="tr">TR</option></select></label>
       <button class="btn btn-ghost" type="button" data-open-auth="login">LOG IN</button>
       <button class="btn btn-primary" type="button" data-open-auth="register">PLAY NOW <span>↗</span></button>
     </div>
@@ -285,6 +286,10 @@
         <button class="btn btn-primary btn-large" type="submit">CREATE ACCOUNT <span>↗</span></button>
       </form>
 
+      <button class="btn btn-discord btn-large" id="discordLogin" type="button"><span class="discord-mark">◉</span> CONTINUE WITH DISCORD</button>
+      <div class="auth-divider"><span>OR USE EMAIL</span></div>
+      <button class="auth-link" id="forgotPassword" type="button">Forgot password?</button>
+      <p class="auth-switch" id="authSwitch">Don't have an account? <button type="button" data-auth-switch="register">Create account</button></p>
       <p class="form-message" id="formMessage" aria-live="polite"></p>
     </section>
   </div>
