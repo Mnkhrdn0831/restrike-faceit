@@ -47,59 +47,9 @@
     const adminNav=$$('.dash-nav').find(b=>b.dataset.dashView==='admin');
     if(adminNav)adminNav.hidden=!['server_leader','staff','moderator','support'].includes(currentRole);
     const adminView=$('[data-view="admin"]');
-    if(adminView){
-      const canManage=['server_leader','staff','moderator','support'].includes(currentRole);
-      adminView.dataset.access=canManage?'granted':'denied';
-      if(canManage && currentUser) loadAdminMembers().catch(error=>showAdminMemberError(error));
-    }
+    if(adminView){adminView.hidden=currentRole!=='server_leader';}
+    if(currentRole==='server_leader') loadMemberList().catch(err=>setSocialMessage('#memberListMessage',err.message,true));
   }
-  const roleOptions=['member','support','moderator','staff','server_leader'];
-  let adminMembers=[];
-  function showAdminMemberError(error){
-    console.error('Admin member list:',error);
-    const status=$('#adminMemberStatus'); if(status)status.textContent=`Could not load members: ${error?.message||'Unknown error'}. Check profiles and user_roles SELECT policies.`;
-    const count=$('#adminMemberCount'); if(count)count.textContent='ERROR';
-  }
-  function renderAdminMembers(){
-    const list=$('#adminMemberList'),search=$('#adminMemberSearch'); if(!list)return;
-    const q=(search?.value||'').trim().toLowerCase();
-    const rows=adminMembers.filter(row=>`${row.display_name||''} ${row.username||''} ${row.id||''}`.toLowerCase().includes(q));
-    const count=$('#adminMemberCount'); if(count)count.textContent=`${adminMembers.length} MEMBERS`;
-    if(!rows.length){list.innerHTML='<p class="dash-note">No matching members found.</p>';return;}
-    list.innerHTML=rows.map(row=>{
-      const role=row.role||'member',name=playerLabel(row),canEdit=currentRole==='server_leader';
-      const selector=canEdit?`<select class="admin-role-select" data-role-user="${escapeHtml(row.id)}" aria-label="Role for ${escapeHtml(name)}">${roleOptions.map(option=>`<option value="${option}" ${option===role?'selected':''}>${option.replace('_',' ').toUpperCase()}</option>`).join('')}</select>`:`<span class="admin-role-readonly">${role.replace('_',' ').toUpperCase()}</span>`;
-      return `<article class="admin-member-row"><div class="social-avatar">${escapeHtml(name.slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(row.id)} · ${Number(row.elo||0)} ELO</small><div>${roleBadgeMarkup(role)}</div></div><div class="admin-role-control">${selector}</div></article>`;
-    }).join('');
-  }
-  async function loadAdminMembers(){
-    if(!supabaseClient||!currentUser)return;
-    const status=$('#adminMemberStatus'); if(status)status.textContent='Loading registered members…';
-    const {data:profiles,error:profileError}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country').limit(200);
-    if(profileError)throw profileError;
-    const {data:roles,error:roleError}=await supabaseClient.from('user_roles').select('user_id,role');
-    if(roleError)throw roleError;
-    const roleByUser=Object.fromEntries((roles||[]).map(item=>[item.user_id,item.role]));
-    adminMembers=(profiles||[]).map(profile=>({...profile,role:roleByUser[profile.id]||'member'}));
-    if(status)status.textContent='Registered player accounts. Role changes are available to the Server Leader only.';
-    renderAdminMembers();
-  }
-  async function changeMemberRole(userId,role,select){
-    if(currentRole!=='server_leader'){alert('Only the Server Leader can change roles.');return;}
-    if(!roleOptions.includes(role)){alert('Invalid role.');return;}
-    select.disabled=true;
-    try{
-      const {error}=await supabaseClient.from('user_roles').upsert({user_id:userId,role,updated_at:new Date().toISOString()},{onConflict:'user_id'});
-      if(error)throw error;
-      const row=adminMembers.find(item=>item.id===userId); if(row)row.role=role;
-      renderAdminMembers();
-      const status=$('#adminMemberStatus'); if(status)status.textContent=`Role updated to ${role.replace('_',' ').toUpperCase()}.`;
-    }catch(error){
-      alert(`Role update failed: ${error.message}. Supabase RLS must allow Server Leader role management.`);
-      select.value=adminMembers.find(item=>item.id===userId)?.role||'member';
-    }finally{select.disabled=false;}
-  }
-
   function showDashboard(user){
     currentUser=user||null;
     const signed=Boolean(user);
@@ -117,7 +67,7 @@
       $('#dashAvatar').innerHTML=avatarMarkup;
       $('#profileNickname').textContent=nick;
       $('#profileAvatar').innerHTML=avatarMarkup;
-      $('#profileRoleBadge').outerHTML=roleBadgeMarkup('member').replace('<span class="role-badge ', '<span id="profileRoleBadge" class="role-badge ');
+      $('#profileRoleBadge').outerHTML=roleBadgeMarkup(currentRole).replace('<span class="role-badge ', '<span id="profileRoleBadge" class="role-badge ');
       $('#dashEmail').textContent=user.email||'DISCORD ACCOUNT';
       $('#profileEmail').textContent=user.email||'Email not shared by Discord';
       const discordId=discordData.sub||discordData.id||discordIdentity?.id||meta.provider_id||'';
@@ -192,6 +142,22 @@
     if(error)throw error;return data||[];
   }
   function playerLabel(profile){return profile?.display_name||profile?.username||'PLAYER';}
+  async function loadMemberList(search=''){
+    const list=$('#memberList'); if(!list||!supabaseClient||!currentUser)return;
+    if(currentRole!=='server_leader'){list.innerHTML='';return;}
+    setSocialMessage('#memberListMessage','Loading members…');
+    let query=supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country').order('display_name',{ascending:true}).limit(200);
+    const term=search.trim(); if(term) query=query.or(`username.ilike.%${term}%,display_name.ilike.%${term}%`);
+    const {data:members,error}=await query; if(error)throw error;
+    const ids=(members||[]).map(m=>m.id); let roles=[];
+    if(ids.length){const r=await supabaseClient.from('user_roles').select('user_id,role').in('user_id',ids);if(r.error)throw r.error;roles=r.data||[];}
+    const roleById=Object.fromEntries(roles.map(r=>[r.user_id,r.role]));
+    $('#memberCount').textContent=`${members.length} MEMBERS`;
+    list.innerHTML=members.length?members.map(m=>{const role=roleById[m.id]||'member';return `<div class="social-row member-row"><div class="social-avatar">${escapeHtml(playerLabel(m).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(m))}</strong><small>${escapeHtml(m.id)} · ${Number(m.elo||0)} ELO</small>${roleBadgeMarkup(role)}</div><select class="member-role-select" data-member-role="${m.id}" aria-label="Change role for ${escapeHtml(playerLabel(m))}"><option value="member" ${role==='member'?'selected':''}>Member</option><option value="support" ${role==='support'?'selected':''}>Support</option><option value="moderator" ${role==='moderator'?'selected':''}>Moderator</option><option value="staff" ${role==='staff'?'selected':''}>Staff</option></select></div>`;}).join(''):'<p class="dash-note">No members found.</p>';
+    setSocialMessage('#memberListMessage',`Showing ${members.length} registered members.`);
+  }
+  $('#memberSearchForm')?.addEventListener('submit',e=>{e.preventDefault();loadMemberList($('#memberSearchInput').value).catch(err=>setSocialMessage('#memberListMessage',err.message,true));});
+  $('#memberList')?.addEventListener('change',async e=>{const select=e.target.closest('[data-member-role]');if(!select)return;const userId=select.dataset.memberRole,role=select.value;select.disabled=true;try{const {error}=await supabaseClient.from('user_roles').upsert({user_id:userId,role,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error;setSocialMessage('#memberListMessage','Role updated.');await loadMemberList($('#memberSearchInput').value);}catch(err){alert(`Could not update role: ${err.message}`);loadMemberList($('#memberSearchInput').value);}finally{select.disabled=false;}});
   function setSocialMessage(id,text,isError=false){const el=$(id);if(el){el.textContent=text;el.classList.toggle('is-error',isError);}}
   async function loadFriends(){
     if(!currentUser)return;
@@ -264,7 +230,7 @@
       if(status)status.textContent='Check profiles table access and ELO columns.';
     }
   }
-  async function loadSocialData(){if(!supabaseClient||!currentUser)return;try{await Promise.all([loadFriends(),loadParty()]);}catch(e){console.error(e);setSocialMessage('#partyMessage',e.message||'Could not load social data.',true);}}
+  async function loadSocialData(){if(!supabaseClient||!currentUser)return;try{await Promise.all([loadFriends(),loadParty()]);}catch(e){console.error(e);setSocialMessage('#partyMessage',e.message||'Could not load social data.',true);setSocialMessage('#friendsMessage',e.message||'Could not load friends.',true);}}
   $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searching…</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>r.user_low===p.id||r.user_high===p.id);const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="social-avatar">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p.rank||'UNRANKED')} · ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
   $('#friendSearchResults')?.addEventListener('click',async e=>{const b=e.target.closest('[data-add-friend]');if(!b)return;try{const other=b.dataset.addFriend,low=currentUser.id<other?currentUser.id:other,high=currentUser.id<other?other:currentUser.id;const {error}=await supabaseClient.from('user_friendships').insert({user_low:low,user_high:high,requested_by:currentUser.id});if(error)throw error;b.disabled=true;b.textContent='REQUEST SENT';await loadFriends();}catch(err){alert(err.message);}});
   $('#friendRequestsList')?.addEventListener('click',async e=>{const b=e.target.closest('[data-accept-friend]');if(!b)return;try{const {error}=await supabaseClient.from('user_friendships').update({status:'accepted',updated_at:new Date().toISOString()}).eq('id',b.dataset.acceptFriend);if(error)throw error;await loadFriends();}catch(err){alert(err.message);}});
@@ -278,14 +244,8 @@
   const closeDashMenu=()=>{dashSidebar?.classList.remove('is-open');dashBackdrop?.classList.remove('is-open');dashMenuToggle?.setAttribute('aria-expanded','false');};
   dashMenuToggle?.addEventListener('click',()=>{const open=!dashSidebar?.classList.contains('is-open');dashSidebar?.classList.toggle('is-open',open);dashBackdrop?.classList.toggle('is-open',open);dashMenuToggle.setAttribute('aria-expanded',String(open));});
   dashBackdrop?.addEventListener('click',closeDashMenu);
-  $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.dashView==='lobby' && $('#matchLobbyNav')?.hidden)return;showView(b.dataset.dashView);closeDashMenu();if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();if(b.dataset.dashView==='admin'&&['server_leader','staff','moderator','support'].includes(currentRole))loadAdminMembers().catch(showAdminMemberError);}));
+  $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.dashView==='lobby' && $('#matchLobbyNav')?.hidden)return;showView(b.dataset.dashView);closeDashMenu();if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();}));
   $('#refreshLeaderboard')?.addEventListener('click',loadLeaderboard);
-  $('#refreshAdminMembers')?.addEventListener('click',()=>loadAdminMembers().catch(showAdminMemberError));
-  $('#adminMemberSearch')?.addEventListener('input',renderAdminMembers);
-  $('#adminMemberList')?.addEventListener('change',event=>{
-    const select=event.target.closest('[data-role-user]'); if(!select)return;
-    changeMemberRole(select.dataset.roleUser,select.value,select);
-  });
   $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goView)));
   $('#dashLogout')?.addEventListener('click',signOut);
   $('#queueButton')?.addEventListener('click',()=>{
@@ -309,15 +269,23 @@
     if(nav){nav.hidden=false;nav.dataset.matchId=serverConfirmedMatchId;}
   };
 
+  function applyLanguage(lang){
+    const dictionaries={
+      ru:{'Overview':'Обзор','Play 5v5':'Играть 5v5','Party / Lobby':'Группа / Лобби','Friends':'Друзья','Rankings':'Рейтинг','Match history':'История матчей','Profile':'Профиль','Tournaments':'Турниры','Achievements':'Достижения','Chat':'Чат','Settings':'Настройки','Admin Panel':'Панель администратора','YOUR PARTY':'ВАША ГРУППА','INVITE A FRIEND':'ПРИГЛАСИТЬ ДРУГА','PARTY CHAT':'ЧАТ ГРУППЫ','CREATE PARTY':'СОЗДАТЬ ГРУППУ','SEND INVITE':'ОТПРАВИТЬ ПРИГЛАШЕНИЕ','SEARCH':'ПОИСК','MEMBER LIST':'СПИСОК УЧАСТНИКОВ'},
+      tr:{'Overview':'Genel Bakış','Play 5v5':'5v5 Oyna','Party / Lobby':'Takım / Lobi','Friends':'Arkadaşlar','Rankings':'Sıralama','Match history':'Maç Geçmişi','Profile':'Profil','Tournaments':'Turnuvalar','Achievements':'Başarımlar','Chat':'Sohbet','Settings':'Ayarlar','Admin Panel':'Yönetici Paneli','YOUR PARTY':'TAKIMIN','INVITE A FRIEND':'ARKADAŞ DAVET ET','PARTY CHAT':'TAKIM SOHBETİ','CREATE PARTY':'TAKIM OLUŞTUR','SEND INVITE':'DAVET GÖNDER','SEARCH':'ARA','MEMBER LIST':'ÜYE LİSTESİ'}};
+    const dict=dictionaries[lang]||{};
+    document.querySelectorAll('.dash-nav').forEach(el=>{const label=el.textContent.trim().replace(/^\S+\s*/, '');if(dict[label])el.lastChild.textContent=' '+dict[label];});
+    document.querySelectorAll('h3,button,strong').forEach(el=>{const key=el.textContent.trim();if(dict[key])el.textContent=dict[key];});
+  }
   const languageSelect=$('#languageSelect');
   if(languageSelect){
     const savedLanguage=localStorage.getItem('rs-faceit-language')||'en';
     languageSelect.value=['en','ru','tr'].includes(savedLanguage)?savedLanguage:'en';
+    applyLanguage(languageSelect.value);
     languageSelect.addEventListener('change',()=>{
       localStorage.setItem('rs-faceit-language',languageSelect.value);
       document.documentElement.lang=languageSelect.value;
-      const note=$('#formMessage');
-      if(note) note.textContent='Language preference saved. Full interface translations are still being completed.';
+      applyLanguage(languageSelect.value);
     });
   }
   if(mobileMenu&&mainNav){mobileMenu.addEventListener('click',()=>{const open=mainNav.classList.toggle('open');mobileMenu.setAttribute('aria-expanded',String(open));});$$('a',mainNav).forEach(a=>a.addEventListener('click',()=>{mainNav.classList.remove('open');mobileMenu.setAttribute('aria-expanded','false');}));}
