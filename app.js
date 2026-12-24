@@ -12,7 +12,7 @@
   const nicknameInput=$('input[placeholder="Your in-game name"]',form)||$('input[autocomplete="nickname"]',form);
   const emailInput=$('input[type="email"]',form), passwordInput=$('input[type="password"]',form), submitButton=$('button[type="submit"]',form);
   if(!modal||!form||!message||!title||!closeButton||!dashboard||!emailInput||!passwordInput||!submitButton){console.error('RE:STRIKE: required page elements missing.');return;}
-  let supabaseClient=null, authMode='register', currentUser=null, currentParty=null;
+  let supabaseClient=null, authMode='register', currentUser=null, currentParty=null, currentRole='member';
   function setMessage(t,err=false){message.textContent=t;message.style.color=err?'#ff6b6b':'';}
   function setMode(mode){
     authMode=mode==='login'?'login':'register'; const login=authMode==='login';
@@ -28,6 +28,29 @@
     const signed=Boolean(session?.user);
     $$('[data-open-auth="login"]').forEach(b=>{b.textContent=signed?'ACCOUNT':'LOG IN';b.dataset.openAuth=signed?'account':'login';});
     $$('[data-open-auth="register"]').forEach(b=>{b.textContent=signed?'OPEN DASHBOARD':'PLAY NOW ↗';b.dataset.openAuth=signed?'dashboard':'register';});
+  }
+  function roleBadgeMarkup(role){
+    const config={server_leader:{label:'SERVER LEADER',icon:'♛',cls:'role-leader'},staff:{label:'STAFF',icon:'⬟',cls:'role-staff'},moderator:{label:'MODERATOR',icon:'⬟',cls:'role-staff'},support:{label:'SUPPORT',icon:'⬟',cls:'role-staff'},member:{label:'MEMBER',icon:'✓',cls:'role-member'}};
+    const item=config[role]||config.member;
+    return `<span class="role-badge ${item.cls}"><span class="role-badge-icon">${item.icon}</span><span>${item.label}</span></span>`;
+  }
+  async function loadMyRole(user){
+    currentRole='member';
+    if(!supabaseClient||!user)return;
+    try{
+      const {data,error}=await supabaseClient.from('user_roles').select('role').eq('user_id',user.id).maybeSingle();
+      if(error)throw error;
+      currentRole=data?.role||'member';
+    }catch(error){console.warn('Role badge lookup failed:',error.message);}
+    const badge=$('#profileRoleBadge');
+    if(badge)badge.outerHTML=roleBadgeMarkup(currentRole).replace('<span class="role-badge ', '<span id="profileRoleBadge" class="role-badge ');
+    const adminNav=$$('.dash-nav').find(b=>b.dataset.dashView==='admin');
+    if(adminNav)adminNav.hidden=!['server_leader','staff','moderator','support'].includes(currentRole);
+    const adminView=$('[data-view="admin"]');
+    if(adminView && currentRole==='server_leader'){
+      const note=adminView.querySelector('.ranking-empty p');
+      if(note)note.textContent='Server Leader access confirmed. Member management and role controls will be connected to the secure admin tools.';
+    }
   }
   function showDashboard(user){
     currentUser=user||null;
@@ -46,6 +69,7 @@
       $('#dashAvatar').innerHTML=avatarMarkup;
       $('#profileNickname').textContent=nick;
       $('#profileAvatar').innerHTML=avatarMarkup;
+      $('#profileRoleBadge').outerHTML=roleBadgeMarkup('member').replace('<span class="role-badge ', '<span id="profileRoleBadge" class="role-badge ');
       $('#dashEmail').textContent=user.email||'DISCORD ACCOUNT';
       $('#profileEmail').textContent=user.email||'Email not shared by Discord';
       const discordId=discordData.sub||discordData.id||discordIdentity?.id||meta.provider_id||'';
@@ -54,8 +78,10 @@
       const partyOwner=$('#partyOwner'); if(partyOwner) partyOwner.textContent=nick+' · Party leader';
       document.body.classList.add('is-authenticated');
       showView('overview');
+      loadMyRole(user);
       loadSocialData().catch(err=>console.error('Social data load:',err));
     }else{
+      currentRole='member';
       document.body.classList.remove('is-authenticated');
     }
     showAuthButtons(signed?{user}:null);
@@ -200,12 +226,16 @@
   $('#partyInviteForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty){setSocialMessage('#partyMessage','Create or join a party first.',true);return;}if(currentParty.leader_id!==currentUser.id){setSocialMessage('#partyMessage','Only the party leader can send invites.',true);return;}if(currentParty.members.length>=5){setSocialMessage('#partyMessage','Your party is full.',true);return;}try{const players=await searchProfiles($('#partyInviteName').value);const target=players[0];if(!target)throw new Error('Player not found.');const {error}=await supabaseClient.from('party_invites').insert({party_id:currentParty.id,inviter_id:currentUser.id,invitee_id:target.id});if(error)throw error;setSocialMessage('#partyMessage',`Invitation sent to ${playerLabel(target)}.`);$('#partyInviteName').value='';}catch(err){setSocialMessage('#partyMessage',err.message,true);}});
   $('#partyInvitesList')?.addEventListener('click',async e=>{const yes=e.target.closest('[data-party-accept]'),no=e.target.closest('[data-party-decline]');if(!yes&&!no)return;try{const {error}=await supabaseClient.rpc('respond_to_party_invite',{p_invite_id:(yes||no).dataset.partyAccept||(yes||no).dataset.partyDecline,p_accept:Boolean(yes)});if(error)throw error;await loadParty();}catch(err){alert(err.message);}});
   $('#partyChatForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty)return;const input=$('#partyChatInput'),body=input.value.trim();if(!body)return;try{const {error}=await supabaseClient.from('party_messages').insert({party_id:currentParty.id,sender_id:currentUser.id,body});if(error)throw error;input.value='';await loadPartyChat();}catch(err){alert(err.message);}});
-  $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{showView(b.dataset.dashView);if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();}));
+  const dashSidebar=$('#dashSidebar'),dashBackdrop=$('#dashSidebarBackdrop'),dashMenuToggle=$('#dashMenuToggle');
+  const closeDashMenu=()=>{dashSidebar?.classList.remove('is-open');dashBackdrop?.classList.remove('is-open');dashMenuToggle?.setAttribute('aria-expanded','false');};
+  dashMenuToggle?.addEventListener('click',()=>{const open=!dashSidebar?.classList.contains('is-open');dashSidebar?.classList.toggle('is-open',open);dashBackdrop?.classList.toggle('is-open',open);dashMenuToggle.setAttribute('aria-expanded',String(open));});
+  dashBackdrop?.addEventListener('click',closeDashMenu);
+  $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.dashView==='lobby' && $('#matchLobbyNav')?.hidden)return;showView(b.dataset.dashView);closeDashMenu();if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();}));
   $('#refreshLeaderboard')?.addEventListener('click',loadLeaderboard);
   $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goView)));
   $('#dashLogout')?.addEventListener('click',signOut);
   $('#queueButton')?.addEventListener('click',()=>{
-    const m=$('#queueMessage');m.textContent='Queue preview only: live 10-player matching and accept prompts require the secure matchmaking backend.';
+    const m=$('#queueMessage');m.textContent='Queue service is not connected yet. Match Lobby will appear only after the server confirms all 10 players have accepted.';
   });
   $$('.map-choice').forEach(button=>button.addEventListener('click',()=>{
     $$('.map-choice').forEach(x=>x.classList.toggle('selected',x===button));
@@ -216,5 +246,13 @@
     box.innerHTML=''; files.forEach(file=>{const url=URL.createObjectURL(file),item=document.createElement('div');item.className='screenshot-thumb';const img=document.createElement('img');img.src=url;img.alt='Selected scoreboard screenshot';const name=document.createElement('small');name.textContent=file.name;item.append(img,name);box.append(item);});
     if(status)status.textContent=files.length?`${files.length} screenshot(s) selected locally. They have not been uploaded or verified.`:'No screenshots selected.';
   });
+
+  // Called only by the authenticated server-match subscription after it confirms
+  // that this user belongs to a match and all 10 players accepted.
+  window.restrikeRevealAcceptedMatchLobby = (serverConfirmedMatchId) => {
+    if (typeof serverConfirmedMatchId !== 'string' || !serverConfirmedMatchId.trim()) return;
+    const nav=$('#matchLobbyNav');
+    if(nav){nav.hidden=false;nav.dataset.matchId=serverConfirmedMatchId;}
+  };
   if(mobileMenu&&mainNav){mobileMenu.addEventListener('click',()=>{const open=mainNav.classList.toggle('open');mobileMenu.setAttribute('aria-expanded',String(open));});$$('a',mainNav).forEach(a=>a.addEventListener('click',()=>{mainNav.classList.remove('open');mobileMenu.setAttribute('aria-expanded','false');}));}
 })();
