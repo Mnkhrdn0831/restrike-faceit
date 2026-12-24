@@ -1,5 +1,5 @@
-/* RE:STRIKE — Supabase authentication + authenticated dashboard shell.
-   Uses only the public publishable key. Matchmaking actions remain preview-only until a server is connected. */
+/* RS-FACEIT — Supabase Discord authentication + dashboard shell.
+   Existing Supabase project retained. Competitive services require server-side implementation. */
 (() => {
   'use strict';
   const SUPABASE_URL = 'https://ovltyxxpmheapiuxmqcn.supabase.co';
@@ -254,5 +254,17 @@
     const nav=$('#matchLobbyNav');
     if(nav){nav.hidden=false;nav.dataset.matchId=serverConfirmedMatchId;}
   };
+
+  const languageSelect=$('#languageSelect');
+  if(languageSelect){
+    const savedLanguage=localStorage.getItem('rs-faceit-language')||'en';
+    languageSelect.value=['en','ru','tr'].includes(savedLanguage)?savedLanguage:'en';
+    languageSelect.addEventListener('change',()=>{
+      localStorage.setItem('rs-faceit-language',languageSelect.value);
+      document.documentElement.lang=languageSelect.value;
+      const note=$('#formMessage');
+      if(note) note.textContent='Language preference saved. Full interface translations are still being completed.';
+    });
+  }
   if(mobileMenu&&mainNav){mobileMenu.addEventListener('click',()=>{const open=mainNav.classList.toggle('open');mobileMenu.setAttribute('aria-expanded',String(open));});$$('a',mainNav).forEach(a=>a.addEventListener('click',()=>{mainNav.classList.remove('open');mobileMenu.setAttribute('aria-expanded','false');}));}
 })();
