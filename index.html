@@ -146,7 +146,7 @@
 
 
   <main id="dashboard" class="dashboard-shell" hidden>
-    <aside class="dash-sidebar">
+    <div class="dash-sidebar-backdrop" id="dashSidebarBackdrop"></div><aside class="dash-sidebar" id="dashSidebar">
       <div class="dash-user">
         <div class="dash-avatar" id="dashAvatar">R</div>
         <div><strong id="dashNickname">PLAYER</strong><small>RE:STRIKE MEMBER</small></div>
@@ -154,7 +154,7 @@
       <div class="dash-nav-label">COMPETE</div>
       <button class="dash-nav active" data-dash-view="overview"><span>▦</span> Overview</button>
       <button class="dash-nav" data-dash-view="play"><span>⚔</span> Play 5v5</button>
-      <button class="dash-nav" data-dash-view="lobby"><span>▣</span> Match Lobby</button>
+      <button class="dash-nav" data-dash-view="lobby" id="matchLobbyNav" hidden><span>▣</span> Match Lobby</button>
       <button class="dash-nav" data-dash-view="party"><span>♟</span> Party / Lobby</button>
       <button class="dash-nav" data-dash-view="friends"><span>♧</span> Friends</button>
       <div class="dash-nav-label">YOUR PROGRESS</div>
@@ -174,7 +174,7 @@
     </aside>
 
     <section class="dash-main">
-      <div class="dash-topline">
+      <div class="dash-topline"><button class="dash-menu-toggle" id="dashMenuToggle" type="button" aria-label="Open menu" aria-expanded="false">☰</button>
         <div><span class="eyebrow"><i></i> RE:STRIKE COMPETITIVE</span><h1 id="dashPageTitle">PLAYER OVERVIEW</h1></div>
         <div class="dash-top-user"><span class="online-indicator"></span><span id="dashEmail">SIGNED IN</span></div>
       </div>
@@ -255,7 +255,7 @@
         </div>
       </section>
 
-      <section class="dash-view" data-view="lobby" hidden>
+      <section class="dash-view" data-view="lobby" hidden aria-live="polite">
         <div class="dash-section-intro"><span class="eyebrow">YOUR CURRENT GAME</span><h2>MATCH <em>LOBBY</em></h2><p>Match room, team details and result verification.</p></div>
         <div class="dash-panel"><div class="dash-panel-head"><h3>TEAM LINEUP</h3><span class="tag-muted">5V5</span></div><div class="lobby-teams"><div class="lobby-team ct-team"><h3>COUNTER-TERRORISTS</h3><p>5 players · CT side</p><div class="lobby-player">Player 1 <b>READY</b></div><div class="lobby-player">Player 2 <b>READY</b></div><div class="lobby-player">Player 3 <b>READY</b></div><div class="lobby-player">Player 4 <b>READY</b></div><div class="lobby-player">Player 5 <b>READY</b></div></div><div class="lobby-team t-team"><h3>TERRORISTS</h3><p>5 players · T side</p><div class="lobby-player">Player 6 <b>READY</b></div><div class="lobby-player">Player 7 <b>READY</b></div><div class="lobby-player">Player 8 <b>READY</b></div><div class="lobby-player">Player 9 <b>READY</b></div><div class="lobby-player">Player 10 <b>READY</b></div></div></div></div>
         <div class="dash-panel screenshot-panel"><div class="dash-panel-head"><h3>SCREENSHOT SUBMISSION</h3><span class="tag-muted">POST-MATCH</span></div><p>After the game, upload the final scoreboard screenshot here. The verification service will compare player names, teams, kills, deaths, ADR and result.</p><label class="upload-drop" for="scoreboardUpload"><strong>＋ UPLOAD SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="scoreboardUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><div id="screenshotPreview" class="screenshot-preview"></div><p class="dash-note" id="verificationStatus">No screenshots submitted. Automated verification service is not connected yet.</p></div>
@@ -274,7 +274,7 @@
 
       <section class="dash-view" data-view="profile" hidden>
         <div class="dash-section-intro"><span class="eyebrow">PLAYER IDENTITY</span><h2>YOUR <em>PROFILE</em></h2><p>Your RE:STRIKE account information.</p></div>
-        <div class="dash-panel profile-panel"><div class="dash-avatar profile-avatar" id="profileAvatar">R</div><div><span class="tag-live">ACCOUNT ACTIVE</span><h3 id="profileNickname">PLAYER</h3><p id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p><small>Discord username and avatar are loaded from authenticated provider metadata when available.</small></div></div>
+        <div class="dash-panel profile-panel"><div class="dash-avatar profile-avatar" id="profileAvatar">R</div><div class="profile-identity"><span class="tag-live">ACCOUNT ACTIVE</span><h3 id="profileNickname">PLAYER</h3><div id="profileRoleBadge" class="role-badge role-member"><span class="role-badge-icon">✓</span><span>MEMBER</span></div><p id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p><small>Discord username and avatar are loaded from authenticated provider metadata when available.</small></div></div>
       </section>
     </section>
   </main>
