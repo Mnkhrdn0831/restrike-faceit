@@ -155,6 +155,7 @@
       <button class="dash-nav active" data-dash-view="overview"><span>▦</span> Overview</button>
       <button class="dash-nav" data-dash-view="play"><span>⚔</span> Play 5v5</button>
       <button class="dash-nav" data-dash-view="party"><span>♟</span> Party / Lobby</button>
+      <button class="dash-nav" data-dash-view="friends"><span>♧</span> Friends</button>
       <div class="dash-nav-label">YOUR PROGRESS</div>
       <button class="dash-nav" data-dash-view="ranking"><span>♛</span> Rankings</button>
       <button class="dash-nav" data-dash-view="matches"><span>◷</span> Match history</button>
@@ -201,8 +202,29 @@
       </section>
 
       <section class="dash-view" data-view="party" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">PLAY TOGETHER</span><h2>PARTY <em>LOBBY</em></h2><p>Build your squad before entering competitive matchmaking.</p></div>
-        <div class="dash-panel party-panel"><div class="party-code"><span>YOUR PARTY</span><strong>SOLO</strong><small>You are not in a party yet.</small></div><div class="party-slots"><div class="party-slot"><b>01</b><span id="partyOwner">You · Party leader</span><em>READY</em></div><div class="party-slot"><b>02</b><span>Waiting for player</span><em>EMPTY</em></div><div class="party-slot"><b>03</b><span>Waiting for player</span><em>EMPTY</em></div><div class="party-slot"><b>04</b><span>Waiting for player</span><em>EMPTY</em></div><div class="party-slot"><b>05</b><span>Waiting for player</span><em>EMPTY</em></div></div><p class="dash-note">Party invitations will be enabled when the party service is connected.</p></div>
+        <div class="dash-section-intro"><span class="eyebrow">PLAY TOGETHER</span><h2>PARTY <em>LOBBY</em></h2><p>Invite friends and queue together. Party members stay on the same team.</p></div>
+        <div class="social-grid">
+          <div class="dash-panel">
+            <div class="dash-panel-head"><h3>YOUR PARTY</h3><span class="tag-muted" id="partyStatus">SOLO</span></div>
+            <div class="party-slots" id="partySlots"><div class="party-slot"><b>01</b><span>Loading your party…</span><em>—</em></div></div>
+            <div class="social-actions"><button class="btn btn-primary" id="createPartyButton">CREATE PARTY</button><button class="btn btn-ghost" id="leavePartyButton" hidden>LEAVE PARTY</button></div>
+            <p class="dash-note" id="partyMessage" aria-live="polite">Party size limit: 5 players.</p>
+          </div>
+          <div class="dash-panel">
+            <h3>INVITE A FRIEND</h3><form id="partyInviteForm" class="social-form"><input id="partyInviteName" placeholder="Search by player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEND INVITE</button></form>
+            <div class="social-subhead">PENDING PARTY INVITES</div><div id="partyInvitesList" class="social-list"><p class="dash-note">No pending invitations.</p></div>
+          </div>
+          <div class="dash-panel social-chat-panel"><h3>PARTY CHAT</h3><div id="partyChatMessages" class="social-chat"><p class="dash-note">Join a party to use chat.</p></div><form id="partyChatForm" class="social-form"><input id="partyChatInput" maxlength="1000" placeholder="Write a message…"><button class="btn btn-primary" type="submit">SEND</button></form></div>
+        </div>
+      </section>
+
+      <section class="dash-view" data-view="friends" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">YOUR COMMUNITY</span><h2>PLAYER <em>FRIENDS</em></h2><p>Find players, send requests and build your squad.</p></div>
+        <div class="social-grid">
+          <div class="dash-panel"><h3>FIND PLAYERS</h3><form id="friendSearchForm" class="social-form"><input id="friendSearchInput" placeholder="Enter player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form><div id="friendSearchResults" class="social-list"><p class="dash-note">Search by exact or partial nickname.</p></div></div>
+          <div class="dash-panel"><h3>FRIEND REQUESTS</h3><div id="friendRequestsList" class="social-list"><p class="dash-note">Loading requests…</p></div></div>
+          <div class="dash-panel"><h3>YOUR FRIENDS</h3><div id="friendsList" class="social-list"><p class="dash-note">Loading friends…</p></div></div>
+        </div>
       </section>
 
       <section class="dash-view" data-view="ranking" hidden>
