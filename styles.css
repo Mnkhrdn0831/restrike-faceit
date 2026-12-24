@@ -72,3 +72,10 @@
 .leaderboard-avatar{width:27px;height:27px;border-radius:7px;display:grid;place-items:center;background:#3c1531;color:#ff8bc7;font-weight:900}
 .leaderboard-player strong{font-size:10px}
 .leaderboard-elo{font-weight:900;color:#ff8bc7!important}
+
+/* Auth improvements, Discord sign-in, language selector and mobile access */
+.language-picker{display:flex;align-items:center;gap:6px;color:#8f929a;font-size:8px;font-weight:800;letter-spacing:1px}.language-picker select{background:#111318;color:#fff;border:1px solid #343740;padding:9px 7px;font:800 9px Inter,sans-serif;outline:none}
+.btn-discord{width:100%;margin-top:8px;background:#5865f2;border-color:#5865f2;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px}.btn-discord:hover{background:#4752c4;border-color:#4752c4}.discord-mark{font-size:17px}
+.auth-divider{display:flex;align-items:center;gap:12px;margin:17px 0 8px;color:#777b84;font-size:8px;letter-spacing:1.5px}.auth-divider:before,.auth-divider:after{content:'';height:1px;background:#343740;flex:1}.auth-link,.auth-switch button{border:0;background:none;color:var(--orange2);font:800 10px Inter,sans-serif;cursor:pointer;padding:7px 0}.auth-switch{font-size:10px;color:#9a9da5;margin:8px 0 0}.auth-switch button{margin-left:5px}.modal form label[hidden],.modal button[hidden]{display:none!important}.modal{max-height:calc(100dvh - 28px);overflow-y:auto}.modal-backdrop{overflow-y:auto;align-items:center}
+@media(max-width:760px){.topbar{gap:9px}.top-actions{gap:6px}.top-actions .btn-ghost{display:inline-flex!important}.top-actions .btn{padding:9px 8px;font-size:8px;white-space:nowrap}.language-picker span{display:none}.language-picker select{padding:8px 4px}.brand{font-size:12px;gap:6px}.brand-mark{font-size:27px}.mobile-menu{order:3}.top-actions{margin-left:auto}}
+@media(max-width:420px){.topbar{padding:0 10px}.top-actions .btn{padding:8px 6px;font-size:7px}.language-picker select{font-size:8px}.brand{font-size:10px;letter-spacing:.8px}}
