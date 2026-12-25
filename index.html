@@ -2,305 +2,295 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#090a0d" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f0f10" />
   <meta name="description" content="RE:STRIKE — community competitive arena. Queue up, compete, and climb the ranks." />
   <title>RS-FACEIT — Competitive Arena</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Both fonts include Cyrillic and Turkish letters -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sofia+Sans+Condensed:wght@700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="ambient ambient-one"></div>
-  <div class="ambient ambient-two"></div>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></symbol>
+    <symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
+    <symbol id="i-party" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M15.500 5a3.500 3.500 0 010 6.500M18 14.500c2.300.8 3.500 2.700 3.500 5.500"/></symbol>
+    <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 1.500 0 2.800.3 4 .9M18 14v6M15 17h6"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4"/></symbol>
+    <symbol id="i-rank" viewBox="0 0 24 24"><path d="M4 20v-7h4v7M10 20V5h4v15M16 20v-10h4v10M3 20h18"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 01-10 0zM7 6H3c0 3 1.500 5 4 5M17 6h4c0 3-1.500 5-4 5M12 15v4M8 20h8"/></symbol>
+    <symbol id="i-medal" viewBox="0 0 24 24"><circle cx="12" cy="15" r="5"/><path d="M9 10.500L6 3h4l2 5 2-5h4l-3 7.500"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l5 5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  </svg>
 
   <header class="topbar">
+    <button class="icon-button mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-controls="mainNav" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
+    <button class="icon-button dash-menu-toggle" id="dashMenuToggle" type="button" aria-label="Open player menu" aria-controls="dashSidebar" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
     <a class="brand" href="#home" aria-label="RE STRIKE home">
-      <span class="brand-mark">R<span>:</span></span>
-      <span>RS-FACEIT</span>
+      <span class="brand-mark">RS</span>
+      <span class="brand-name">RS-FACEIT</span>
     </a>
-
-    <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-controls="mainNav" aria-expanded="false">☰</button>
 
     <nav id="mainNav">
       <a class="active" href="#home">HOME</a>
+      <a href="#maps">MAPS</a>
       <a href="#leaderboard">LEADERBOARD</a>
       <a href="#how">HOW TO PLAY</a>
     </nav>
 
-    <div class="top-actions"><label class="language-picker" aria-label="Language"><span>LANG</span><select id="languageSelect"><option value="en">🇬🇧 EN</option><option value="ru">🇷🇺 RU</option><option value="tr">🇹🇷 TR</option></select></label>
-      <button class="btn btn-ghost" type="button" data-open-auth="login">LOG IN</button>
-      <button class="btn btn-primary" type="button" data-open-auth="register">PLAY NOW <span>↗</span></button>
+    <form class="global-search signed-only" id="globalSearchForm" role="search">
+      <svg><use href="#i-search"/></svg>
+      <input id="globalSearchInput" type="search" placeholder="Search players" aria-label="Search players" autocomplete="off" maxlength="40">
+      <div class="search-results" id="globalSearchResults" hidden></div>
+    </form>
+
+    <div class="top-actions">
+      <button class="queue-chip signed-only" id="queueChip" type="button" data-go-view="play" hidden><i></i><span id="queueChipText"></span></button>
+      <label class="language-picker" aria-label="Language"><select id="languageSelect"><option value="en">EN</option><option value="ru">RU</option><option value="tr">TR</option></select></label>
+      <button class="icon-button bell-button signed-only" type="button" data-go-view="notifications" aria-label="Notifications"><svg><use href="#i-bell"/></svg><b class="notification-badge" data-notification-count hidden>0</b></button>
+      <button class="user-chip signed-only" type="button" data-go-view="profile" aria-label="Your profile"><span class="avatar" id="chipAvatar"></span><span class="user-chip-copy"><strong class="user-text" id="chipName"></strong><small id="chipElo"></small></span></button>
+      <button class="btn btn-ghost signed-out-only" type="button" data-open-auth="login">LOG IN</button>
+      <button class="btn btn-primary signed-out-only" type="button" data-open-auth="register">PLAY NOW</button>
     </div>
   </header>
 
   <main id="home">
     <section class="hero">
+      <img class="hero-image" src="assets/maps/mirage.webp" alt="" width="1200" height="675">
       <div class="hero-copy">
-        <div class="eyebrow"><i></i> THE COMPETITIVE ARENA FOR RE:STRIKE</div>
         <h1>PROVE<br>YOUR <em>SKILL.</em></h1>
         <p>Queue up. Face the best. Climb the ranks.<br>Every match is a chance to make your mark.</p>
-
         <div class="hero-actions">
-          <button class="btn btn-primary btn-large" type="button" data-open-auth="register">START PLAYING <span>↗</span></button>
-          <a class="text-link" href="#leaderboard">VIEW RANKINGS <span>→</span></a>
-        </div>
-
-        <div class="hero-stats">
-          <div><strong>5v5</strong><small>COMPETITIVE</small></div>
-          <div><strong>24/7</strong><small>QUEUE ACCESS</small></div>
-          <div><strong>ELO</strong><small>RANKED SYSTEM</small></div>
+          <button class="btn btn-primary btn-large" type="button" data-open-auth="register">START PLAYING</button>
+          <a class="btn btn-ghost btn-large" href="#leaderboard">VIEW RANKINGS</a>
         </div>
       </div>
-
-      <div class="hero-visual">
-        <div class="visual-grid"></div>
-        <div class="arena-label"><span class="live-dot"></span> ARENA // ONLINE</div>
-        <div class="hero-emblem">R<span>:</span>S</div>
-        <div class="visual-bottom">
-          <span>RE:STRIKE ARENA</span>
-          <span>01 — COMPETITIVE</span>
-        </div>
-      </div>
-
-      <div class="hero-index">01 <span>/</span> 03</div>
+      <dl class="hero-stats">
+        <div><dt>COMPETITIVE</dt><dd>5v5</dd></div>
+        <div><dt>QUEUE ACCESS</dt><dd>24/7</dd></div>
+        <div><dt>RANKED SYSTEM</dt><dd>ELO</dd></div>
+      </dl>
     </section>
 
-    <section class="section leaderboard" id="leaderboard">
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">THE CLIMB STARTS HERE</div>
-          <h2>TOP <em>PLAYERS</em></h2>
-        </div>
-        <a class="text-link" href="#leaderboard">FULL LEADERBOARD ↗</a>
-      </div>
+    <section class="section" id="maps">
+      <div class="section-head"><h2>MAP <em>POOL</em></h2></div>
+      <div class="map-grid" data-map-pool="public"></div>
+    </section>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>RANK</th>
-              <th>PLAYER</th>
-              <th>WINS</th>
-              <th>WIN RATE</th>
-              <th>ELO</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><span class="rank rank-gold">01</span></td>
-              <td><span class="avatar">V</span><b>VEXOR</b><small class="country">EU</small></td>
-              <td>128</td><td>78%</td><td class="elo">2,480</td>
-            </tr>
-            <tr>
-              <td><span class="rank rank-silver">02</span></td>
-              <td><span class="avatar avatar-two">N</span><b>N0VAA</b><small class="country">EU</small></td>
-              <td>116</td><td>74%</td><td class="elo">2,365</td>
-            </tr>
-            <tr>
-              <td><span class="rank rank-bronze">03</span></td>
-              <td><span class="avatar avatar-three">K</span><b>KRYPT</b><small class="country">EU</small></td>
-              <td>103</td><td>71%</td><td class="elo">2,290</td>
-            </tr>
-            <tr>
-              <td><span class="rank">04</span></td>
-              <td><span class="avatar avatar-four">R</span><b>RAVEN</b><small class="country">EU</small></td>
-              <td>97</td><td>69%</td><td class="elo">2,210</td>
-            </tr>
-            <tr>
-              <td><span class="rank">05</span></td>
-              <td><span class="avatar avatar-five">Z</span><b>Z3RO</b><small class="country">EU</small></td>
-              <td>91</td><td>67%</td><td class="elo">2,175</td>
-            </tr>
-          </tbody>
+    <section class="section" id="leaderboard">
+      <div class="section-head"><h2>TOP <em>PLAYERS</em></h2></div>
+      <div class="panel table-panel">
+        <table class="data-table">
+          <thead><tr><th>#</th><th>PLAYER</th><th>LEVEL</th><th>ELO</th></tr></thead>
+          <tbody id="publicLeaderboardRows"><tr><td colspan="4">Loading leaderboard…</td></tr></tbody>
         </table>
       </div>
-      <p class="demo-note">DEMO DATA — live player rankings will appear when real match data is available.</p>
     </section>
 
     <section class="section steps" id="how">
-      <div class="eyebrow">YOUR NEXT MATCH IS WAITING</div>
-      <h2>THREE STEPS.<br><em>ONE GOAL.</em></h2>
-
-      <div class="step-grid">
-        <article>
-          <span>01</span>
-          <h3>CREATE ACCOUNT</h3>
-          <p>Set up your player identity and get ready to compete.</p>
-        </article>
-        <article>
-          <span>02</span>
-          <h3>FIND YOUR MATCH</h3>
-          <p>Join the queue and get matched with players at your level.</p>
-        </article>
-        <article>
-          <span>03</span>
-          <h3>CLIMB THE RANKS</h3>
-          <p>Win matches, earn ELO and make your name known.</p>
-        </article>
-      </div>
+      <div class="section-head"><h2>THREE STEPS. <em>ONE GOAL.</em></h2></div>
+      <ol class="step-grid">
+        <li><h3>CREATE ACCOUNT</h3><p>Set up your player identity and get ready to compete.</p></li>
+        <li><h3>FIND YOUR MATCH</h3><p>Join the queue and get matched with nine other players.</p></li>
+        <li><h3>CLIMB THE RANKS</h3><p>Win matches, earn ELO and make your name known.</p></li>
+      </ol>
     </section>
   </main>
 
-
   <main id="dashboard" class="dashboard-shell" hidden>
-    <div class="dash-sidebar-backdrop" id="dashSidebarBackdrop" aria-hidden="true"></div><aside class="dash-sidebar" id="dashSidebar" aria-label="Player navigation">
+    <div class="dash-sidebar-backdrop" id="dashSidebarBackdrop" aria-hidden="true"></div>
+    <aside class="dash-sidebar" id="dashSidebar" aria-label="Player navigation">
       <div class="dash-user">
-        <div class="dash-avatar" id="dashAvatar">R</div>
-        <div><strong id="dashNickname">PLAYER</strong><small>RS-FACEIT MEMBER</small></div>
+        <div class="avatar avatar-m" id="dashAvatar">R</div>
+        <div><strong class="user-text" id="dashNickname">PLAYER</strong><small id="dashEmail">SIGNED IN</small></div>
       </div>
-      <div class="dash-nav-label">COMPETE</div>
-      <button class="dash-nav active" data-dash-view="overview"><span>▦</span> Overview</button>
-      <button class="dash-nav" data-dash-view="play"><span>⚔</span> Play 5v5</button>
-      <button class="dash-nav" data-dash-view="lobby" id="matchLobbyNav" hidden><span>▣</span> Match Lobby</button>
-      <button class="dash-nav" data-dash-view="party"><span>♟</span> Party / Lobby</button>
-      <button class="dash-nav" data-dash-view="friends"><span>♧</span> Friends</button>
-      <button class="dash-nav notification-nav" data-dash-view="notifications"><span>♢</span> Notifications <b id="notificationBadge" class="notification-badge" hidden>0</b></button>
-      <div class="dash-nav-label">YOUR PROGRESS</div>
-      <button class="dash-nav" data-dash-view="ranking"><span>♛</span> Rankings</button>
-      <button class="dash-nav" data-dash-view="matches"><span>◷</span> Match history</button>
-      <button class="dash-nav" data-dash-view="profile"><span>◎</span> Profile</button>
-      <div class="dash-nav-label">COMMUNITY</div>
-      <button class="dash-nav" data-dash-view="tournaments"><span>♜</span> Tournaments</button>
-      <button class="dash-nav" data-dash-view="achievements"><span>✦</span> Achievements</button>
-      <button class="dash-nav" data-dash-view="chat"><span>▤</span> Chat</button>
-      <button class="dash-nav" data-dash-view="settings"><span>⚙</span> Settings</button>
-      <button class="dash-nav" data-dash-view="admin"><span>⬡</span> Admin Panel</button>
-      <div class="dash-sidebar-bottom">
-        <span class="online-indicator"></span> SYSTEM ONLINE
-        <button id="dashLogout" class="dash-logout">LOG OUT ↗</button>
-      </div>
+      <button class="dash-nav active" data-dash-view="overview"><svg><use href="#i-home"/></svg><span>Overview</span></button>
+      <button class="dash-nav" data-dash-view="play"><svg><use href="#i-play"/></svg><span>Play 5v5</span></button>
+      <button class="dash-nav nav-live" data-dash-view="lobby" id="matchLobbyNav" hidden><svg><use href="#i-room"/></svg><span>Match Room</span></button>
+      <button class="dash-nav" data-dash-view="party"><svg><use href="#i-party"/></svg><span>Party / Lobby</span></button>
+      <button class="dash-nav" data-dash-view="friends"><svg><use href="#i-friends"/></svg><span>Friends</span></button>
+      <button class="dash-nav" data-dash-view="notifications"><svg><use href="#i-bell"/></svg><span>Notifications</span><b id="notificationBadge" class="notification-badge" data-notification-count hidden>0</b></button>
+      <hr>
+      <button class="dash-nav" data-dash-view="profile"><svg><use href="#i-user"/></svg><span>Profile</span></button>
+      <button class="dash-nav" data-dash-view="matches"><svg><use href="#i-history"/></svg><span>Match history</span></button>
+      <button class="dash-nav" data-dash-view="ranking"><svg><use href="#i-rank"/></svg><span>Rankings</span></button>
+      <hr>
+      <button class="dash-nav" data-dash-view="tournaments"><svg><use href="#i-cup"/></svg><span>Tournaments</span></button>
+      <button class="dash-nav" data-dash-view="achievements"><svg><use href="#i-medal"/></svg><span>Achievements</span></button>
+      <button class="dash-nav" data-dash-view="chat"><svg><use href="#i-chat"/></svg><span>Chat</span></button>
+      <button class="dash-nav" data-dash-view="settings"><svg><use href="#i-gear"/></svg><span>Settings</span></button>
+      <button class="dash-nav" data-dash-view="admin" hidden><svg><use href="#i-shield"/></svg><span>Admin Panel</span></button>
+      <button id="dashLogout" class="btn btn-ghost dash-logout" type="button">LOG OUT</button>
     </aside>
 
     <section class="dash-main">
-      <div class="dash-topline"><button class="dash-menu-toggle" id="dashMenuToggle" type="button" aria-label="Open player menu" aria-controls="dashSidebar" aria-expanded="false">☰</button>
-        <div><span class="eyebrow"><i></i> RS-FACEIT COMPETITIVE</span><h1 id="dashPageTitle">PLAYER OVERVIEW</h1></div>
-        <div class="dash-top-user"><span class="online-indicator"></span><span id="dashEmail">SIGNED IN</span></div>
-      </div>
+      <h1 id="dashPageTitle" tabindex="-1">PLAYER OVERVIEW</h1>
 
-      <section class="dash-view overview-view" data-view="overview">
-        <div class="dash-welcome">
-          <div><p class="dash-kicker">YOUR COMPETITIVE HUB</p><h2>READY TO <em>COMPETE?</em></h2><p>Find your five. Enter the arena. Win your matches. Build your rank and make every round count.</p>
-            <button class="btn btn-primary btn-large" data-go-view="play">PLAY 5V5 NOW ↗</button>
+      <section class="dash-view" data-view="overview">
+        <div class="overview-top">
+          <div class="panel player-card" id="overviewCard"><p class="dash-note">Loading your profile…</p></div>
+          <div class="play-cta">
+            <img src="assets/maps/dust2.webp" alt="" width="1199" height="805">
+            <div><h2>FIND A <em>MATCH</em></h2><p>5v5 competitive. Ten players, random teams.</p>
+            <button class="btn btn-primary btn-large" type="button" data-go-view="play">PLAY 5V5 NOW</button></div>
+            <small class="art-credit">Art: @shreyasfineart</small>
           </div>
-          <div class="dash-rank-card"><span>YOUR CURRENT RANK</span><strong>UNRANKED</strong><small>Play placement matches to earn your first ELO.</small><div class="rank-progress"><i></i></div><small>0 / 10 placement matches</small></div>
         </div>
-        <div class="dash-stat-grid">
-          <article><span>RATING</span><strong>—</strong><small>ELO points</small></article>
-          <article><span>WIN RATE</span><strong>—</strong><small>After first match</small></article>
-          <article><span>MATCHES</span><strong>0</strong><small>Played</small></article>
-          <article><span>W / L</span><strong>0 / 0</strong><small>Win / Loss</small></article>
+        <div class="stat-strip" id="overviewStats"></div>
+        <div class="overview-columns">
+          <div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3><button class="link-button" type="button" data-go-view="matches">VIEW ALL</button></div><div id="overviewMatches" class="match-list"></div></div>
+          <div class="overview-side">
+            <div class="panel"><div class="panel-head"><h3>FRIENDS LEADERBOARD</h3><button class="link-button" type="button" data-go-view="friends">FRIENDS</button></div><div id="friendsLeaderboard" class="mini-board"></div></div>
+            <div class="panel"><div class="panel-head"><h3>NOTIFICATIONS</h3><button class="link-button" type="button" data-go-view="notifications">VIEW ALL</button></div><div id="overviewNotifications" class="mini-notes"></div></div>
+          </div>
         </div>
-        <div class="dash-columns">
-          <article class="dash-panel"><div class="dash-panel-head"><h3>QUICK PLAY</h3><span class="tag-live">5V5</span></div><p>Join the competitive queue and get matched with players.</p><button class="btn btn-primary" data-go-view="play">OPEN MATCHMAKING ↗</button></article>
-          <article class="dash-panel"><div class="dash-panel-head"><h3>YOUR PARTY</h3><span class="tag-muted">NOT IN PARTY</span></div><p>Invite friends and build your five-player squad.</p><button class="btn btn-ghost" data-go-view="party">OPEN PARTY</button></article>
-        </div>
-        <p class="dash-note">Your account is connected. Competitive stats will populate when match and player-result services are connected.</p>
       </section>
 
       <section class="dash-view" data-view="play" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">FIND YOUR NEXT GAME</span><h2>COMPETITIVE <em>MATCHMAKING</em></h2><p>Choose your queue and prepare to compete.</p></div>
-        <div class="queue-card">
-          <div class="queue-art"><span>RE:</span><strong>5V5</strong><small>COMPETITIVE MODE</small></div>
-          <div class="queue-info"><span class="tag-live">● QUEUE AVAILABLE</span><h3>STANDARD 5V5</h3><p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p><div class="queue-meta"><span>MODE <b>5 vs 5</b></span><span>REGION <b>EUROPE</b></span><span>MAPS <b>4 MAP POOL</b></span></div><button id="queueButton" class="btn btn-primary btn-large">JOIN QUEUE ↗</button><p id="queueMessage" class="queue-message" aria-live="polite">Live matchmaking requires the server-side queue service.</p></div>
+        <div class="queue-card" id="queueCard" data-state="idle">
+          <img src="assets/maps/mirage.webp" alt="" width="1200" height="675">
+          <div class="queue-info">
+            <h2>STANDARD 5V5</h2>
+            <p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p>
+            <dl class="queue-meta"><div><dt>MODE</dt><dd>5 vs 5</dd></div><div><dt>REGION</dt><dd>EUROPE</dd></div><div><dt>MAPS</dt><dd>4</dd></div></dl>
+            <strong class="queue-timer" id="queueTimer" hidden>00:00</strong>
+            <div class="accept-progress" id="acceptProgress" hidden></div>
+            <div class="queue-buttons"><button id="queueButton" class="btn btn-primary btn-large" type="button">JOIN QUEUE</button></div>
+            <p id="queueMessage" class="queue-message" aria-live="polite">Press JOIN QUEUE to search for a match.</p>
+          </div>
         </div>
-        <div class="dash-panel map-vote-panel"><div class="dash-panel-head"><h3>MAP VOTE POOL</h3><span class="tag-muted">4 MAPS</span></div><div class="map-grid">
-          <button class="map-choice" data-map="Dust 2"><img src="https://placehold.co/640x360/17131c/ff8bc7?text=DUST+2" alt="Dust 2 map preview"><strong>DUST 2</strong><small>POPULAR CLASSIC</small></button>
-          <button class="map-choice" data-map="Mirage"><img src="https://placehold.co/640x360/17131c/ff8bc7?text=MIRAGE" alt="Mirage map preview"><strong>MIRAGE</strong><small>TACTICAL</small></button>
-          <button class="map-choice" data-map="Anubis"><img src="https://placehold.co/640x360/17131c/ff8bc7?text=ANUBIS" alt="Anubis map preview"><strong>ANUBIS</strong><small>CONTROL</small></button>
-          <button class="map-choice" data-map="Cobblestone"><img src="https://placehold.co/640x360/17131c/ff8bc7?text=COBBLESTONE" alt="Cobblestone map preview"><strong>COBBLESTONE</strong><small>CLASSIC</small></button>
-        </div><p id="mapVoteMessage" class="dash-note">Map voting opens after all 10 players accept the match.</p></div>
-        <div class="dash-panel"><h3>MATCH FLOW</h3><div class="mini-steps"><span><b>01</b> Join queue</span><span><b>02</b> 10 players accept</span><span><b>03</b> Map & side vote</span><span><b>04</b> Private lobby</span></div></div>
-        <div class="dash-panel"><h3>HOW MATCHMAKING WORKS</h3><div class="mini-steps"><span><b>01</b> Join queue</span><span><b>02</b> Find 10 players</span><span><b>03</b> Confirm match</span><span><b>04</b> Play & earn ELO</span></div></div>
+        <div class="section-title"><h2>MAP POOL</h2><p id="mapVoteMessage">Map voting opens in the match room after all 10 players accept.</p></div>
+        <div class="map-grid" data-map-pool="preview"></div>
+        <ol class="flow"><li>Join queue</li><li>10 players accept</li><li>Vote for the map</li><li>Play &amp; earn ELO</li></ol>
+      </section>
+
+      <section class="dash-view" data-view="lobby" hidden>
+        <div class="room-head" id="roomHead"><p class="dash-note">Loading match…</p></div>
+        <div class="room-grid">
+          <div class="panel team-panel" id="roomTeam1"></div>
+          <div class="room-centre">
+            <div class="panel"><div class="panel-head"><h3>MAP VOTE</h3><span class="tag" id="voteTimer"></span></div>
+              <p class="dash-note" id="voteMessage" aria-live="polite"></p>
+              <div class="map-grid map-grid-room" data-map-pool="room"></div></div>
+          </div>
+          <div class="panel team-panel" id="roomTeam2"></div>
+        </div>
+        <div class="room-lower">
+          <div class="panel"><div class="panel-head"><h3>MATCH CHAT</h3></div><div id="matchChatMessages" class="social-chat"></div>
+            <form id="matchChatForm" class="social-form"><input id="matchChatInput" maxlength="500" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form></div>
+          <div class="panel"><div class="panel-head"><h3>LOBBY INFORMATION</h3></div><dl class="info-list" id="roomInfo"></dl></div>
+          <div class="panel"><div class="panel-head"><h3>SCREENSHOT SUBMISSION</h3></div>
+            <label class="upload-drop" for="scoreboardUpload"><strong>CHOOSE SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="scoreboardUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>
+            <div id="screenshotPreview" class="screenshot-preview"></div><p class="dash-note" id="verificationStatus">No screenshots submitted. Automated verification service is not connected yet.</p>
+            <p class="dash-note">ELO changes only after the match result is verified and finalized once by the server.</p></div>
+        </div>
       </section>
 
       <section class="dash-view" data-view="party" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">PLAY TOGETHER</span><h2>PARTY <em>LOBBY</em></h2><p>Invite friends and queue together. Party members stay on the same team.</p></div>
         <div class="social-grid">
-          <div class="dash-panel">
-            <div class="dash-panel-head"><h3>YOUR PARTY</h3><span class="tag-muted" id="partyStatus">SOLO</span></div>
+          <div class="panel span-all">
+            <div class="panel-head"><h3>YOUR PARTY</h3><span class="tag" id="partyStatus">SOLO</span></div>
             <div class="party-slots" id="partySlots"><div class="party-slot"><b>01</b><span>Loading your party…</span><em>—</em></div></div>
-            <div class="social-actions"><button class="btn btn-primary" id="createPartyButton">CREATE PARTY</button><button class="btn btn-ghost" id="leavePartyButton" hidden>LEAVE PARTY</button></div>
+            <div class="social-actions"><button class="btn btn-primary" id="createPartyButton" type="button">CREATE PARTY</button><button class="btn btn-ghost" id="leavePartyButton" type="button" hidden>LEAVE PARTY</button></div>
             <p class="dash-note" id="partyMessage" aria-live="polite">Party size limit: 5 players.</p>
           </div>
-          <div class="dash-panel">
-            <h3>INVITE A FRIEND</h3><form id="partyInviteForm" class="social-form"><input id="partyInviteName" placeholder="Search by player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEND INVITE</button></form>
-            <div class="social-subhead">PENDING PARTY INVITES</div><div id="partyInvitesList" class="social-list"><p class="dash-note">No pending invitations.</p></div>
+          <div class="panel">
+            <div class="panel-head"><h3>INVITE A FRIEND</h3></div><form id="partyInviteForm" class="social-form"><input id="partyInviteName" placeholder="Search by player nickname" aria-label="Search by player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEND INVITE</button></form>
+            <div class="panel-head"><h3>PENDING PARTY INVITES</h3></div><div id="partyInvitesList" class="social-list"><p class="dash-note">No pending invitations.</p></div>
           </div>
-          <div class="dash-panel social-chat-panel"><h3>PARTY CHAT</h3><div id="partyChatMessages" class="social-chat"><p class="dash-note">Join a party to use chat.</p></div><form id="partyChatForm" class="social-form"><input id="partyChatInput" maxlength="1000" placeholder="Write a message…"><button class="btn btn-primary" type="submit">SEND</button></form></div>
+          <div class="panel"><div class="panel-head"><h3>PARTY CHAT</h3></div><div id="partyChatMessages" class="social-chat"><p class="dash-note">Join a party to use chat.</p></div><form id="partyChatForm" class="social-form"><input id="partyChatInput" maxlength="1000" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form></div>
         </div>
       </section>
 
       <section class="dash-view" data-view="friends" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">YOUR COMMUNITY</span><h2>PLAYER <em>FRIENDS</em></h2><p>Find players, send requests and build your squad.</p></div>
         <div class="social-grid">
-          <div class="dash-panel"><h3>FIND PLAYERS</h3><form id="friendSearchForm" class="social-form"><input id="friendSearchInput" placeholder="Enter player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form><div id="friendSearchResults" class="social-list"><p class="dash-note">Search by exact or partial nickname.</p></div></div>
-          <div class="dash-panel"><h3>FRIEND REQUESTS</h3><div id="friendRequestsList" class="social-list"><p class="dash-note">Loading requests…</p></div></div>
-          <div class="dash-panel"><h3>YOUR FRIENDS</h3><div id="friendsList" class="social-list"><p class="dash-note">Loading friends…</p></div></div>
+          <div class="panel"><div class="panel-head"><h3>FIND PLAYERS</h3></div><form id="friendSearchForm" class="social-form"><input id="friendSearchInput" placeholder="Enter player nickname" aria-label="Enter player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form><div id="friendSearchResults" class="social-list"><p class="dash-note">Search by exact or partial nickname.</p></div></div>
+          <div class="panel"><div class="panel-head"><h3>FRIEND REQUESTS</h3></div><div id="friendRequestsList" class="social-list"><p class="dash-note">Loading requests…</p></div></div>
+          <div class="panel span-all"><div class="panel-head"><h3>YOUR FRIENDS</h3></div><p class="dash-note" id="friendsMessage" aria-live="polite"></p><div id="friendsList" class="social-list"><p class="dash-note">Loading friends…</p></div></div>
         </div>
       </section>
 
       <section class="dash-view" data-view="notifications" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">YOUR UPDATES</span><h2>NOTIFICATIONS</h2><p>Friend requests, party invites and ELO changes.</p></div>
-        <div class="dash-panel">
-          <div class="dash-panel-head"><h3>RECENT NOTIFICATIONS</h3><div class="notification-actions"><button class="btn btn-ghost social-small" id="refreshNotifications" type="button">REFRESH ↻</button><button class="btn btn-primary social-small" id="markAllNotificationsRead" type="button">MARK ALL READ</button></div></div>
+        <div class="panel">
+          <div class="panel-head"><h3>RECENT NOTIFICATIONS</h3><div class="notification-actions"><button class="btn btn-ghost social-small" id="refreshNotifications" type="button">REFRESH</button><button class="btn btn-primary social-small" id="markAllNotificationsRead" type="button">MARK ALL READ</button></div></div>
           <p class="dash-note" id="notificationsMessage" aria-live="polite">Loading notifications…</p>
           <div id="notificationsList" class="social-list notification-list"></div>
         </div>
       </section>
 
       <section class="dash-view" data-view="ranking" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">THE CLIMB STARTS HERE</span><h2>GLOBAL <em>RANKINGS</em></h2><p>Top RE:STRIKE competitors.</p></div>
-        <div class="dash-panel leaderboard-panel">
-          <div class="leaderboard-toolbar"><span>TOP PLAYERS</span><button class="btn btn-ghost social-small" id="refreshLeaderboard" type="button">REFRESH ↻</button></div>
+        <div class="panel table-panel">
+          <div class="panel-head"><h3>TOP PLAYERS</h3><button class="btn btn-ghost social-small" id="refreshLeaderboard" type="button">REFRESH</button></div>
           <div id="leaderboardMessage" class="dash-note" aria-live="polite">Loading global rankings…</div>
-          <div class="leaderboard-table-wrap">
-            <table class="leaderboard-table">
-              <thead><tr><th>#</th><th>PLAYER</th><th>RANK</th><th>ELO</th><th>COUNTRY</th></tr></thead>
-              <tbody id="leaderboardRows"><tr><td colspan="5">Loading leaderboard…</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <section class="dash-view" data-view="lobby" hidden aria-live="polite">
-        <div class="dash-section-intro"><span class="eyebrow">YOUR CURRENT GAME</span><h2>MATCH <em>LOBBY</em></h2><p>Match room, team details and result verification.</p></div>
-        <div class="dash-panel"><div class="dash-panel-head"><h3>TEAM LINEUP</h3><span class="tag-muted">5V5</span></div><div class="lobby-teams"><div class="lobby-team ct-team"><h3>COUNTER-TERRORISTS</h3><p>5 players · CT side</p><div class="lobby-player">Player 1 <b>READY</b></div><div class="lobby-player">Player 2 <b>READY</b></div><div class="lobby-player">Player 3 <b>READY</b></div><div class="lobby-player">Player 4 <b>READY</b></div><div class="lobby-player">Player 5 <b>READY</b></div></div><div class="lobby-team t-team"><h3>TERRORISTS</h3><p>5 players · T side</p><div class="lobby-player">Player 6 <b>READY</b></div><div class="lobby-player">Player 7 <b>READY</b></div><div class="lobby-player">Player 8 <b>READY</b></div><div class="lobby-player">Player 9 <b>READY</b></div><div class="lobby-player">Player 10 <b>READY</b></div></div></div></div>
-        <div class="dash-panel screenshot-panel"><div class="dash-panel-head"><h3>SCREENSHOT SUBMISSION</h3><span class="tag-muted">POST-MATCH</span></div><p>After the game, upload the final scoreboard screenshot here. The verification service will compare player names, teams, kills, deaths, ADR and result.</p><label class="upload-drop" for="scoreboardUpload"><strong>＋ UPLOAD SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="scoreboardUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><div id="screenshotPreview" class="screenshot-preview"></div><p class="dash-note" id="verificationStatus">No screenshots submitted. Automated verification service is not connected yet.</p></div>
-        <div class="dash-panel"><h3>RESULT & ELO</h3><p class="dash-note">ELO changes only after the match result is verified and finalized once by the server.</p></div>
-      </section>
-      <section class="dash-view" data-view="tournaments" hidden><div class="dash-section-intro"><span class="eyebrow">COMPETE TOGETHER</span><h2>COMMUNITY <em>TOURNAMENTS</em></h2></div><div class="dash-panel ranking-empty"><strong>TOURNAMENTS COMING SOON</strong><p>Upcoming brackets and registrations will appear here.</p></div></section>
-      <section class="dash-view" data-view="achievements" hidden><div class="dash-section-intro"><span class="eyebrow">YOUR MILESTONES</span><h2>ACHIEVEMENTS & <em>MEDALS</em></h2></div><div class="dash-panel ranking-empty"><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
-      <section class="dash-view" data-view="chat" hidden><div class="dash-section-intro"><span class="eyebrow">COMMUNITY</span><h2>GLOBAL <em>CHAT</em></h2></div><div class="dash-panel ranking-empty"><strong>CHAT SERVICE NOT CONNECTED</strong><p>Global, party and private match chat will be permission-protected.</p></div></section>
-      <section class="dash-view" data-view="settings" hidden><div class="dash-section-intro"><span class="eyebrow">ACCOUNT</span><h2>PLAYER <em>SETTINGS</em></h2></div><div class="dash-panel"><h3>LANGUAGE</h3><p class="dash-note">English · Русский · Türkçe</p><h3>ACCOUNT SECURITY</h3><p class="dash-note">Discord authentication and Supabase account security.</p></div></section>
-      <section class="dash-view" data-view="admin" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">STAFF TOOLS</span><h2>ADMIN <em>PANEL</em></h2><p>Manage registered members and community roles.</p></div>
-        <div class="dash-panel"><div class="dash-panel-head"><h3>MEMBER LIST</h3><span class="tag-muted" id="memberCount">— MEMBERS</span></div>
-          <form id="memberSearchForm" class="social-form"><input id="memberSearchInput" placeholder="Search nickname or Player ID" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form>
-          <p class="dash-note" id="memberListMessage" aria-live="polite">Loading members…</p><div id="memberList" class="social-list"></div>
+          <table class="data-table">
+            <thead><tr><th>#</th><th>PLAYER</th><th>LEVEL</th><th class="col-extra">RANK</th><th>ELO</th><th class="col-extra">COUNTRY</th></tr></thead>
+            <tbody id="leaderboardRows"><tr><td colspan="6">Loading leaderboard…</td></tr></tbody>
+          </table>
         </div>
       </section>
 
       <section class="dash-view" data-view="matches" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">YOUR COMPETITIVE RECORD</span><h2>MATCH <em>HISTORY</em></h2><p>Review your previous games and performance.</p></div>
-        <div class="dash-panel"><div class="ranking-empty"><strong>NO MATCHES YET</strong><p>Your match history will appear here after your first recorded competitive game.</p></div></div>
+        <div class="stat-strip" id="historyStats"></div>
+        <div class="panel"><div class="panel-head"><h3>MATCH HISTORY</h3></div><div id="matchHistoryList" class="match-list"></div></div>
       </section>
 
       <section class="dash-view" data-view="profile" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">PLAYER IDENTITY</span><h2>YOUR <em>PROFILE</em></h2><p>Your RE:STRIKE account information.</p></div>
-        <div class="dash-panel profile-panel"><div class="dash-avatar profile-avatar" id="profileAvatar">R</div><div class="profile-identity"><span class="tag-live">ACCOUNT ACTIVE</span><h3 id="profileNickname">PLAYER</h3><div id="profileRoleBadge" class="role-badge role-member"><span class="role-badge-icon">✓</span><span>MEMBER</span></div><p id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p><small>Discord username and avatar are loaded from authenticated provider metadata when available.</small></div></div>
-        <div class="dash-panel edit-profile-panel"><div class="dash-panel-head"><h3>EDIT FACEIT PROFILE</h3><span class="tag-muted">PUBLIC PLAYER NAME</span></div><form id="editProfileForm" class="profile-edit-form"><label>FACEIT NAME<input id="faceitNameInput" name="faceitName" minlength="3" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" placeholder="Choose a unique name" required></label><label>DISPLAY NAME<input id="displayNameInput" name="displayName" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Your display name" required></label><button class="btn btn-primary" type="submit" id="saveProfileButton">SAVE PROFILE</button></form><p id="profileEditMessage" class="dash-note" aria-live="polite">Your Discord login stays connected. You can change your public FACEIT name here.</p></div>
+        <div class="panel profile-hero">
+          <div class="avatar avatar-xl" id="profileAvatar">R</div>
+          <div class="profile-identity">
+            <h2 class="user-text" id="profileNickname">PLAYER</h2>
+            <p class="profile-handle user-text" id="profileHandle"></p>
+            <div class="badge-row"><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
+            <p class="dash-note" id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p>
+          </div>
+          <div class="profile-elo" id="profileElo"></div>
+        </div>
+        <div class="stat-strip" id="profileStats"></div>
+        <div class="overview-columns">
+          <div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3><button class="link-button" type="button" data-go-view="matches">VIEW ALL</button></div><div id="profileMatches" class="match-list"></div></div>
+          <div class="overview-side">
+            <div class="panel"><div class="panel-head"><h3>ELO TREND</h3></div><div id="eloTrend"></div></div>
+            <div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div><div id="profileMaps"></div></div>
+          </div>
+        </div>
+        <div class="panel edit-profile-panel"><div class="panel-head"><h3>EDIT FACEIT PROFILE</h3></div><form id="editProfileForm" class="profile-edit-form"><label>FACEIT NAME<input id="faceitNameInput" name="faceitName" minlength="3" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" placeholder="Choose a unique name" required></label><label>DISPLAY NAME<input id="displayNameInput" name="displayName" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Your display name" required></label><button class="btn btn-primary" type="submit" id="saveProfileButton">SAVE PROFILE</button></form><p id="profileEditMessage" class="dash-note" aria-live="polite">Your Discord login stays connected. You can change your public FACEIT name here.</p></div>
+      </section>
+
+      <section class="dash-view" data-view="player" hidden><div id="playerPage"></div></section>
+
+      <section class="dash-view" data-view="tournaments" hidden><div class="panel empty-page"><svg><use href="#i-cup"/></svg><strong>TOURNAMENTS COMING SOON</strong><p>Upcoming brackets and registrations will appear here.</p></div></section>
+      <section class="dash-view" data-view="achievements" hidden><div class="panel empty-page"><svg><use href="#i-medal"/></svg><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
+      <section class="dash-view" data-view="chat" hidden><div class="panel empty-page"><svg><use href="#i-chat"/></svg><strong>GLOBAL CHAT IS NOT CONNECTED</strong><p>Party chat and match chat are available in your party and match room.</p></div></section>
+      <section class="dash-view" data-view="settings" hidden><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><p class="dash-note">English · Русский · Türkçe</p><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p></div></section>
+      <section class="dash-view" data-view="admin" hidden>
+        <div class="panel"><div class="panel-head"><h3>MEMBER LIST</h3><span class="tag" id="memberCount">— MEMBERS</span></div>
+          <form id="memberSearchForm" class="social-form"><input id="memberSearchInput" placeholder="Search nickname" aria-label="Search nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form>
+          <p class="dash-note" id="memberListMessage" aria-live="polite">Loading members…</p><div id="memberList" class="social-list"></div>
+        </div>
       </section>
     </section>
+
+    <nav class="tabbar" aria-label="Quick navigation">
+      <button type="button" data-go-view="overview" class="active"><svg><use href="#i-home"/></svg><span>Overview</span></button>
+      <button type="button" data-go-view="party"><svg><use href="#i-party"/></svg><span>Party</span></button>
+      <button type="button" data-go-view="play" class="tab-play"><svg><use href="#i-play"/></svg><span>Play</span></button>
+      <button type="button" data-go-view="friends"><svg><use href="#i-friends"/></svg><span>Friends</span></button>
+      <button type="button" data-go-view="profile"><svg><use href="#i-user"/></svg><span>Profile</span></button>
+    </nav>
   </main>
 
   <footer>
-    <a class="brand" href="#home">
-      <span class="brand-mark">R<span>:</span></span>
-      <span>RS-FACEIT</span>
-    </a>
+    <span class="brand-name">RS-FACEIT</span>
     <span>UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH FACEIT</span>
     <span>© 2026 RS-FACEIT</span>
   </footer>
