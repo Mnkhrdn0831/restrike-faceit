@@ -211,7 +211,9 @@
           <div class="panel span-all">
             <div class="panel-head"><h3>YOUR PARTY</h3><span class="tag" id="partyStatus">SOLO</span></div>
             <div class="party-slots" id="partySlots"><div class="party-slot"><b>01</b><span>Loading your party…</span><em>—</em></div></div>
-            <div class="social-actions"><button class="btn btn-primary" id="createPartyButton" type="button">CREATE PARTY</button><button class="btn btn-ghost" id="leavePartyButton" type="button" hidden>LEAVE PARTY</button></div>
+            <div class="party-queue" id="partyQueue" data-state="idle"><button class="btn btn-primary btn-large" id="partyQueueButton" type="button">FIND MATCH</button><strong id="partyQueueTimer" hidden>00:00</strong><p id="partyQueueMessage" aria-live="polite"></p></div>
+            <p class="dash-note">Only the leader starts the search. Everyone in the party searches together and plays on the same team.</p>
+            <div class="social-actions"><button class="btn btn-ghost" id="createPartyButton" type="button">CREATE PARTY</button><button class="btn btn-ghost" id="leavePartyButton" type="button" hidden>LEAVE PARTY</button></div>
             <p class="dash-note" id="partyMessage" aria-live="polite">Party size limit: 5 players.</p>
           </div>
           <div class="panel">
