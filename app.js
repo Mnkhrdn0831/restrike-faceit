@@ -41,12 +41,23 @@
     const fallback=(meta.global_name||meta.full_name||meta.nickname||meta.username||discord.global_name||discord.username||(user.email||'PLAYER').split('@')[0]||'PLAYER').trim();
     const {data:existing,error:readError}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url').eq('id',user.id).maybeSingle();
     if(readError)throw readError;
+    const safeBase=fallback.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,12)||'player';
+    const username=`${safeBase}_${user.id.replace(/-/g,'').slice(0,5)}`.slice(0,16);
+    const avatar=meta.avatar_url||meta.picture||discord.avatar_url||discord.picture||null;
     if(!existing){
-      const safeBase=fallback.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,12)||'player';
-      const username=`${safeBase}_${user.id.replace(/-/g,'').slice(0,5)}`.slice(0,16);
-      const avatar=meta.avatar_url||meta.picture||discord.avatar_url||discord.picture||null;
       const {error}=await supabaseClient.from('profiles').insert({id:user.id,username,nickname:username,display_name:fallback.slice(0,24),avatar_url:avatar});
       if(error)throw error;
+    }else{
+      // The database can create this row at sign-up before any name is known. Fill in only
+      // what is missing (and refresh an outdated Discord picture); never replace a chosen name.
+      const patch={},isDiscord=url=>/^https:\/\/cdn\.discordapp\.com\//.test(url||'');
+      if(!existing.username)patch.username=patch.nickname=username;
+      if(!existing.display_name)patch.display_name=fallback.slice(0,24);
+      if(avatar&&avatar!==existing.avatar_url&&(!existing.avatar_url||(isDiscord(existing.avatar_url)&&isDiscord(avatar))))patch.avatar_url=avatar;
+      if(Object.keys(patch).length){
+        const {error}=await supabaseClient.from('profiles').update(patch).eq('id',user.id);
+        if(error)console.error('Profile could not be completed:',error);
+      }
     }
     })();
     profileBootstrapByUser.set(user.id,bootstrap);
@@ -78,7 +89,7 @@
       const discordData=discordIdentity?.identity_data||{};
       const nick=meta.global_name||meta.full_name||meta.nickname||meta.username||meta.name||discordData.global_name||discordData.username||discordData.name||(user.email||'PLAYER').split('@')[0];
       const avatarUrl=meta.avatar_url||meta.picture||meta.avatar||discordData.avatar_url||discordData.picture||'';
-      const avatarMarkup=avatarUrl?`<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(nick)} avatar" referrerpolicy="no-referrer">`:escapeHtml(nick.slice(0,1).toUpperCase());
+      const avatarMarkup=avatarUrl?`<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(nick)} avatar" referrerpolicy="no-referrer">`:DEFAULT_AVATAR;
       $('#dashNickname').textContent=nick.toUpperCase();
       $('#dashAvatar').innerHTML=avatarMarkup;
       $('#profileNickname').textContent=nick;
@@ -185,7 +196,7 @@
     const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country').in('id',unique);
     if(error)throw error;return data||[];
   }
-  function playerLabel(profile){return profile?.display_name||profile?.username||'PLAYER';}
+  function playerLabel(profile){return profile?.display_name||profile?.username||(profile?.id?`Player ${profile.id.slice(0,4).toUpperCase()}`:'PLAYER');}
   async function loadMemberList(search=''){
     const list=$('#memberList'); if(!list||!supabaseClient||!currentUser)return;
     if(currentRole!=='server_leader'){list.innerHTML='';$('#memberCount').textContent='';setSocialMessage('#memberListMessage','Only the Server Leader can manage member roles.');return;}
@@ -209,16 +220,21 @@
     if(error)throw error;
     const rows=data||[], ids=rows.map(r=>r.user_low===currentUser.id?r.user_high:r.user_low), profiles=await getProfiles(ids), byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
     const accepted=rows.filter(r=>r.status==='accepted');
-    friendProfiles=accepted.map(r=>byId[r.user_low===currentUser.id?r.user_high:r.user_low]).filter(Boolean);renderFriendsLeaderboard();setSocialMessage('#friendsMessage','');
-    $('#friendsList').innerHTML=accepted.length?accepted.map(r=>{const id=r.user_low===currentUser.id?r.user_high:r.user_low,p=byId[id];return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${escapeHtml(p?.rank||'UNRANKED')} · ${Number(p?.elo||0)} ELO</small></div><button class="btn btn-ghost social-small" data-remove-friend="${id}">REMOVE</button></div>`;}).join(''):'<p class="dash-note">No friends yet. Search for players above.</p>';
+    friendProfiles=accepted.map(r=>byId[r.user_low===currentUser.id?r.user_high:r.user_low]).filter(Boolean);renderFriendsLeaderboard();renderInviteResults();setSocialMessage('#friendsMessage','');
+    $('#friendsList').innerHTML=accepted.length?accepted.map(r=>{const id=r.user_low===currentUser.id?r.user_high:r.user_low,p=byId[id];return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${escapeHtml(rankText(p))} · ${Number(p?.elo||0)} ELO</small></div><button class="btn btn-ghost social-small" data-remove-friend="${id}">REMOVE</button></div>`;}).join(''):'<p class="dash-note">No friends yet. Search for players above.</p>';
     const incoming=rows.filter(r=>r.status==='pending'&&r.requested_by!==currentUser.id);
     $('#friendRequestsList').innerHTML=incoming.length?incoming.map(r=>{const p=byId[r.requested_by];return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>WANTS TO BE YOUR FRIEND</small></div><button class="btn btn-primary social-small" data-accept-friend="${r.id}">ACCEPT</button><button class="btn btn-ghost social-small" data-decline-friend="${r.id}">DECLINE</button></div>`;}).join(''):'<p class="dash-note">No new friend requests.</p>';
   }
   function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   async function searchProfiles(term){
-    const q=term.trim();if(q.length<2)throw new Error('Enter at least 2 characters.');
-    const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank').or(`username.ilike.%${q.replace(/[,%()]/g,'')}%,display_name.ilike.%${q.replace(/[,%()]/g,'')}%`).neq('id',currentUser.id).limit(12);
-    if(error)throw error;return data||[];
+    const q=term.trim().replace(/^@/,'').replace(/[,%()"*\\]/g,'').trim();
+    if(q.length<2)throw new Error('Enter at least 2 characters.');
+    const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank').or(`username.ilike.%${q}%,display_name.ilike.%${q}%`).neq('id',currentUser.id).limit(50);
+    if(error)throw error;
+    // "_" is a wildcard in the database, so confirm the match here. Best matches come first.
+    const needle=q.toLowerCase(),names=p=>[p.username,p.display_name].map(x=>(x||'').toLowerCase());
+    const score=p=>names(p).includes(needle)?0:names(p).some(x=>x.startsWith(needle))?1:2;
+    return (data||[]).filter(p=>names(p).some(x=>x.includes(needle))).sort((a,b)=>score(a)-score(b)).slice(0,12);
   }
   async function loadParty(){
     if(!currentUser)return;
@@ -235,9 +251,53 @@
     await loadPartyInvites();
   }
   async function loadPartyInvites(){
-    const {data,error}=await supabaseClient.from('party_invites').select('id,party_id,inviter_id,created_at,expires_at').eq('invitee_id',currentUser.id).eq('status','pending').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false});if(error)throw error;
-    const list=$('#partyInvitesList');if(!data?.length){list.innerHTML='<p class="dash-note">No pending invitations.</p>';return;}
-    const profiles=await getProfiles(data.map(x=>x.inviter_id)),byId=Object.fromEntries(profiles.map(p=>[p.id,p]));list.innerHTML=data.map(inv=>`<div class="social-row"><div class="social-player"><strong>${escapeHtml(playerLabel(byId[inv.inviter_id]))}</strong><small>PARTY INVITATION</small></div><button class="btn btn-primary social-small" data-party-accept="${inv.id}">JOIN</button><button class="btn btn-ghost social-small" data-party-decline="${inv.id}">DECLINE</button></div>`).join('');
+    const userId=currentUser?.id;if(!userId)return;
+    const {data,error}=await supabaseClient.from('party_invites').select('id,party_id,inviter_id,created_at,expires_at').eq('invitee_id',userId).eq('status','pending').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false});
+    if(error)throw error;
+    const rows=data||[],profiles=await getProfiles(rows.map(x=>x.inviter_id)),byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
+    if(sessionUserId!==userId)return;
+    $$('[data-invite-count]').forEach(b=>{b.textContent=String(rows.length);b.hidden=!rows.length;});
+    setHtml('#partyInvitesList',rows.length?rows.map(inv=>{const p=byId[inv.inviter_id];return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p||{id:inv.inviter_id})}</strong><small>PARTY INVITATION</small></div><button class="btn btn-primary social-small" type="button" data-party-accept="${escapeHtml(inv.id)}" data-party-id="${escapeHtml(inv.party_id)}">ACCEPT</button><button class="btn btn-ghost social-small" type="button" data-party-decline="${escapeHtml(inv.id)}">DECLINE</button></div>`;}).join(''):note('No pending invitations.'));
+    await loadSentInvites();
+  }
+  // Invitations this party has already sent and that are still waiting for an answer.
+  let sentInvites=[],inviteResults=null,inviteBusy='';
+  async function loadSentInvites(){
+    const party=currentParty;
+    if(!party){sentInvites=[];renderInviteResults();setHtml('#sentInvitesList',note('Create a party to invite players.'));return;}
+    const {data,error}=await supabaseClient.from('party_invites').select('id,invitee_id,expires_at').eq('party_id',party.id).eq('status','pending').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false});
+    if(error)throw error;
+    if(currentParty?.id!==party.id)return;
+    const answered=sentInvites.some(old=>!(data||[]).some(x=>x.id===old.id));
+    sentInvites=data||[];
+    const byId=Object.fromEntries((await getProfiles(sentInvites.map(x=>x.invitee_id))).map(p=>[p.id,p]));
+    setHtml('#sentInvitesList',sentInvites.length?sentInvites.map(x=>{const p=byId[x.invitee_id]||{id:x.invitee_id};return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong></div><span class="tag">PENDING</span></div>`;}).join(''):note('No invitations sent.'));
+    renderInviteResults();
+    if(answered)await loadParty();
+  }
+  // Search results if there are any, otherwise the player's friends.
+  function renderInviteResults(){
+    const players=inviteResults||friendProfiles,members=currentParty?.members||[];
+    setHtml('#partyInviteResults',players.length?players.map(p=>{
+      const inParty=members.some(m=>m.user_id===p.id),sent=sentInvites.some(x=>x.invitee_id===p.id);
+      return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${p.username?`<span class="user-text">@${escapeHtml(p.username)}</span> · `:''}${Number(p.elo||0).toLocaleString('en-US')} ELO</small></div><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}" ${inParty||sent||inviteBusy?'disabled':''}>${inParty?'IN PARTY':sent?'INVITED':inviteBusy===p.id?'SENDING…':'INVITE'}</button></div>`;
+    }).join(''):note(inviteResults?'No players found.':'Search for a player by nickname. Your friends will also be listed here.'));
+  }
+  async function invitePlayer(id,messageId='#partyInviteMessage'){
+    if(inviteBusy)return;
+    const say=(text,bad=false)=>setSocialMessage(messageId,text,bad);
+    if(!currentParty)return say('Create a party first, then send the invitation.',true);
+    if(currentParty.leader_id!==currentUser.id)return say('Only the party leader can send invites.',true);
+    if(currentParty.members.length>=5)return say('Your party is full.',true);
+    const partyId=currentParty.id;
+    inviteBusy=id;renderInviteResults();say('Sending invitation…');
+    try{
+      const {error}=await supabaseClient.from('party_invites').insert({party_id:partyId,inviter_id:currentUser.id,invitee_id:id});
+      if(error&&error.code==='23505')say('This player has already been invited.',true);
+      else if(error)throw error;
+      else say('Invitation sent. The player must accept it.');
+    }catch(error){console.error('Party invite:',error);say(`Could not send the invitation: ${error.message}`,true);}
+    finally{inviteBusy='';renderInviteResults();await loadSentInvites().catch(console.error);}
   }
   async function loadPartyChat(){
     if(!currentParty)return;const {data,error}=await supabaseClient.from('party_messages').select('id,sender_id,body,created_at').eq('party_id',currentParty.id).order('created_at',{ascending:true}).limit(60);if(error)throw error;
@@ -261,7 +321,7 @@
       }
       body.innerHTML=players.map((p,i)=>{
         const name=playerLabel(p), elo=Number(p.elo||0);
-        const rank=p.rank|| (elo>0?'RANKED':'UNRANKED');
+        const rank=rankText(p);
         return `<tr class="${currentUser&&p.id===currentUser.id?'is-current-player':''}">
           <td class="leaderboard-position">${i+1}</td>
           <td><span class="leaderboard-player"><span class="avatar avatar-s">${avatarInner(p)}</span><strong>${nameLink(p)}</strong></span></td><td>${levelBadge(elo)}</td>
@@ -314,9 +374,9 @@
     if(e.target.closest('[data-notification-delete]')){const {error}=await supabaseClient.from('user_notifications').delete().eq('id',id).eq('user_id',currentUser.id);if(error)alert(error.message);else await loadNotifications();}
   });
   // Refresh while the dashboard is open; RLS restricts every query to the signed-in user.
-  setInterval(()=>{if(currentUser)loadNotifications().catch(()=>{});},30000);
+  setInterval(()=>{if(currentUser){loadNotifications().catch(()=>{});loadPartyInvites().catch(()=>{});}},30000);
   async function loadSocialData(){if(!supabaseClient||!currentUser)return;try{await Promise.all([loadFriends(),loadParty()]);}catch(e){console.error(e);setSocialMessage('#partyMessage',e.message||'Could not load social data.',true);setSocialMessage('#friendsMessage',e.message||'Could not load friends.',true);}}
-  $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searching…</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>(r.user_low===p.id||r.user_high===p.id));const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${escapeHtml(p.rank||'UNRANKED')} · ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
+  $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searching…</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>(r.user_low===p.id||r.user_high===p.id));const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${escapeHtml(rankText(p))} · ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
   $('#friendSearchResults')?.addEventListener('click',async e=>{const b=e.target.closest('[data-add-friend]');if(!b)return;try{const other=b.dataset.addFriend;if(!currentUser||other===currentUser.id)throw new Error('You cannot add yourself.');const low=currentUser.id<other?currentUser.id:other,high=currentUser.id<other?other:currentUser.id;const {data:prior,error:checkError}=await supabaseClient.from('user_friendships').select('id,status').eq('user_low',low).eq('user_high',high).maybeSingle();if(checkError)throw checkError;if(prior)throw new Error(prior.status==='accepted'?'You are already friends.':'A request already exists for this player.');const {error}=await supabaseClient.from('user_friendships').insert({user_low:low,user_high:high,requested_by:currentUser.id,status:'pending'});if(error)throw error;b.disabled=true;b.textContent='REQUEST SENT';await loadFriends();}catch(err){alert(err.message);}});
   $('#friendRequestsList')?.addEventListener('click',async e=>{
     const accept=e.target.closest('[data-accept-friend]');
@@ -361,8 +421,32 @@
     }catch(err){alert(err.message);}finally{b.disabled=false;}
   });
   $('#leavePartyButton')?.addEventListener('click',async()=>{if(!currentParty)return;if(!confirm('Leave this party?'))return;try{const {error}=await supabaseClient.from('party_members').delete().eq('party_id',currentParty.id).eq('user_id',currentUser.id);if(error)throw error;if(currentParty.leader_id===currentUser.id){await supabaseClient.from('parties').update({status:'closed'}).eq('id',currentParty.id);}await loadParty();}catch(err){alert(err.message);}});
-  $('#partyInviteForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty){setSocialMessage('#partyMessage','Create or join a party first.',true);return;}if(currentParty.leader_id!==currentUser.id){setSocialMessage('#partyMessage','Only the party leader can send invites.',true);return;}if(currentParty.members.length>=5){setSocialMessage('#partyMessage','Your party is full.',true);return;}try{const players=await searchProfiles($('#partyInviteName').value);const target=players[0];if(!target)throw new Error('Player not found.');const {error}=await supabaseClient.from('party_invites').insert({party_id:currentParty.id,inviter_id:currentUser.id,invitee_id:target.id});if(error)throw error;setSocialMessage('#partyMessage',`Invitation sent to ${playerLabel(target)}.`);$('#partyInviteName').value='';}catch(err){setSocialMessage('#partyMessage',err.message,true);}});
-  $('#partyInvitesList')?.addEventListener('click',async e=>{const yes=e.target.closest('[data-party-accept]'),no=e.target.closest('[data-party-decline]');if(!yes&&!no)return;try{const {error}=await supabaseClient.rpc('respond_to_party_invite',{p_invite_id:(yes||no).dataset.partyAccept||(yes||no).dataset.partyDecline,p_accept:Boolean(yes)});if(error)throw error;await loadParty();}catch(err){alert(err.message);}});
+  $('#partyInviteForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();const button=$('button',e.currentTarget);button.disabled=true;setSocialMessage('#partyInviteMessage','Searching…');
+    try{inviteResults=await searchProfiles($('#partyInviteName').value);setSocialMessage('#partyInviteMessage','');}
+    catch(error){inviteResults=null;setSocialMessage('#partyInviteMessage',error.message,true);}
+    finally{button.disabled=false;renderInviteResults();}
+  });
+  $('#partyInviteName')?.addEventListener('input',e=>{if(!e.target.value.trim()){inviteResults=null;setSocialMessage('#partyInviteMessage','');renderInviteResults();}});
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-invite-player]');if(!b||b.disabled)return;
+    invitePlayer(b.dataset.invitePlayer,b.closest('#playerPage')?'#playerInviteMessage':'#partyInviteMessage');
+  });
+  $('#partyInvitesList')?.addEventListener('click',async e=>{
+    const button=e.target.closest('[data-party-accept],[data-party-decline]');if(!button||button.disabled)return;
+    const accept=Boolean(button.dataset.partyAccept),partyId=button.dataset.partyId,say=(t,bad)=>setSocialMessage('#partyInvitesMessage',t,bad);
+    const buttons=$$('button',e.currentTarget);buttons.forEach(b=>b.disabled=true);say(accept?'Joining party…':'Declining…');
+    try{
+      const {error}=await supabaseClient.rpc('respond_to_party_invite',{p_invite_id:button.dataset.partyAccept||button.dataset.partyDecline,p_accept:accept});
+      if(error)throw error;
+      await loadParty();
+      if(accept&&currentParty?.id!==partyId)throw new Error('The database did not add you to the party.');
+      say(accept?'You joined the party.':'Invitation declined.');
+    }catch(error){console.error('Party invite response:',error);say(`Could not answer the invitation: ${error.message}`,true);}
+    finally{buttons.forEach(b=>b.disabled=false);}
+  });
+  // While the party page is open, new invitations and answers appear without reloading.
+  setInterval(()=>{if(currentUser&&document.visibilityState==='visible'&&!inviteBusy&&!$('[data-view="party"]').hidden)loadPartyInvites().catch(console.error);},8000);
   $('#partyChatForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty)return;const input=$('#partyChatInput'),body=input.value.trim();if(!body)return;try{const {error}=await supabaseClient.from('party_messages').insert({party_id:currentParty.id,sender_id:currentUser.id,body});if(error)throw error;input.value='';await loadPartyChat();}catch(err){alert(err.message);}});
   // ------------------------------------------------------------------
   // Platform UI: everything below renders real rows from Supabase.
@@ -386,10 +470,20 @@
     const key=String(name||'').toLowerCase().replace(/^de_/,'').replace(/[^a-z0-9]/g,'');
     return MAPS.find(m=>m.key===key||(m.key==='cobblestone'&&['cobble','cbble'].includes(key)))||null;
   }
-  const mapImage=m=>`<img src="assets/maps/${m.key}.webp" alt="" loading="lazy" style="object-position:${m.focus}">`;
+  const mapImage=m=>`<img src="${m.key}.webp" alt="" loading="lazy" style="object-position:${m.focus}">`;
+  const DEFAULT_AVATAR='<svg class="avatar-default" aria-hidden="true"><use href="#i-user"/></svg>';
   function avatarInner(p){
-    return p?.avatar_url?`<img src="${escapeHtml(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:`<span class="user-text">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</span>`;
+    return /^https:\/\//.test(p?.avatar_url||'')?`<img src="${escapeHtml(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:DEFAULT_AVATAR;
   }
+  // A picture that fails to load is replaced, so no broken-image icon is ever shown.
+  function replaceBrokenImage(img){
+    if(img.closest('.avatar'))img.outerHTML=DEFAULT_AVATAR;
+    else if(/\.webp$/.test(img.src))img.remove();
+  }
+  document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement)replaceBrokenImage(e.target);},true);
+  $$('img').forEach(img=>{if(img.complete&&!img.naturalWidth&&img.loading!=='lazy')replaceBrokenImage(img);});
+  // The database gives every new player the text "Level 1"; show the level that matches their ELO.
+  const rankText=p=>/^level\s*\d+$/i.test(p?.rank||'')?`LEVEL ${levelInfo(p.elo).level}`:p?.rank||'UNRANKED';
   function levelInfo(value){
     const elo=Math.max(0,Number(value)||0);
     let level=1;LEVELS.forEach((min,i)=>{if(elo>=min)level=i+1;});
@@ -461,23 +555,26 @@
   // ---------- My dashboard and profile ----------
   let myProfile=null,myStatsAt=0,friendProfiles=[];
   function resetMyData(){
-    myProfile=null;myStatsAt=0;friendProfiles=[];roomId=null;stopRoom();
-    ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages'].forEach(id=>setHtml(id,''));
+    myProfile=null;myStatsAt=0;friendProfiles=[];sentInvites=[];inviteResults=null;roomId=null;stopRoom();
+    ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
+    ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages','#partyInvitesList','#sentInvitesList','#partyInviteResults'].forEach(id=>setHtml(id,''));
   }
   function renderMe(){
     if(!myProfile)return;
     const p=myProfile;
-    setHtml('#overviewCard',`<div class="avatar avatar-l">${avatarInner(p)}</div><div class="player-card-copy"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(currentRole)}<span class="tag">${escapeHtml(p.rank||'UNRANKED')}</span></div></div>${eloBlock(p)}`);
-    setHtml('#profileElo',eloBlock(p)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(p.rank||'UNRANKED')}</b></p>`);
+    setHtml('#overviewCard',`<div class="avatar avatar-l">${avatarInner(p)}</div><div class="player-card-copy"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(currentRole)}<span class="tag">${escapeHtml(rankText(p))}</span></div></div>${eloBlock(p)}`);
+    setHtml('#profileElo',eloBlock(p)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(rankText(p))}</b></p>`);
     setHtml('#chipAvatar',avatarInner(p));
     $('#chipName').textContent=playerLabel(p);
     setHtml('#chipElo',`${levelBadge(p.elo)}${Number(p.elo||0).toLocaleString('en-US')} ELO`);
     $('#profileHandle').textContent=p.username?'@'+p.username:'';
     renderFriendsLeaderboard();
   }
+  const NO_STATS={total:null,wins:null,losses:null,winRate:null,kd:null,avgKills:null};
   async function loadMyStats(force=false){
     if(!currentUser||(!force&&Date.now()-myStatsAt<STATS_MAX_AGE_MS))return;
     const id=currentUser.id;myStatsAt=Date.now();
+    if(force)['#overviewStats','#profileStats','#historyStats'].forEach(el=>setHtml(el,statsHtml(NO_STATS)));
     try{
       const [s,history]=await Promise.all([loadPlayerStats(id),
         supabaseClient.from('elo_history').select('old_elo,new_elo,created_at').eq('user_id',id).order('created_at',{ascending:false}).limit(20)]);
@@ -518,7 +615,7 @@
       const [profiles,role,s]=await Promise.all([getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero"><div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(p.rank||'UNRANKED')}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div></div><div class="profile-elo">${eloBlock(p)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero"><div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button></div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p></div><div class="profile-elo">${eloBlock(p)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
   const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
@@ -680,7 +777,7 @@
   async function loadPublicLeaderboard(){
     if(!supabaseClient||!$('#publicLeaderboardRows'))return;
     const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo').order('elo',{ascending:false,nullsFirst:false}).limit(5);
-    setHtml('#publicLeaderboardRows',error?'<tr><td colspan="4">Rankings are not available right now.</td></tr>':data?.length?data.map((p,i)=>`<tr><td class="leaderboard-position">${i+1}</td><td><span class="leaderboard-player"><span class="avatar avatar-s">${avatarInner(p)}</span><strong>${escapeHtml(playerLabel(p))}</strong></span></td><td>${levelBadge(p.elo)}</td><td class="leaderboard-elo">${Number(p.elo||0).toLocaleString('en-US')}</td></tr>`).join(''):'<tr><td colspan="4">No ranked players yet.</td></tr>');
+    setHtml('#publicLeaderboardRows',error?'<tr><td colspan="4">Log in to see the rankings.</td></tr>':data?.length?data.map((p,i)=>`<tr><td class="leaderboard-position">${i+1}</td><td><span class="leaderboard-player"><span class="avatar avatar-s">${avatarInner(p)}</span><strong>${escapeHtml(playerLabel(p))}</strong></span></td><td>${levelBadge(p.elo)}</td><td class="leaderboard-elo">${Number(p.elo||0).toLocaleString('en-US')}</td></tr>`).join(''):'<tr><td colspan="4">No ranked players yet.</td></tr>');
   }
   function goView(name){
     if(name==='lobby'){const nav=$('#matchLobbyNav');if(!nav||nav.hidden)return;roomId=nav.dataset.matchId;}
@@ -1187,6 +1284,9 @@
     ['MATCH ID','ID МАТЧА','MAÇ ID'],['MAP','КАРТА','HARİTA'],['PLAYERS','ИГРОКИ','OYUNCULAR'],['CREATED','СОЗДАН','OLUŞTURULDU'],['The map has been selected.','Карта выбрана.','Harita seçildi.'],['No map was recorded for this match.','Карта для этого матча не записана.','Bu maç için harita kaydedilmedi.'],['Map voting is not installed yet. The site owner needs to add the votes table to the database.','Голосование за карту ещё не установлено. Владельцу сайта нужно добавить таблицу голосов в базу данных.','Harita oylaması henüz kurulmadı. Site sahibinin veritabanına oy tablosunu eklemesi gerekiyor.'],['Voting opens after all 10 players accept.','Голосование откроется, когда все 10 игроков примут матч.','Oylama, 10 oyuncu kabul edince açılır.'],['Only players in this match can vote.','Голосовать могут только игроки этого матча.','Yalnızca bu maçtaki oyuncular oy verebilir.'],['Your vote is in. You can change it until the timer ends.','Ваш голос учтён. Его можно изменить до конца отсчёта.','Oyun kaydedildi. Süre bitene kadar değiştirebilirsin.'],['Choose a map. A 60-second timer starts with the first vote.','Выберите карту. Отсчёт 60 секунд начнётся с первого голоса.','Bir harita seç. İlk oyla birlikte 60 saniyelik süre başlar.'],['Voting is closed. Confirming the result…','Голосование закрыто. Подтверждаем результат…','Oylama kapandı. Sonuç onaylanıyor…'],
     ['Match chat is visible to players in this match.','Чат матча виден только игрокам этого матча.','Maç sohbetini yalnızca bu maçtaki oyuncular görür.'],['No messages yet. Say hello to your match.','Сообщений пока нет. Поздоровайтесь с игроками.','Henüz mesaj yok. Oyunculara merhaba de.'],['Could not save your vote: ','Не удалось сохранить голос: ','Oyun kaydedilemedi: '],['Could not load statistics: ','Не удалось загрузить статистику: ','İstatistikler yüklenemedi: '],
     ['REFRESH','ОБНОВИТЬ','YENİLE'],['GLOBAL CHAT IS NOT CONNECTED','ОБЩИЙ ЧАТ НЕ ПОДКЛЮЧЁН','GENEL SOHBET BAĞLI DEĞİL'],['Party chat and match chat are available in your party and match room.','Чат группы и чат матча доступны в группе и комнате матча.','Takım ve maç sohbeti, takımında ve maç odasında kullanılabilir.'],['Search nickname','Поиск по нику','Takma ad ara'],['Only the Server Leader can manage member roles.','Управлять ролями может только руководитель сервера.','Üye rollerini yalnızca sunucu lideri yönetebilir.']
+    ,['INVITE','ПРИГЛАСИТЬ','DAVET ET'],['INVITED','ПРИГЛАШЁН','DAVET EDİLDİ'],['IN PARTY','В ГРУППЕ','TAKIMDA'],['SENDING…','ОТПРАВКА…','GÖNDERİLİYOR…'],['SENT INVITATIONS','ОТПРАВЛЕННЫЕ ПРИГЛАШЕНИЯ','GÖNDERİLEN DAVETLER'],['PARTY INVITATION','ПРИГЛАШЕНИЕ В ГРУППУ','TAKIM DAVETİ'],['INVITE TO PARTY','ПРИГЛАСИТЬ В ГРУППУ','TAKIMA DAVET ET'],['INVITE PLAYERS','ПРИГЛАСИТЬ ИГРОКОВ','OYUNCU DAVET ET'],['Player nickname','Ник игрока','Oyuncu takma adı'],
+    ['No invitations sent.','Отправленных приглашений нет.','Gönderilen davet yok.'],['Create a party to invite players.','Создайте группу, чтобы приглашать игроков.','Oyuncu davet etmek için takım oluştur.'],['Search for a player by nickname. Your friends will also be listed here.','Найдите игрока по нику. Здесь также появятся ваши друзья.','Takma adla oyuncu ara. Arkadaşların da burada listelenir.'],['Create a party first, then send the invitation.','Сначала создайте группу, затем отправьте приглашение.','Önce takım oluştur, sonra davet gönder.'],['Only the party leader can send invites.','Приглашать может только лидер группы.','Yalnızca takım lideri davet gönderebilir.'],['Your party is full.','Группа заполнена.','Takımın dolu.'],['Sending invitation…','Отправка приглашения…','Davet gönderiliyor…'],['This player has already been invited.','Этот игрок уже приглашён.','Bu oyuncu zaten davet edildi.'],['Invitation sent. The player must accept it.','Приглашение отправлено. Игрок должен его принять.','Davet gönderildi. Oyuncunun kabul etmesi gerekiyor.'],['Could not send the invitation: ','Не удалось отправить приглашение: ','Davet gönderilemedi: '],
+    ['Joining party…','Вступаем в группу…','Takıma katılınıyor…'],['Declining…','Отклоняем…','Reddediliyor…'],['You joined the party.','Вы вступили в группу.','Takıma katıldın.'],['Invitation declined.','Приглашение отклонено.','Davet reddedildi.'],['Could not answer the invitation: ','Не удалось ответить на приглашение: ','Davete yanıt verilemedi: '],['Log in to see the rankings.','Войдите, чтобы увидеть рейтинг.','Sıralamayı görmek için giriş yap.']
   ].forEach(([en,ru,tr])=>{languageDictionaries.ru[en]=ru;languageDictionaries.tr[en]=tr;});
   const originalTextNodes=new WeakMap();
   const originalAttributes=new WeakMap();
