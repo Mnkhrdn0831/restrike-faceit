@@ -450,7 +450,7 @@
     // Ask the database, because this page may not have noticed the leader's search yet.
     const mine=await supabaseClient.from('queue_entries').select('status').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
     if(mine.data?.status==='searching'){
-      const stop=await supabaseClient.rpc(isPartyLeader()?'cancel_party_queue':'cancel_matchmaking_queue');
+      const stop=await matchRpc('stop_search',{},isPartyLeader()?'cancel_party_queue':'cancel_matchmaking_queue');
       if(stop.error)throw stop.error;
       resetQueueUi('Search cancelled. You can join the queue again whenever you are ready.');
     }
@@ -519,7 +519,8 @@
   // Sound and tab title when a match is found, for players looking at another tab.
   let audio=null;const pageTitleText=document.title;
   document.addEventListener('pointerdown',()=>{try{if(!audio&&window.AudioContext)audio=new AudioContext();if(audio?.state==='suspended')audio.resume();}catch(_error){/* sound is optional */}});
-  function announceMatch(){
+  function announceMatch(again=false){
+    if(!again){lastBeep=Date.now();try{if(document.visibilityState!=='visible'&&window.Notification?.permission==='granted'){const n=new Notification('RS-FACEIT',{body:'MATCH FOUND',tag:'match'});n.onclick=()=>{window.focus();n.close();};}}catch(_error){/* notifications are optional */}}
     try{if(audio?.state==='running')[0,.22,.44].forEach((t,i)=>{const o=audio.createOscillator(),g=audio.createGain(),at=audio.currentTime+t;o.frequency.value=[660,880,1175][i];g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.25,at+.02);g.gain.exponentialRampToValueAtTime(.0001,at+.2);o.connect(g).connect(audio.destination);o.start(at);o.stop(at+.22);});}catch(_error){/* sound is optional */}
     if(document.visibilityState!=='visible')document.title='● MATCH FOUND';
   }
@@ -579,6 +580,8 @@
 
   // ---------- Who is online (Supabase Realtime presence, no database changes) ----------
   let onlineIds=new Set(),onlineProfiles=[],onlineChannel=null,inboxChannel=null,onlineReady=false;
+  // The same signal also means "your match changed", so a hidden tab reacts at once.
+  function matchSignal(){if(queueActive&&!queueBusy&&!matchResponseBusy)pollNow();if(room)loadRoom();}
   function startOnline(){
     stopOnline();if(!currentUser||!supabaseClient.channel)return;
     const id=currentUser.id,channel=supabaseClient.channel('online-players',{config:{presence:{key:id}}});
@@ -590,7 +593,7 @@
         else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){onlineReady=false;renderOnline();}
       });
     // "Look now" signal only. The invitation itself is always read from the database.
-    inboxChannel=supabaseClient.channel(`inbox-${id}`).on('broadcast',{event:'check'},()=>loadPartyInvites().then(()=>loadParty()).then(followPartyQueue).catch(console.error));
+    inboxChannel=supabaseClient.channel(`inbox-${id}`).on('broadcast',{event:'check'},()=>{matchSignal();loadPartyInvites().then(()=>loadParty()).then(followPartyQueue).catch(console.error);});
     inboxChannel.subscribe();
   }
   function stopOnline(){
@@ -831,26 +834,63 @@
     const card=e.target.closest('[data-map]');if(!card)return;
     const key=mapInfo(card.dataset.map).key;previewMap=previewMap===key?null:key;
     $$('.map-card',e.currentTarget).forEach(c=>{const on=mapInfo(c.dataset.map).key===previewMap;c.classList.toggle('is-selected',on);c.setAttribute('aria-pressed',String(on));});
-    const label=$('#mapVoteMessage');if(label)label.textContent=previewMap?'Preview only. Votes count in the match room.':'Map voting opens in the match room after all 10 players accept.';
+    const label=$('#mapVoteMessage');if(label)label.textContent=previewMap?'Preview only. Captains ban maps in the match room.':'After all 10 accept, the captains ban maps until one is left.';
   });
 
   // ---------- Match room ----------
   let roomId=null,roomRun=0,roomTimer=null,roomClock=null,room=null,votesInstalled=true,voteBusy=false,voteError='';
   function stopRoom(){roomRun++;clearTimeout(roomTimer);clearInterval(roomClock);roomTimer=roomClock=null;room=null;}
   function startRoom(){
-    stopRoom();voteError='';resetClaim();if($('#resultPanel'))$('#resultPanel').hidden=true;
+    stopRoom();voteError='';resetClaim();if($('#resultPanel'))$('#resultPanel').hidden=true;if($('#roomCode'))$('#roomCode').hidden=true;setSocialMessage('#roomCodeMessage','');
     if(!roomId)return;
     ['#roomTeam1','#roomTeam2','#roomInfo','#matchChatMessages','[data-map-pool="room"]'].forEach(id=>setHtml(id,''));
     setHtml('#roomHead',note('Loading match…'));$('#voteMessage').textContent='';$('#voteTimer').textContent='';
     roomClock=setInterval(tickRoom,1000);loadRoom();
   }
   function openRoom(id){roomId=id;showView('lobby');}
+  // ELO each side can win or lose: the same formula the database uses when the match ends.
+  const stake=(mine,other)=>Math.max(1,Math.round(50*(1-1/(1+10**((other-mine)/400)))));
+  function vetoHtml(v,people){
+    const captain=v.turn?(v.turn===1?v.captain1:v.captain2):null,mine=captain===currentUser.id&&room.match.status==='live';
+    return MAPS.map(m=>{
+      const ban=v.bans.find(b=>mapInfo(b.map)===m),picked=mapInfo(v.map)===m;
+      const tag=picked?'SELECTED MAP':ban?'BANNED':mine?'BAN':'';
+      return `<button type="button" class="map-card ${ban?'is-out is-banned':''} ${picked?'is-picked':''}" data-map="${m.name}" ${!mine||ban||picked?'disabled':''}>${mapImage(m)}<span class="map-card-top">${tag?`<b class="map-tag">${tag}</b>`:'<i></i>'}</span><span class="map-card-body"><strong>${m.name.toUpperCase()}</strong>${ban?`<span class="ban-by">TEAM ${ban.team}${ban.auto?' · <span>TIME RAN OUT</span>':''}</span>`:''}</span></button>`;
+    }).join('');
+  }
+  function renderCode(){
+    const box=$('#roomCode');if(!box)return;const v=room.veto,m=room.match;
+    box.hidden=!(v?.map&&m.status==='live'&&!isFinished(m));if(box.hidden)return;
+    const captain=[v.captain1,v.captain2].includes(currentUser.id);
+    setHtml('#roomCodeValue',v.code?`<code class="user-text">${escapeHtml(v.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyCode">COPY</button>`:`<p>${captain?'Create a lobby in Standoff 2, then enter its code here for everyone.':'Waiting for a captain to enter the lobby code…'}</p>`);
+    $('#roomCodeForm').hidden=!captain;const label=v.code?'CHANGE':'SEND CODE',b=$('#roomCodeForm button');if(b.dataset.source!==label){b.dataset.source=label;b.textContent=label;}
+  }
+  $('#roomCode')?.addEventListener('click',async e=>{
+    const b=e.target.closest('#copyCode');if(!b)return;const el=$('#roomCodeValue code');
+    try{await navigator.clipboard.writeText(el.textContent);b.textContent='COPIED';}
+    catch(_error){getSelection().selectAllChildren(el);b.textContent=document.execCommand?.('copy')?'COPIED':'SELECTED';}
+    setTimeout(()=>{if(b.isConnected)b.textContent='COPY';},1800);
+  });
+  $('#roomCodeForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();const input=$('#roomCodeInput'),button=$('button',e.currentTarget),code=input.value.trim();if(!code||!room||button.disabled)return;
+    button.disabled=true;setSocialMessage('#roomCodeMessage','');
+    const {error}=await supabaseClient.rpc('set_room_code',{p_match_id:roomId,p_code:code});button.disabled=false;
+    if(error){setSocialMessage('#roomCodeMessage',error.message,true);return;}
+    input.value='';tellRoom();await loadRoom();
+  });
+  const tellRoom=()=>room?.players.forEach(p=>{if(p.user_id!==currentUser?.id)tellPlayer(p.user_id);});
+  const vetoLeft=()=>room?.veto?.turn?room.veto.until-Date.now():null;
   const votesMissing=e=>['42P01','PGRST205','PGRST202','42883'].includes(e?.code);
   async function loadRoom(){
     const id=roomId,run=roomRun;if(!id||!currentUser)return;
     clearTimeout(roomTimer);
     try{
       const of=(table,columns)=>supabaseClient.from(table).select(columns).eq('match_id',id);
+      // First, because an expired veto turn is settled here and changes the match row.
+      const state=await matchRpc('room_state',{p_match_id:id});
+      if(run!==roomRun)return;
+      if(state.error)console.error('Match veto:',state.error);
+      const veto=state.data?{...state.data,until:Date.now()+Number(state.data.turn_left||0)*1000}:null;
       const [match,players,accepts,votes,chat,outcome]=await Promise.all([
         supabaseClient.from('matches').select(MATCH_COLUMNS).eq('id',id).maybeSingle(),
         of('match_players','user_id,team_number,kills,deaths,assists,elo_before,elo_after'),
@@ -865,7 +905,7 @@
       const rows=players.data||[],messages=(chat.data||[]).slice().reverse();
       const profiles=await getProfiles([...rows.map(x=>x.user_id),...messages.map(x=>x.sender_id)]);
       if(run!==roomRun)return;
-      room={match:match.data,...outcome,players:rows,accepts:accepts.data||[],votes:votes.data||[],messages,people:Object.fromEntries(profiles.map(p=>[p.id,p])),
+      room={match:match.data,veto,...outcome,players:rows,accepts:accepts.data||[],votes:votes.data||[],messages,people:Object.fromEntries(profiles.map(p=>[p.id,p])),
         isPlayer:rows.some(x=>x.user_id===currentUser.id),voteLoadError:votes.error&&!votesMissing(votes.error)?votes.error.message:'',chatError:chat.error?.message||''};
       renderRoom();
       if(voteState().due)await settleVote();
@@ -873,11 +913,11 @@
       if(run!==roomRun)return;
       console.error('Match room load:',error);if(!room)setHtml('#roomHead',note(`Could not load match: ${error.message}`));
     }
-    if(run===roomRun&&!(room&&((isFinished(room.match)&&!(room.result?.deadline&&Date.parse(room.result.deadline)>Date.now()))||room.match.status==='cancelled')))roomTimer=setTimeout(loadRoom,ROOM_POLL_MS);
+    if(run===roomRun&&!(room&&((isFinished(room.match)&&!(room.result?.deadline&&Date.parse(room.result.deadline)>Date.now()))||room.match.status==='cancelled')))roomTimer=setTimeout(loadRoom,room?.veto?.turn?2000:ROOM_POLL_MS);
   }
   function voteState(){
     const m=room.match,first=room.votes.length?Math.min(...room.votes.map(v=>Date.parse(v.created_at))):null;
-    const left=first===null?null:first+VOTE_WINDOW_MS-Date.now(),active=votesInstalled&&!m.map_name&&m.status==='live'&&!isFinished(m);
+    const left=first===null?null:first+VOTE_WINDOW_MS-Date.now(),active=!room.veto&&votesInstalled&&!m.map_name&&m.status==='live'&&!isFinished(m);
     const all=room.players.length>0&&room.votes.length>=room.players.length;
     return {left,open:active&&room.isPlayer&&!all&&(left===null||left>0),due:active&&room.isPlayer&&first!==null&&(all||left<=0),mine:room.votes.find(v=>v.user_id===currentUser.id)};
   }
@@ -892,8 +932,9 @@
   function tickRoom(){
     if(!room)return;
     tickResult();
-    const s=voteState(),timer=$('#voteTimer'),elapsed=$('#roomElapsed');
-    if(timer){timer.textContent=s.open&&s.left!==null?clock(s.left+999):'';timer.hidden=!timer.textContent;}
+    const s=voteState(),elapsed=$('#roomElapsed');
+    tickTimerOnly();
+    if(vetoLeft()!==null&&vetoLeft()<=0&&!room.asked){room.asked=true;loadRoom();}
     if(elapsed)elapsed.textContent=clock(Date.now()-Date.parse(room.match.created_at));
     if(s.due&&!lastDue){renderRoom();loadRoom();}
     lastDue=s.due;
@@ -903,34 +944,43 @@
     const first=players.some(p=>Number(p.team_number)===0)?0:1;
     const teams=[players.filter(p=>Number(p.team_number)===first),players.filter(p=>Number(p.team_number)!==first)];
     const elo=p=>Number(p.elo_before??people[p.user_id]?.elo??0),average=t=>t.length?Math.round(t.reduce((n,p)=>n+elo(p),0)/t.length).toLocaleString('en-US'):null;
-    const status=finished?'MATCH FINISHED':m.status==='cancelled'?'MATCH CANCELLED':live?(m.map_name?'MATCH LIVE':'MAP VOTE'):'WAITING FOR PLAYERS';
+    const status=finished?'MATCH FINISHED':m.status==='cancelled'?'MATCH CANCELLED':live?(m.map_name?'MATCH LIVE':room.veto?'MAP VETO':'MAP VOTE'):'WAITING FOR PLAYERS';
     const scored=m.team1_score!=null&&m.team2_score!=null;
-    setHtml('#roomHead',`${map?mapImage(map):''}<div class="room-side"><span>TEAM 1</span><strong>${scored?m.team1_score:average(teams[0])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}</div><div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'COMPETITIVE 5V5'}</h2>${finished||m.status==='cancelled'?'':`<p><span>TIME IN ROOM</span> <b id="roomElapsed">${clock(Date.now()-Date.parse(m.created_at))}</b></p>`}</div><div class="room-side"><span>TEAM 2</span><strong>${scored?m.team2_score:average(teams[1])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}</div>`);
+    const mean=teams.map(t=>t.length?t.reduce((n,p)=>n+elo(p),0)/t.length:null),rated=mean[0]!==null&&mean[1]!==null&&!finished&&m.status!=='cancelled';
+    const stakes=i=>rated?`<small class="stakes"><b class="is-up">+${stake(mean[i],mean[1-i])}</b> <b class="is-down">−${stake(mean[1-i],mean[i])}</b> <span>ELO</span></small>`:'';
+    setHtml('#roomHead',`${map?mapImage(map):''}<div class="room-side"><span>TEAM 1</span><strong>${scored?m.team1_score:average(teams[0])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(0)}</div><div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'COMPETITIVE 5V5'}</h2>${finished||m.status==='cancelled'?'':`<p><span>TIME IN ROOM</span> <b id="roomElapsed">${clock(Date.now()-Date.parse(m.created_at))}</b></p>`}</div><div class="room-side"><span>TEAM 2</span><strong>${scored?m.team2_score:average(teams[1])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(1)}</div>`);
     teams.forEach((team,i)=>{
-      const sorted=team.slice().sort((a,b)=>elo(b)-elo(a)||(a.user_id<b.user_id?-1:1));
+      const cap=room.veto?.[`captain${i+1}`],sorted=team.slice().sort((a,b)=>Number(b.user_id===cap)-Number(a.user_id===cap)||elo(b)-elo(a)||(a.user_id<b.user_id?-1:1));
       setHtml(`#roomTeam${i+1}`,`<div class="panel-head"><h3>TEAM ${i+1}</h3><span class="tag">${team.length}/5</span></div>`+sorted.map((p,n)=>{
         const who=people[p.user_id]||{id:p.user_id},a=room.accepts.find(x=>x.user_id===p.user_id)?.status,ready=a==='accepted'||live||finished,declined=a==='declined';
-        return `<div class="team-row ${p.user_id===currentUser.id?'is-me':''}"><span class="avatar">${avatarInner(who)}</span><span class="team-name">${nameLink(who)}<small>${n===0?'<b>TEAM LEADER</b>':''}<span>${elo(p).toLocaleString('en-US')} ELO</span></small></span>${levelBadge(elo(p))}<em class="${declined?'is-no':ready?'is-ready':''}">${finished&&p.kills!=null?`${p.kills}/${p.deaths??0}/${p.assists??0}`:declined?'DECLINED':ready?'READY':'WAITING'}</em></div>`;
+        return `<div class="team-row ${p.user_id===currentUser.id?'is-me':''}"><span class="avatar">${avatarInner(who)}</span><span class="team-name">${nameLink(who)}<small>${n===0?`<b>${cap?'CAPTAIN':'TEAM LEADER'}</b>`:''}<span>${elo(p).toLocaleString('en-US')} ELO</span></small></span>${levelBadge(elo(p))}<em class="${declined?'is-no':ready?'is-ready':''}">${finished&&p.kills!=null?`${p.kills}/${p.deaths??0}/${p.assists??0}`:declined?'DECLINED':ready?'READY':'WAITING'}</em></div>`;
       }).join('')+Array.from({length:Math.max(0,5-team.length)},()=>'<div class="team-row is-empty"><span class="avatar"></span><span class="team-name">EMPTY SLOT</span></div>').join(''));
     });
     const s=voteState();
-    setHtml('[data-map-pool="room"]',mapCardsHtml({mode:'room',votes:room.votes,people,myId:currentUser.id,picked:map,open:s.open&&!voteBusy}));
-    $('#voteMessage').classList.toggle('is-error',Boolean(voteError||room.voteLoadError));
-    const text=voteError||room.voteLoadError||(m.map_name?'The map has been selected.':finished||m.status==='cancelled'?'No map was recorded for this match.':!votesInstalled?'Map voting is not installed yet. The site owner needs to add the votes table to the database.':!live?'Voting opens after all 10 players accept.':!room.isPlayer?'Only players in this match can vote.':s.open?(s.mine?'Your vote is in. You can change it until the timer ends.':'Choose a map. A 60-second timer starts with the first vote.'):'Voting is closed. Confirming the result…');
+    const v=room.veto,turnCaptain=v?.turn?(v.turn===1?v.captain1:v.captain2):null,myTurn=turnCaptain===currentUser.id;
+    setHtml('[data-map-pool="room"]',v?vetoHtml(v,people):mapCardsHtml({mode:'room',votes:room.votes,people,myId:currentUser.id,picked:map,open:s.open&&!voteBusy}));
+    $('#voteTitle').textContent=v?'MAP VETO':'MAP VOTE';$('.room-centre>.panel').classList.toggle('is-my-turn',Boolean(myTurn));
+    $('#voteMessage').classList.toggle('is-error',Boolean(voteError||(!room.veto&&room.voteLoadError)));
+    const text=voteError||(v?'':room.voteLoadError)||(v?.turn?(myTurn?'YOUR TURN: choose a map to BAN.':v.turn===1?'Team 1 captain is banning a map…':'Team 2 captain is banning a map…'):m.map_name?'The map has been selected.':finished||m.status==='cancelled'?'No map was recorded for this match.':!votesInstalled?'Map voting is not installed yet. The site owner needs to add the votes table to the database.':!live?'Voting opens after all 10 players accept.':!room.isPlayer?'Only players in this match can vote.':s.open?(s.mine?'Your vote is in. You can change it until the timer ends.':'Choose a map. A 60-second timer starts with the first vote.'):'Voting is closed. Confirming the result…');
     if($('#voteMessage').dataset.source!==text){$('#voteMessage').dataset.source=text;$('#voteMessage').textContent=text;}
     setHtml('#roomInfo',[['MATCH ID',`<code>${escapeHtml(m.id.slice(0,8))}</code>`],['MODE','5 vs 5'],['REGION',escapeHtml(m.region||'—')],['MAP',map?escapeHtml(map.name):'—'],['PLAYERS',`${players.length} / 10`],['CREATED',escapeHtml(new Date(m.created_at).toLocaleString(document.documentElement.lang||'en',{dateStyle:'medium',timeStyle:'short'}))]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''));
     const box=$('#matchChatMessages'),atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<40;
     setHtml(box,room.chatError?note(`Could not load chat: ${room.chatError}`):!room.isPlayer?note('Match chat is visible to players in this match.'):room.messages.length?room.messages.map(x=>`<div class="chat-line"><strong>${escapeHtml(playerLabel(people[x.sender_id]))}</strong><span>${escapeHtml(x.body)}</span><small>${new Date(x.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></div>`).join(''):note('No messages yet. Say hello to your match.'));
     if(atEnd)box.scrollTop=box.scrollHeight;
     $('#matchChatForm').hidden=!room.isPlayer;
+    renderCode();
     renderResult();
     tickTimerOnly();
   }
-  function tickTimerOnly(){const s=voteState(),t=$('#voteTimer');if(t){t.textContent=s.open&&s.left!==null?clock(s.left+999):'';t.hidden=!t.textContent;}}
+  function tickTimerOnly(){const s=voteState(),t=$('#voteTimer'),v=vetoLeft();if(t){t.textContent=v!==null?clock(v+999):s.open&&s.left!==null?clock(s.left+999):'';t.hidden=!t.textContent;}}
   $('[data-map-pool="room"]')?.addEventListener('click',async e=>{
-    const card=e.target.closest('[data-map]');if(!card||!room||voteBusy||!voteState().open)return;
+    const card=e.target.closest('[data-map]');if(!card||card.disabled||!room||voteBusy||!(room.veto?.turn||voteState().open))return;
     const run=roomRun;voteBusy=true;voteError='';
     try{
+      if(room.veto){
+        const {error}=await supabaseClient.rpc('veto_map',{p_match_id:roomId,p_map_name:card.dataset.map});
+        if(error)voteError=error.message;else tellRoom();return;
+      }
       const {error}=await supabaseClient.rpc('cast_map_vote',{p_match_id:roomId,p_map_name:card.dataset.map});
       if(votesMissing(error))votesInstalled=false;else if(error)voteError=`Could not save your vote: ${error.message}`;
     }finally{voteBusy=false;if(run===roomRun)await loadRoom();}
@@ -942,6 +992,9 @@
     catch(error){alert(error.message);}finally{button.disabled=false;}
   });
   async function loadAcceptProgress(matchId){
+    if(acceptCount!==null){
+      const n=acceptCount;setHtml('#acceptProgress',`<div>${Array.from({length:10},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</div><span>${n} / 10</span>`);$('#acceptProgress').hidden=false;return;
+    }
     const {data,error}=await supabaseClient.from('match_acceptances').select('user_id,status').eq('match_id',matchId);
     const box=$('#acceptProgress');if(!box||activeQueueMatchId!==matchId||queueCard?.dataset.state!=='found')return;
     if(error||!data?.length){box.hidden=true;return;}
@@ -1057,7 +1110,7 @@
     box.hidden=!activeBan;
     if(!activeBan){if(!queueActive&&queueButton?.dataset.banned){delete queueButton.dataset.banned;setQueueButton('JOIN QUEUE',false);}return;}
     const forever=!activeBan.until;
-    setHtml(box,`<strong>${forever?'PERMANENT BAN':'MATCHMAKING BAN'}</strong><p>${activeBan.kind==='no_screenshot'?'You did not upload a match screenshot in time.':`<span>Reason:</span> <span class="user-text">${escapeHtml(activeBan.reason)}</span>`}</p>${forever?'':'<b id="banClock"></b>'}`);
+    setHtml(box,`<strong>${forever?'PERMANENT BAN':'MATCHMAKING BAN'}</strong><p>${activeBan.kind==='no_screenshot'?'You did not upload a match screenshot in time.':activeBan.kind==='no_accept'?'You did not accept a match.':`<span>Reason:</span> <span class="user-text">${escapeHtml(activeBan.reason)}</span>`}</p>${forever?'':'<b id="banClock"></b>'}`);
     if(!queueActive&&queueButton){queueButton.dataset.banned='1';setQueueButton('BANNED',true);}
     if(!forever){const tick=()=>{if(!activeBan||activeBan.until<=Date.now())renderBan();else if($('#banClock'))$('#banClock').textContent=clock(activeBan.until-Date.now()+999);};tick();banTimer=setInterval(tick,1000);}
   }
@@ -1180,8 +1233,8 @@
   $('#refreshLeaderboard')?.addEventListener('click',loadLeaderboard);
   $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>goView(b.dataset.goView)));
   $('#dashLogout')?.addEventListener('click',signOut);
-  // Matchmaking: the server selects the first 10 queued players, then randomizes
-  // their teams. ELO is deliberately not used for queue selection or team balance.
+  // Matchmaking: the server takes the first 10 waiting players, whatever their ELO.
+  // ELO is only used to split those 10 into two even teams. Parties stay together.
   let queuePollTimer=null, queueClockTimer=null, queueSearchStartedAt=null, activeQueueMatchId=null, queueBusy=false;
   let queueActive=false, queueRun=0, queueErrorUntil=0, matchResponseBusy=false;
   let respondedMatchId=null, promptedMatchId=null, revealedMatchId=null;
@@ -1197,6 +1250,16 @@
     cancelQueueButton.hidden=true;
     queueMessage.insertAdjacentElement('afterend',cancelQueueButton);
   }
+  // FACEIT-style matchmaking (faceit-match.sql). Until that file is installed the older functions are used.
+  let matchInstalled=true,acceptUntil=null,acceptCount=null,wasFound=false,acceptSound=null;
+  async function matchRpc(name,args,oldName,oldArgs=args){
+    if(matchInstalled){
+      const r=await supabaseClient.rpc(name,args);
+      if(!votesMissing(r.error)){if(!r.error)(r.data?.notify||[]).forEach(id=>{if(id!==currentUser?.id)tellPlayer(id);});return r;}
+      matchInstalled=false;
+    }
+    return oldName?supabaseClient.rpc(oldName,oldArgs):{data:null,error:null};
+  }
   const queueDefaultText=queueMessage?.textContent||'';
   let lastQueueStatus='';
   function queueStatus(text,isError=false){
@@ -1204,6 +1267,7 @@
     lastQueueStatus=text;queueErrorUntil=isError?Date.now()+5000:0;
     queueMessage.textContent=text;queueMessage.classList.toggle('is-error',isError);
     setSocialMessage('#partyQueueMessage',text===queueDefaultText?'':text,isError);
+    setSocialMessage('#acceptStatus',text,isError);
   }
   function setQueueButton(text,disabled){
     if(!queueButton)return;
@@ -1212,10 +1276,29 @@
     const state={'JOINING…':'searching','IN QUEUE':'searching','MATCH FOUND':'found','MATCH LIVE':'live'}[text]||'idle';
     if(queueCard)queueCard.dataset.state=state;
     if(state!=='found'&&$('#acceptProgress'))$('#acceptProgress').hidden=true;
+    renderAccept(state==='found');
     const chip=$('#queueChip'),chipText=$('#queueChipText');
     if(chip){chip.hidden=state==='idle';chip.dataset.state=state;chip.dataset.goView=state==='live'?'lobby':'play';}
     if(chipText&&state!=='searching')chipText.textContent=text;
     updateQueueTimer();
+  }
+  // Full-screen MATCH FOUND window with the 30 second countdown.
+  function renderAccept(on){
+    const box=$('#acceptWindow');if(!box)return;
+    if(!on){
+      if(!box.hidden){box.hidden=true;document.title=pageTitleText;}
+      clearInterval(acceptSound);acceptSound=null;acceptUntil=null;return;
+    }
+    box.hidden=false;
+    if(!acceptSound)acceptSound=setInterval(()=>{tickAccept();},250);
+    tickAccept();
+  }
+  let lastBeep=0;
+  function tickAccept(){
+    const ring=$('#acceptRing'),left=acceptUntil===null?null:Math.max(0,acceptUntil-Date.now()),answered=$('#matchAcceptActions')?.hidden;
+    ring.hidden=left===null;if(left!==null){ring.style.setProperty('--left',String(Math.min(1,left/30000)));$('#acceptSeconds').textContent=String(Math.ceil(left/1000));ring.classList.toggle('is-low',left<10000);}
+    $('#acceptNote').hidden=!matchInstalled||answered;const st=$('#acceptStatus');st.hidden=!answered&&!st.classList.contains('is-error');
+    if(!answered&&Date.now()-lastBeep>4000){lastBeep=Date.now();announceMatch(true);}
   }
   function updateQueueTimer(){
     const timer=$('#queueTimer'),chipText=$('#queueChipText'),on=Boolean(queueSearchStartedAt&&queueCard?.dataset.state==='searching');
@@ -1240,7 +1323,7 @@
   function pollNow(recovering=false){stopQueuePolling();return pollMatchmaking(recovering);}
   // Back to "not queued": the player can press JOIN QUEUE again.
   function resetQueueUi(text){
-    queueActive=false;stopQueuePolling();stopQueueClock();
+    queueActive=false;wasFound=false;stopQueuePolling();stopQueueClock();
     activeQueueMatchId=null;hideMatchActions();
     if(cancelQueueButton)cancelQueueButton.hidden=true;
     if(activeBan)renderBan();else setQueueButton('JOIN QUEUE',false);
@@ -1284,8 +1367,8 @@
       $$('button',actions).forEach(button=>{button.disabled=matchResponseBusy;});
     }
     if(Date.now()>=queueErrorUntil)queueStatus('MATCH FOUND! Review and accept the match. The lobby opens only after all 10 players accept.');
-    // Bring the player to the ACCEPT button once per match, whichever page they are on.
-    if(promptedMatchId!==matchId){promptedMatchId=matchId;announceMatch();showView('play');}
+    // The ACCEPT window covers every page. Sound and focus only once per match.
+    if(promptedMatchId!==matchId){promptedMatchId=matchId;announceMatch();$('[data-match-response=accept]')?.focus({preventScroll:true});}
   }
   function revealLiveMatch(matchId){
     hideMatchActions();
@@ -1301,6 +1384,11 @@
     const run=queueRun;
     let delay=POLL_MS;
     try{
+      const tick=await matchRpc('match_tick',{});
+      if(run!==queueRun)return;
+      if(tick.error)throw tick.error;
+      const accept=tick.data?.match_id?tick.data:null;
+      acceptUntil=accept?.accept_left!=null?Date.now()+Number(accept.accept_left)*1000:null;acceptCount=accept?accept.accepted:null;
       const {data:entry,error}=await supabaseClient.from('queue_entries')
         .select('status,match_id,accepted,created_at').eq('user_id',currentUser.id)
         .order('created_at',{ascending:false}).limit(1).maybeSingle();
@@ -1310,11 +1398,13 @@
       if(entry.status==='searching'){
         activeQueueMatchId=null;hideMatchActions();
         setQueueButton('IN QUEUE',true);
+        if(wasFound){wasFound=false;queueStatus('Not everyone accepted. You are back in the queue and keep your place.');queueErrorUntil=Date.now()+8000;}
         if(cancelQueueButton)cancelQueueButton.hidden=isPartyMember();
         const joined=Date.parse(entry.created_at);
-        startQueueClock(recovering&&joined?joined:Date.now());
+        startQueueClock((recovering||matchInstalled)&&joined?joined:Date.now());
         showSearchingStatus();
       }else if(entry.status==='cancelled'){
+        if(!recovering)loadMyBan();
         resetQueueUi(recovering?'':entry.match_id&&entry.match_id===revealedMatchId?'This match has ended. You can join the queue again.':'The match was cancelled or you left the queue. Press JOIN QUEUE to search again.');
         return;
       }else if(entry.status==='matched'&&entry.match_id){
@@ -1331,7 +1421,7 @@
         activeQueueMatchId=entry.match_id;
         stopQueueClock();
         if(cancelQueueButton)cancelQueueButton.hidden=true;
-        setQueueButton('MATCH FOUND',true);
+        setQueueButton('MATCH FOUND',true);wasFound=match?.status!=='live';
         if(match?.status!=='live')loadAcceptProgress(entry.match_id).catch(console.error);
         if(match?.status==='live'){
           revealLiveMatch(entry.match_id);delay=LIVE_POLL_MS;
@@ -1357,6 +1447,7 @@
     if(queueBusy)return;
     const user=currentUser;
     stopQueuePolling();
+    try{if(window.Notification?.permission==='default')Promise.resolve(Notification.requestPermission()).catch(()=>{});}catch(_error){/* notifications are optional */}
     queueBusy=true;setQueueButton('JOINING…',true);
     try{
       // Ensure the authenticated Discord user has a matching public.profiles row
@@ -1373,7 +1464,7 @@
         const away=currentParty.members.filter(m=>!onlineIds.has(m.user_id)).map(m=>playerLabel(currentParty.profiles[m.user_id]));
         if(away.length&&!confirm(`${away.join(', ')}: offline. Search anyway?`)){resetQueueUi(queueDefaultText);return;}
       }
-      const {data,error}=await supabaseClient.rpc(asParty?'join_party_queue':'join_matchmaking_queue');
+      const {data,error}=await matchRpc('find_match',{},asParty?'join_party_queue':'join_matchmaking_queue');
       if(sessionUserId!==user.id)return;
       if(asParty&&votesMissing(error))throw new Error(PARTY_SQL_MISSING);
       if(error)throw error;
@@ -1400,7 +1491,7 @@
     cancelQueueButton.disabled=true;
     cancelQueueButton.textContent='CANCELLING…';
     try{
-      const asParty=isPartyLeader(),{error}=await supabaseClient.rpc(asParty?'cancel_party_queue':'cancel_matchmaking_queue');
+      const asParty=isPartyLeader(),{error}=await matchRpc('stop_search',{},asParty?'cancel_party_queue':'cancel_matchmaking_queue');
       if(sessionUserId!==userId)return;
       if(error)throw error;
       if(asParty)tellParty();
@@ -1426,9 +1517,7 @@
     stopQueuePolling();
     if(actions)$$('button',actions).forEach(button=>button.disabled=true);
     try{
-      const {error}=await supabaseClient.rpc('respond_to_match',{
-        p_match_id:matchId,p_accept:accept
-      });
+      const {error}=await matchRpc('answer_match',{p_match_id:matchId,p_accept:accept},'respond_to_match');
       if(sessionUserId!==userId)return;
       if(error)throw error;
       if(!accept){
@@ -1698,6 +1787,34 @@
     ["WAITING FOR LEADER", "ЖДЁМ ЛИДЕРА", "LİDER BEKLENİYOR"],
     ["OPEN MATCH ROOM", "ОТКРЫТЬ КОМНАТУ МАТЧА", "MAÇ ODASINI AÇ"],
     ["Only the leader starts the search. Everyone in the party searches together and plays on the same team.", "Поиск запускает только лидер. Вся группа ищет матч вместе и играет в одной команде.", "Aramayı yalnızca lider başlatır. Tüm takım birlikte arar ve aynı tarafta oynar."],
+    ["After all 10 accept, the captains ban maps until one is left.", "Когда все 10 примут матч, капитаны банят карты, пока не останется одна.", "10 oyuncu kabul edince kaptanlar tek harita kalana kadar harita yasaklar."],
+    ["Preview only. Captains ban maps in the match room.", "Только просмотр. Капитаны банят карты в комнате матча.", "Yalnızca önizleme. Kaptanlar haritaları maç odasında yasaklar."],
+    ["Captains ban maps", "Капитаны банят карты", "Kaptanlar harita yasaklar"],
+    ["MAP VETO", "БАН КАРТ", "HARİTA YASAKLAMA"],
+    ["BAN", "БАН", "YASAKLA"],
+    ["TIME RAN OUT", "ВРЕМЯ ВЫШЛО", "SÜRE DOLDU"],
+    ["CAPTAIN", "КАПИТАН", "KAPTAN"],
+    ["YOUR TURN: choose a map to BAN.", "ВАШ ХОД: выберите карту для бана.", "SIRA SENDE: yasaklanacak haritayı seç."],
+    ["Team 1 captain is banning a map…", "Капитан команды 1 банит карту…", "1. takımın kaptanı harita yasaklıyor…"],
+    ["Team 2 captain is banning a map…", "Капитан команды 2 банит карту…", "2. takımın kaptanı harita yasaklıyor…"],
+    ["It is not your turn to ban a map.", "Сейчас не ваш ход.", "Harita yasaklama sırası sende değil."],
+    ["This map is already banned.", "Эта карта уже забанена.", "Bu harita zaten yasaklandı."],
+    ["Map veto is closed.", "Бан карт завершён.", "Harita yasaklama bitti."],
+    ["LOBBY CODE", "КОД ЛОББИ", "LOBİ KODU"],
+    ["COPY", "КОПИРОВАТЬ", "KOPYALA"],
+    ["COPIED", "СКОПИРОВАНО", "KOPYALANDI"],
+    ["SELECTED", "ВЫБРАНО", "SEÇİLDİ"],
+    ["CHANGE", "ИЗМЕНИТЬ", "DEĞİŞTİR"],
+    ["SEND CODE", "ОТПРАВИТЬ КОД", "KODU GÖNDER"],
+    ["Lobby code", "Код лобби", "Lobi kodu"],
+    ["Create a lobby in Standoff 2, then enter its code here for everyone.", "Создайте лобби в Standoff 2 и введите здесь его код для всех.", "Standoff 2'de lobi kur ve kodunu herkes için buraya yaz."],
+    ["Waiting for a captain to enter the lobby code…", "Ждём, пока капитан введёт код лобби…", "Kaptanın lobi kodunu girmesi bekleniyor…"],
+    ["Only the captains can set the room code.", "Код могут указать только капитаны.", "Kodu yalnızca kaptanlar girebilir."],
+    ["Use 2 to 32 letters or numbers for the room code.", "Код: от 2 до 32 букв или цифр.", "Kod 2-32 harf veya rakam olmalı."],
+    ["Declining or not answering gives a matchmaking ban.", "За отказ или отсутствие ответа вы получите бан в подборе.", "Reddetmek veya yanıt vermemek eşleştirme yasağı getirir."],
+    ["You did not accept a match.", "Вы не приняли матч.", "Bir maçı kabul etmedin."],
+    ["Not everyone accepted. You are back in the queue and keep your place.", "Приняли не все. Вы снова в очереди и сохранили своё место.", "Herkes kabul etmedi. Sıraya geri döndün ve yerini korudun."],
+    ["SECONDS", "СЕКУНД", "SANİYE"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]

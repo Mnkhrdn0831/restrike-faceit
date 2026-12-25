@@ -166,22 +166,26 @@
             <p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p>
             <dl class="queue-meta"><div><dt>MODE</dt><dd>5 vs 5</dd></div><div><dt>REGION</dt><dd>EUROPE</dd></div><div><dt>MAPS</dt><dd>4</dd></div></dl>
             <strong class="queue-timer" id="queueTimer" hidden>00:00</strong>
-            <div class="accept-progress" id="acceptProgress" hidden></div>
             <div class="queue-buttons"><button id="queueButton" class="btn btn-primary btn-large" type="button">JOIN QUEUE</button></div>
             <p id="queueMessage" class="queue-message" aria-live="polite">Press JOIN QUEUE to search for a match.</p>
           </div>
         </div>
-        <div class="section-title"><h2>MAP POOL</h2><p id="mapVoteMessage">Map voting opens in the match room after all 10 players accept.</p></div>
+        <div class="section-title"><h2>MAP POOL</h2><p id="mapVoteMessage">After all 10 accept, the captains ban maps until one is left.</p></div>
         <div class="map-grid" data-map-pool="preview"></div>
-        <ol class="flow"><li>Join queue</li><li>10 players accept</li><li>Vote for the map</li><li>Play &amp; earn ELO</li></ol>
+        <ol class="flow"><li>Join queue</li><li>10 players accept</li><li>Captains ban maps</li><li>Play &amp; earn ELO</li></ol>
       </section>
 
       <section class="dash-view" data-view="lobby" hidden>
         <div class="room-head" id="roomHead"><p class="dash-note">Loading match…</p></div>
+        <section class="panel code-panel" id="roomCode" hidden>
+          <h2>LOBBY CODE</h2><div id="roomCodeValue"></div>
+          <form id="roomCodeForm" class="social-form" hidden><input id="roomCodeInput" maxlength="32" placeholder="Lobby code" aria-label="Lobby code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn btn-ghost" type="submit">SEND CODE</button></form>
+          <p class="dash-note" id="roomCodeMessage" aria-live="polite"></p>
+        </section>
         <div class="room-grid">
           <div class="panel team-panel" id="roomTeam1"></div>
           <div class="room-centre">
-            <div class="panel"><div class="panel-head"><h3>MAP VOTE</h3><span class="tag" id="voteTimer"></span></div>
+            <div class="panel"><div class="panel-head"><h3 id="voteTitle">MAP VOTE</h3><span class="tag" id="voteTimer"></span></div>
               <p class="dash-note" id="voteMessage" aria-live="polite"></p>
               <div class="map-grid map-grid-room" data-map-pool="room"></div></div>
           </div>
@@ -315,6 +319,17 @@
     <span>Dust 2 artwork: @shreyasfineart</span>
     <span>© 2026 RS-FACEIT</span>
   </footer>
+
+  <section class="accept-window" id="acceptWindow" role="alertdialog" aria-modal="true" aria-labelledby="acceptTitle" hidden>
+    <div class="accept-box">
+      <h2 id="acceptTitle">MATCH FOUND</h2>
+      <div class="accept-ring" id="acceptRing" hidden><strong id="acceptSeconds">30</strong><span>SECONDS</span></div>
+      <div class="accept-progress" id="acceptProgress" hidden></div>
+      <div id="matchAcceptActions" class="match-accept-actions" hidden><button type="button" class="btn btn-primary" data-match-response="accept">ACCEPT MATCH</button><button type="button" class="btn btn-ghost" data-match-response="decline">DECLINE</button></div>
+      <p class="dash-note" id="acceptNote" hidden>Declining or not answering gives a matchmaking ban.</p>
+      <p class="accept-status" id="acceptStatus" aria-live="polite"></p>
+    </div>
+  </section>
 
   <section class="invite-popup" id="invitePopup" role="alertdialog" aria-labelledby="invitePopupTitle" hidden>
     <button class="modal-close" type="button" data-popup="close" aria-label="Close">×</button>
