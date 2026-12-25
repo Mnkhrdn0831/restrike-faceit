@@ -862,7 +862,7 @@
     const box=$('#roomCode');if(!box)return;const v=room.veto,m=room.match;
     box.hidden=!(SHOW_MATCH_CODE&&v?.map&&m.status==='live'&&!isFinished(m));if(box.hidden)return;
     const captain=[v.captain1,v.captain2].includes(currentUser.id);
-    setHtml('#roomCodeValue',v.code?`<code class="user-text">${escapeHtml(v.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyCode">COPY</button>`:`<p>${captain?'Create a lobby in Standoff 2, then enter its code here for everyone.':'Waiting for a captain to enter the lobby code…'}</p>`);
+    setHtml('#roomCodeValue',v.code?`<code class="user-text">${escapeHtml(v.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyCode">COPY</button>`:`<p>${captain?'Create a lobby in RE:STRIKE, then enter its code here for everyone.':'Waiting for a captain to enter the lobby code…'}</p>`);
     $('#roomCodeForm').hidden=!captain;const label=v.code?'CHANGE':'SEND CODE',b=$('#roomCodeForm button');if(b.dataset.source!==label){b.dataset.source=label;b.textContent=label;}
   }
   document.addEventListener('click',async e=>{
@@ -1248,9 +1248,9 @@
       setHtml('#duelHead',`${map?mapImage(map):''}${side(d.player1,d.elo1,d.elo2)}<div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'1 VS 1'}</h2></div>${side(d.player2,d.elo2,d.elo1)}`);
       $('#duelVeto').hidden=!live;$('#duelVeto').classList.toggle('is-my-turn',mine);
       setHtml('#duelMaps',vetoHtml({bans:d.bans,map:d.map},mine&&!duelBusy,b=>`<span class="user-text">${duelName(b.team===1?d.player1:d.player2)}</span>`));
-      const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'Play this map in Standoff 2, then send your screenshot here.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
+      const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'Play this map in RE:STRIKE, then send your screenshot here.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
       $('#duelCode').hidden=!(SHOW_DUEL_CODE&&live&&d.map);
-      setHtml('#duelCodeValue',d.code?`<code class="user-text">${escapeHtml(d.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyDuelCode">COPY</button>`:'<p>One player creates a lobby in Standoff 2 and enters its code here.</p>');
+      setHtml('#duelCodeValue',d.code?`<code class="user-text">${escapeHtml(d.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyDuelCode">COPY</button>`:'<p>One player creates a lobby in RE:STRIKE and enters its code here.</p>');
       const send=d.code?'CHANGE':'SEND CODE',cb=$('#duelCodeForm button');if(cb.dataset.source!==send){cb.dataset.source=send;cb.textContent=send;}
       renderDuelResult();
     }
@@ -2000,7 +2000,7 @@
     ["CHANGE", "ИЗМЕНИТЬ", "DEĞİŞTİR"],
     ["SEND CODE", "ОТПРАВИТЬ КОД", "KODU GÖNDER"],
     ["Lobby code", "Код лобби", "Lobi kodu"],
-    ["Create a lobby in Standoff 2, then enter its code here for everyone.", "Создайте лобби в Standoff 2 и введите здесь его код для всех.", "Standoff 2'de lobi kur ve kodunu herkes için buraya yaz."],
+    ["Create a lobby in RE:STRIKE, then enter its code here for everyone.", "Создайте лобби в RE:STRIKE и введите здесь его код для всех.", "RE:STRIKE'ta lobi kur ve kodunu herkes için buraya yaz."],
     ["Waiting for a captain to enter the lobby code…", "Ждём, пока капитан введёт код лобби…", "Kaptanın lobi kodunu girmesi bekleniyor…"],
     ["Only the captains can set the room code.", "Код могут указать только капитаны.", "Kodu yalnızca kaptanlar girebilir."],
     ["Use 2 to 32 letters or numbers for the room code.", "Код: от 2 до 32 букв или цифр.", "Kod 2-32 harf veya rakam olmalı."],
@@ -2031,7 +2031,7 @@
     ["1 VS 1", "1 НА 1", "1'E 1"],
     ["NO ELO", "БЕЗ ELO", "ELO YOK"],
     ["Your opponent is banning a map…", "Соперник банит карту…", "Rakibin harita yasaklıyor…"],
-    ["One player creates a lobby in Standoff 2 and enters its code here.", "Один игрок создаёт лобби в Standoff 2 и вводит здесь его код.", "Bir oyuncu Standoff 2'de lobi kurar ve kodunu buraya yazar."],
+    ["One player creates a lobby in RE:STRIKE and enters its code here.", "Один игрок создаёт лобби в RE:STRIKE и вводит здесь его код.", "Bir oyuncu RE:STRIKE'ta lobi kurar ve kodunu buraya yazar."],
     ["DUEL RESULT", "РЕЗУЛЬТАТ ДУЭЛИ", "DÜELLO SONUCU"],
     ["The result is confirmed. Your 1v1 ELO has been updated.", "Результат подтверждён. Ваш ELO 1 на 1 обновлён.", "Sonuç onaylandı. 1v1 ELO puanın güncellendi."],
     ["The result is confirmed. ELO did not change: only 3 duels a day against the same player are rated.", "Результат подтверждён. ELO не изменился: рейтинговыми считаются только 3 дуэли в день с одним игроком.", "Sonuç onaylandı. ELO değişmedi: aynı oyuncuyla günde yalnızca 3 düello derecelidir."],
@@ -2056,7 +2056,7 @@
     ["This player is busy with a 5v5 match.", "Этот игрок занят матчем 5 на 5.", "Bu oyuncu bir 5v5 maçıyla meşgul."],
     ["You challenged this player too often. Try again later.", "Вы слишком часто вызывали этого игрока. Попробуйте позже.", "Bu oyuncuya çok sık meydan okudun. Sonra tekrar dene."],
     ["This duel was cancelled.", "Эта дуэль отменена.", "Bu düello iptal edildi."],
-    ["Play this map in Standoff 2, then send your screenshot here.", "Сыграйте на этой карте в Standoff 2, затем отправьте скриншот здесь.", "Bu haritayı Standoff 2'de oyna, sonra görselini buradan gönder."],
+    ["Play this map in RE:STRIKE, then send your screenshot here.", "Сыграйте на этой карте в RE:STRIKE, затем отправьте скриншот здесь.", "Bu haritayı RE:STRIKE'ta oyna, sonra görselini buradan gönder."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
