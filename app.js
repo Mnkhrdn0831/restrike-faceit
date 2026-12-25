@@ -34,6 +34,22 @@
     const item=config[role]||config.member;
     return `<span class="role-badge ${item.cls}"><span class="role-badge-icon">${item.icon}</span><span>${item.label}</span></span>`;
   }
+  async function syncAuthenticatedProfile(user){
+    if(!supabaseClient||!user)return;
+    const meta=user.user_metadata||{};
+    const identity=(user.identities||[]).find(item=>item.provider==='discord');
+    const discord=identity?.identity_data||{};
+    const fallback=(meta.global_name||meta.full_name||meta.nickname||meta.username||discord.global_name||discord.username||(user.email||'PLAYER').split('@')[0]||'PLAYER').trim();
+    const {data:existing,error:readError}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url').eq('id',user.id).maybeSingle();
+    if(readError)throw readError;
+    if(!existing){
+      const safeBase=fallback.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,12)||'player';
+      const username=`${safeBase}_${user.id.replace(/-/g,'').slice(0,5)}`.slice(0,16);
+      const avatar=meta.avatar_url||meta.picture||discord.avatar_url||discord.picture||null;
+      const {error}=await supabaseClient.from('profiles').insert({id:user.id,username,display_name:fallback.slice(0,24),avatar_url:avatar});
+      if(error)throw error;
+    }
+  }
   async function loadMyRole(user){
     currentRole='member';
     if(!supabaseClient||!user)return;
@@ -76,6 +92,7 @@
       const partyOwner=$('#partyOwner'); if(partyOwner) partyOwner.textContent=nick+' Â· Party leader';
       document.body.classList.add('is-authenticated');
       showView('overview');
+      syncAuthenticatedProfile(user).then(async()=>{const {data:p,error}=await supabaseClient.from('profiles').select('username,display_name').eq('id',user.id).maybeSingle();if(error)throw error;if(p){$('#faceitNameInput').value=p.username||'';$('#displayNameInput').value=p.display_name||'';}}).catch(err=>console.warn('Profile sync:',err.message));
       loadMyRole(user);
       loadSocialData().catch(err=>console.error('Social data load:',err));
       loadNotifications().catch(err=>console.error('Notification load:',err));
@@ -173,7 +190,7 @@
   function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   async function searchProfiles(term){
     const q=term.trim();if(q.length<2)throw new Error('Enter at least 2 characters.');
-    const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank').or(`username.ilike.%${q}%,display_name.ilike.%${q}%`).neq('id',currentUser.id).limit(12);
+    const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank').or(`username.ilike.%${q.replace(/[,%()]/g,'')}%,display_name.ilike.%${q.replace(/[,%()]/g,'')}%`).neq('id',currentUser.id).limit(12);
     if(error)throw error;return data||[];
   }
   async function loadParty(){
@@ -271,8 +288,8 @@
   // Refresh while the dashboard is open; RLS restricts every query to the signed-in user.
   setInterval(()=>{if(currentUser)loadNotifications().catch(()=>{});},30000);
   async function loadSocialData(){if(!supabaseClient||!currentUser)return;try{await Promise.all([loadFriends(),loadParty()]);}catch(e){console.error(e);setSocialMessage('#partyMessage',e.message||'Could not load social data.',true);setSocialMessage('#friendsMessage',e.message||'Could not load friends.',true);}}
-  $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searchingâ€¦</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>r.user_low===p.id||r.user_high===p.id);const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="social-avatar">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p.rank||'UNRANKED')} Â· ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
-  $('#friendSearchResults')?.addEventListener('click',async e=>{const b=e.target.closest('[data-add-friend]');if(!b)return;try{const other=b.dataset.addFriend,low=currentUser.id<other?currentUser.id:other,high=currentUser.id<other?other:currentUser.id;const {error}=await supabaseClient.from('user_friendships').insert({user_low:low,user_high:high,requested_by:currentUser.id});if(error)throw error;b.disabled=true;b.textContent='REQUEST SENT';await loadFriends();}catch(err){alert(err.message);}});
+  $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searchingâ€¦</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>(r.user_low===p.id||r.user_high===p.id));const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="social-avatar">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p.rank||'UNRANKED')} Â· ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
+  $('#friendSearchResults')?.addEventListener('click',async e=>{const b=e.target.closest('[data-add-friend]');if(!b)return;try{const other=b.dataset.addFriend;if(!currentUser||other===currentUser.id)throw new Error('You cannot add yourself.');const low=currentUser.id<other?currentUser.id:other,high=currentUser.id<other?other:currentUser.id;const {data:prior,error:checkError}=await supabaseClient.from('user_friendships').select('id,status').eq('user_low',low).eq('user_high',high).maybeSingle();if(checkError)throw checkError;if(prior)throw new Error(prior.status==='accepted'?'You are already friends.':'A request already exists for this player.');const {error}=await supabaseClient.from('user_friendships').insert({user_low:low,user_high:high,requested_by:currentUser.id,status:'pending'});if(error)throw error;b.disabled=true;b.textContent='REQUEST SENT';await loadFriends();}catch(err){alert(err.message);}});
   $('#friendRequestsList')?.addEventListener('click',async e=>{
     const accept=e.target.closest('[data-accept-friend]');
     const decline=e.target.closest('[data-decline-friend]');
@@ -290,10 +307,33 @@
   $('#partyInviteForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty){setSocialMessage('#partyMessage','Create or join a party first.',true);return;}if(currentParty.leader_id!==currentUser.id){setSocialMessage('#partyMessage','Only the party leader can send invites.',true);return;}if(currentParty.members.length>=5){setSocialMessage('#partyMessage','Your party is full.',true);return;}try{const players=await searchProfiles($('#partyInviteName').value);const target=players[0];if(!target)throw new Error('Player not found.');const {error}=await supabaseClient.from('party_invites').insert({party_id:currentParty.id,inviter_id:currentUser.id,invitee_id:target.id});if(error)throw error;setSocialMessage('#partyMessage',`Invitation sent to ${playerLabel(target)}.`);$('#partyInviteName').value='';}catch(err){setSocialMessage('#partyMessage',err.message,true);}});
   $('#partyInvitesList')?.addEventListener('click',async e=>{const yes=e.target.closest('[data-party-accept]'),no=e.target.closest('[data-party-decline]');if(!yes&&!no)return;try{const {error}=await supabaseClient.rpc('respond_to_party_invite',{p_invite_id:(yes||no).dataset.partyAccept||(yes||no).dataset.partyDecline,p_accept:Boolean(yes)});if(error)throw error;await loadParty();}catch(err){alert(err.message);}});
   $('#partyChatForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty)return;const input=$('#partyChatInput'),body=input.value.trim();if(!body)return;try{const {error}=await supabaseClient.from('party_messages').insert({party_id:currentParty.id,sender_id:currentUser.id,body});if(error)throw error;input.value='';await loadPartyChat();}catch(err){alert(err.message);}});
+  const profileForm=$('#editProfileForm');
+  profileForm?.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!currentUser||!supabaseClient){setSocialMessage('#profileEditMessage','Please sign in first.',true);return;}
+    const username=$('#faceitNameInput').value.trim();
+    const displayName=$('#displayNameInput').value.trim();
+    if(!/^[A-Za-z0-9_]{3,16}$/.test(username)){setSocialMessage('#profileEditMessage','FACEIT name must be 3–16 characters: letters, numbers or underscore.',true);return;}
+    if(displayName.length<2||displayName.length>24){setSocialMessage('#profileEditMessage','Display name must be 2–24 characters.',true);return;}
+    const save=$('#saveProfileButton');save.disabled=true;save.textContent='SAVING…';
+    try{
+      const {data:duplicate,error:checkError}=await supabaseClient.from('profiles').select('id').ilike('username',username).neq('id',currentUser.id).limit(1);
+      if(checkError)throw checkError;
+      if(duplicate?.length)throw new Error('That FACEIT name is already taken. Choose another one.');
+      const {error}=await supabaseClient.from('profiles').update({username,display_name:displayName}).eq('id',currentUser.id);
+      if(error)throw error;
+      $('#profileNickname').textContent=displayName;
+      $('#dashNickname').textContent=displayName.toUpperCase();
+      setSocialMessage('#profileEditMessage','Profile saved successfully. Your Discord account remains linked.');
+      await loadFriends();
+    }catch(err){setSocialMessage('#profileEditMessage',err.message||'Could not save profile.',true);}
+    finally{save.disabled=false;save.textContent='SAVE PROFILE';}
+  });
   const dashSidebar=$('#dashSidebar'),dashBackdrop=$('#dashSidebarBackdrop'),dashMenuToggle=$('#dashMenuToggle');
   const closeDashMenu=()=>{dashSidebar?.classList.remove('is-open');dashBackdrop?.classList.remove('is-open');dashMenuToggle?.setAttribute('aria-expanded','false');};
   dashMenuToggle?.addEventListener('click',()=>{const open=!dashSidebar?.classList.contains('is-open');dashSidebar?.classList.toggle('is-open',open);dashBackdrop?.classList.toggle('is-open',open);dashMenuToggle.setAttribute('aria-expanded',String(open));});
   dashBackdrop?.addEventListener('click',closeDashMenu);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDashMenu();});
   $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.dashView==='lobby' && $('#matchLobbyNav')?.hidden)return;showView(b.dataset.dashView);closeDashMenu();if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();if(b.dataset.dashView==='notifications')loadNotifications().catch(e=>console.error(e));}));
   $('#refreshLeaderboard')?.addEventListener('click',loadLeaderboard);
   $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goView)));
