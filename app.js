@@ -663,7 +663,7 @@
     const from=LEVELS[level-1],to=LEVELS[level];
     return {elo,level,next:to===undefined?null:to-elo,progress:to===undefined?100:Math.round((elo-from)/(to-from)*100)};
   }
-  function levelBadge(elo){const {level}=levelInfo(elo);return `<span class="level level-${level<4?'a':level<8?'b':level<10?'c':'d'}" title="Level ${level}">${level}</span>`;}
+  function levelBadge(elo){const {level}=levelInfo(elo);return `<span class="level level-${level}" title="Level ${level}">${level}</span>`;}
   function eloBlock(profile){
     const l=levelInfo(profile?.elo);
     return `<div class="elo-block">${levelBadge(l.elo)}<div><strong>${l.elo.toLocaleString('en-US')} <small>ELO</small></strong><div class="bar"><i style="width:${l.progress}%"></i></div><small>${l.next===null?'Highest level reached':`${l.next} ELO to level ${l.level+1}`}</small></div></div>`;
@@ -789,10 +789,10 @@
     const run=++playerRun;
     setHtml('#playerPage',note('Loading player…'));showView('player');
     try{
-      const [duelElo,profiles,role,s]=await Promise.all([loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
+      const [cover,duelElo,profiles,role,s]=await Promise.all([loadCover(id),loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero"><div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero">${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
   const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
@@ -880,6 +880,29 @@
   });
   const tellRoom=()=>room?.players.forEach(p=>{if(p.user_id!==currentUser?.id)tellPlayer(p.user_id);});
   const vetoLeft=()=>room?.veto?.turn?room.veto.until-Date.now():null;
+  // Full-screen VICTORY / DEFEAT with the ELO counting up. Shown once, only if this page saw the game live.
+  let outcomeRun=0,sawOpen=null;
+  function showOutcome({won,from,to,rated=true,map,label,rival=null}){
+    const box=$('#outcomeWindow');if(!box)return;const run=++outcomeRun,a=levelInfo(from),b=levelInfo(to),change=to-from;
+    box.classList.toggle('is-win',won);box.classList.toggle('is-loss',!won);
+    const put=(id,text)=>{const el=$(id);el.textContent=text;};
+    put('#outcomeTitle',won?'VICTORY':'DEFEAT');put('#outcomeMap',map||'');put('#outcomeLabel',label);
+    put('#outcomeChange',rated?signedNumber(change):'NO ELO');$('#outcomeChange').className=change>0?'is-up':change<0?'is-down':'';
+    $('#outcomeElo').hidden=!rated;
+    const up=$('#outcomeLevel');up.hidden=true;up.textContent=b.level>a.level?'LEVEL UP':'LEVEL DOWN';
+    const again=$('#outcomeRematch');again.hidden=!rival;if(rival)again.dataset.challenge=rival;else delete again.dataset.challenge;
+    const paint=value=>{$('#outcomeNumber').textContent=Math.round(value).toLocaleString('en-US');setHtml('#outcomeBadge',levelBadge(value));$('#outcomeBar').style.width=`${levelInfo(value).progress}%`;};
+    const finish=()=>{paint(to);if(rated&&a.level!==b.level)up.hidden=false;};
+    box.hidden=false;$('#outcomeClose').focus({preventScroll:true});
+    if(!rated||matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
+    paint(from);const start=performance.now()+650;
+    const step=now=>{if(run!==outcomeRun)return;const t=Math.min(1,Math.max(0,(now-start)/1300)),e=1-(1-t)**3;if(t<1){paint(from+(to-from)*e);requestAnimationFrame(step);}else finish();};
+    requestAnimationFrame(step);
+  }
+  function closeOutcome(){outcomeRun++;const box=$('#outcomeWindow');if(box)box.hidden=true;}
+  $('#outcomeWindow')?.addEventListener('click',e=>{if(e.target.closest('#outcomeClose,#outcomeRematch'))closeOutcome();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOutcome();});
+
   // CT / T choice after the veto, for matches and duels (side-pick.sql).
   let sidesInstalled=true,sideBusy=false;const finalSides={};
   async function loadSide(id){
@@ -893,10 +916,10 @@
   }
   const sideOf=(side,team)=>side?.side1?(team===1?side.side1:side.side1==='CT'?'T':'CT'):null;
   const sideBadge=(side,team)=>{const x=sideOf(side,team);return x?`<b class="side-badge side-${x.toLowerCase()}">${x}</b>`:'';};
-  function renderSide(box,side,id,names,live){
+  function renderSide(box,side,id,names,live,first=1){
     const el=$(box);if(!el)return;el.hidden=!side||!live;if(el.hidden)return;
     const mine=side.picker===currentUser.id&&!side.side1;el.classList.toggle('is-my-turn',mine);
-    setHtml(el,side.side1?`<div class="side-result">${[1,2].map(t=>`<div>${sideBadge(side,t)}<strong class="user-text">${names[t-1]}</strong></div>`).join('')}</div>${side.auto?'<p class="dash-note">Time ran out, so the side was chosen at random.</p>':''}`
+    setHtml(el,side.side1?`<div class="side-result">${[first,3-first].map(t=>`<div>${sideBadge(side,t)}<strong class="user-text">${names[t-1]}</strong></div>`).join('')}</div>${side.auto?'<p class="dash-note">Time ran out, so the side was chosen at random.</p>':''}`
       :`<div class="panel-head"><h3>CHOOSE SIDE</h3><span class="tag side-timer" data-until="${side.until}"></span></div>${mine?`<p class="side-turn">YOUR TURN: choose your starting side.</p><div class="side-choice"><button type="button" class="side-ct" data-side="CT" data-side-for="${escapeHtml(id)}"><b>CT</b><span>Counter-Terrorists</span></button><button type="button" class="side-t" data-side="T" data-side-for="${escapeHtml(id)}"><b>T</b><span>Terrorists</span></button></div>`:`<p class="dash-note"><strong class="user-text">${names[side.team-1]}</strong> <span>is choosing a side…</span></p>`}<p class="is-error side-error"></p>`);
     tickSides();
   }
@@ -1074,6 +1097,8 @@
     const before=s.opens<=0?$('#roomHead'):$('.room-grid');if(box.previousElementSibling!==before)before.after(box);
     const n=claims.length,total=room.players.length||10,me=room.players.find(p=>p.user_id===currentUser.id);
     const won=r?.status==='final'&&me?Number(me.team_number)===r.winner_team:null,change=me?.elo_after!=null&&me?.elo_before!=null?me.elo_after-me.elo_before:null;
+    if(me&&won===null)sawOpen=m.id;
+    else if(me&&sawOpen===m.id&&change!==null){sawOpen=null;showOutcome({won,from:me.elo_before,to:me.elo_after,map:mapInfo(m.map_name)?.name,label:'5V5 MATCH'});}
     const text=!resultsInstalled?NOT_INSTALLED:claimError?claimError
       :r?.status==='final'?(won===null?'The result is confirmed and ELO has been updated.':won?'Victory confirmed. Your ELO has been updated.':'Defeat confirmed. Your ELO has been updated.')
       :r?.status==='void'?'This match was cancelled by staff. ELO did not change.'
@@ -1206,7 +1231,7 @@
   }
   function resetDuel(){
     duelRun++;clearTimeout(duelTimer);duel=null;duelsInstalled=true;duelLoading=duelBusy=false;duelPeople={};duelOpened=duelPrompted=duelRated=null;duelRanking=[];resetDuelClaim();
-    if($('#duelWindow'))$('#duelWindow').hidden=true;['#duelHead','#duelMaps','#duelHistory','#duelPlayers','#duelRanking','#staffDuels'].forEach(x=>setHtml(x,''));
+    if($('#duelWindow'))$('#duelWindow').hidden=true;closeOutcome();sawOpen=null;duelChat=[];myCover=null;['#duelHead','#duelMaps','#duelHistory','#duelPlayers','#duelRanking','#staffDuels'].forEach(x=>setHtml(x,''));
   }
   const duelActive=()=>['accepting','live'].includes(duel?.duel?.status);
   async function loadDuel(){
@@ -1229,12 +1254,19 @@
       const d=data.duel,now=Date.now(),until=x=>x==null?null:now+Number(x)*1000;
       if(d)Object.assign(d,{acceptUntil:until(d.accept_left),turnUntil:until(d.turn_left),opensAt:until(d.result_open),resultUntil:until(d.result_left)});
       if(d?.map){d.side=await loadSide(d.id);if(run!==duelRun||seq!==duelSeq)return;}
+      if(d&&['live','review','completed'].includes(d.status)){await loadDuelChat(d.id);if(run!==duelRun||seq!==duelSeq)return;}
       const newRating=JSON.stringify(data.me)!==JSON.stringify(duel?.me);
       duel={...data,since:data.searching==null?null:at-Number(data.searching)*1000};
       const need=[d?.player1,d?.player2,...(data.history||[]).map(h=>h.opponent)].filter(x=>x&&!duelPeople[x]);
       if(need.length){const p=await getProfiles(need);if(run!==duelRun||seq!==duelSeq)return;p.forEach(x=>{duelPeople[x.id]=x;});}
       if(d?.status==='live'&&duelOpened!==d.id){duelOpened=d.id;resetDuelClaim();goView('duel');}
-      if(d?.status==='completed'&&duelRated!==d.id){duelRated=d.id;loadDuelRanking().catch(console.error);}
+      if(d?.status==='completed'&&duelRated!==d.id){
+        duelRated=d.id;loadDuelRanking().catch(console.error);
+        if(duelOpened===d.id&&d.winner){
+          const first=d.player1===currentUser.id,won=d.winner===currentUser.id,to=first?d.elo1:d.elo2;
+          showOutcome({won,to,from:won?to-d.elo_change:to+d.elo_change,rated:d.elo_change>0,map:mapInfo(d.map)?.name,label:'1V1 DUEL',rival:first?d.player2:d.player1});
+        }
+      }
       if(newRating)renderMe();
       renderDuel();
     }
@@ -1277,13 +1309,17 @@
     const show=d&&d.status!=='accepting'&&d.status!=='cancelled';$('#duelRoom').hidden=!show;$('#duelHome').classList.toggle('is-compact',Boolean(show&&active));
     if(show){
       const live=d.status==='live',map=mapInfo(d.map),turnId=d.turn?(d.turn===1?d.player1:d.player2):null,mine=live&&turnId===me;
-      const side=(id,elo,other)=>`<div class="room-side">${sideBadge(d.side,id===d.player1?1:2)}<span class="avatar avatar-l">${avatarInner(duelPeople[id])}</span>${nameLink(duelPeople[id]||{id})}<small>${elo} <span class="inline">1V1 ELO</span></small>${live?d.rated?`<small class="stakes"><b class="is-up">+${stake(elo,other)}</b> <b class="is-down">−${stake(other,elo)}</b> <span>ELO</span></small>`:'<small>NO ELO</small>':''}</div>`;
+      const side=(id,elo,other)=>`<div class="vs-side"><span class="avatar vs-avatar">${avatarInner(duelPeople[id])}</span>${nameLink(duelPeople[id]||{id})}<span class="vs-elo">${levelBadge(elo)}<b>${Number(elo).toLocaleString('en-US')}</b> <span>1V1 ELO</span></span><span class="vs-line">${sideBadge(d.side,id===d.player1?1:2)}${live?d.rated?`<span class="stakes"><b class="is-up">+${stake(elo,other)}</b> <b class="is-down">−${stake(other,elo)}</b> <span>ELO</span></span>`:'<span>NO ELO</span>':''}</span></div>`;
       const status=live?(d.map?'DUEL LIVE':'MAP VETO'):d.status==='review'?'STAFF REVIEW':'DUEL FINISHED';
-      setHtml('#duelHead',`${map?mapImage(map):''}${side(d.player1,d.elo1,d.elo2)}<div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'1 VS 1'}</h2></div>${side(d.player2,d.elo2,d.elo1)}`);
+      const me1=d.player1===me||d.player2!==me,left=me1?side(d.player1,d.elo1,d.elo2):side(d.player2,d.elo2,d.elo1),right=me1?side(d.player2,d.elo2,d.elo1):side(d.player1,d.elo1,d.elo2);
+      if(live&&vsShown!==d.id){vsShown=d.id;const head=$('#duelHead');head.classList.add('vs-intro');setTimeout(()=>head.classList.remove('vs-intro'),1600);}
+      setHtml('#duelHead',`${map?mapImage(map):''}${left}<div class="vs-mid"><span class="tag ${live?'tag-live':''}">${status}</span><b class="vs-word" aria-hidden="true">VS</b>${map?`<h2>${escapeHtml(map.name).toUpperCase()}</h2>`:''}</div>${right}`);
+      renderDuelChat();
+      const again=$('#duelRematch'),rival=me1?d.player2:d.player1;again.hidden=d.status!=='completed';again.dataset.challenge=rival;again.disabled=duelBusy;
       $('#duelVeto').hidden=!live;$('#duelVeto').classList.toggle('is-my-turn',mine);
       setHtml('#duelMaps',vetoHtml({bans:d.bans,map:d.map},mine&&!duelBusy,b=>`<span class="user-text">${duelName(b.team===1?d.player1:d.player2)}</span>`));
       const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'Play this map in RE:STRIKE, then send your screenshot here.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
-      renderSide('#duelSide',d.side,d.id,[duelName(d.player1),duelName(d.player2)],live);
+      renderSide('#duelSide',d.side,d.id,[duelName(d.player1),duelName(d.player2)],live,d.player2===me?2:1);
       $('#duelCode').hidden=!(SHOW_DUEL_CODE&&live&&d.map);
       setHtml('#duelCodeValue',d.code?`<code class="user-text">${escapeHtml(d.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyDuelCode">COPY</button>`:'<p>One player creates a lobby in RE:STRIKE and enters its code here.</p>');
       const send=d.code?'CHANGE':'SEND CODE',cb=$('#duelCodeForm button');if(cb.dataset.source!==send){cb.dataset.source=send;cb.textContent=send;}
@@ -1304,6 +1340,47 @@
     const ct=asked?'WAITING FOR OPPONENT':other?'AGREE TO CANCEL':'CANCEL DUEL';if(cancel.dataset.source!==ct){cancel.dataset.source=ct;cancel.textContent=ct;}
     $('#duelCancelNote').hidden=!(live&&other&&!asked);
   }
+  // Duel chat and profile covers (duel-extras.sql).
+  let extrasInstalled=true,duelChat=[],duelChatId=null,vsShown=null,myCover=null;
+  async function loadDuelChat(id){
+    if(!extrasInstalled)return;
+    const {data,error}=await supabaseClient.from('duel_messages').select('id,sender_id,body,created_at').eq('duel_id',id).order('created_at',{ascending:false}).limit(60);
+    if(error){if(votesMissing(error))extrasInstalled=false;else console.error('Duel chat:',error);return;}
+    duelChat=(data||[]).slice().reverse();duelChatId=id;
+  }
+  function renderDuelChat(){
+    const box=$('#duelChat'),panel=$('#duelChatPanel');panel.hidden=!extrasInstalled;if(panel.hidden)return;
+    const list=duelChatId===duel.duel.id?duelChat:[],atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<40;
+    setHtml(box,list.length?list.map(x=>`<div class="chat-line ${x.sender_id===currentUser.id?'is-mine':''}"><strong>${duelName(x.sender_id)}</strong><span>${escapeHtml(x.body)}</span><small>${new Date(x.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></div>`).join(''):note('Write your RE:STRIKE name here, so your opponent can find you.'));
+    if(atEnd)box.scrollTop=box.scrollHeight;
+  }
+  $('#duelChatForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();const input=$('#duelChatInput'),button=$('button',e.currentTarget),body=input.value.trim(),d=duel?.duel;if(!body||!d||button.disabled)return;
+    button.disabled=true;setSocialMessage('#duelChatMessage','');
+    const {error}=await supabaseClient.rpc('send_duel_message',{p_duel_id:d.id,p_body:body});button.disabled=false;
+    if(error){setSocialMessage('#duelChatMessage',error.message,true);return;}
+    input.value='';tellPlayer(d.player1===currentUser.id?d.player2:d.player1);duelLoading=false;await loadDuel();$('#duelChat').scrollTop=1e6;
+  });
+  async function loadCover(id){
+    if(!extrasInstalled)return null;
+    const {data,error}=await supabaseClient.from('profile_covers').select('map_name').eq('user_id',id).maybeSingle();
+    if(error){if(votesMissing(error))extrasInstalled=false;return null;}
+    return data?.map_name||null;
+  }
+  const coverHtml=name=>{const m=mapInfo(name);return m?`<div class="cover">${mapImage(m)}</div>`:'';};
+  async function loadMyCover(){
+    const id=currentUser?.id;if(!id)return;const name=await loadCover(id);if(sessionUserId!==id)return;
+    myCover=name;renderCover();
+  }
+  function renderCover(){
+    setHtml('#profileCover',coverHtml(myCover));$('#coverPanel').hidden=!extrasInstalled;
+    setHtml('#coverChoices',MAPS.map(m=>`<button type="button" data-cover="${m.name}" aria-pressed="${mapInfo(myCover)===m}">${mapImage(m)}<span>${m.name.toUpperCase()}</span></button>`).join('')+`<button type="button" data-cover="" aria-pressed="${!myCover}"><span>NO COVER</span></button>`);
+  }
+  $('#coverChoices')?.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-cover]');if(!b||b.disabled)return;const name=b.dataset.cover||null,buttons=$$('button',e.currentTarget);buttons.forEach(x=>x.disabled=true);
+    const {error}=await supabaseClient.rpc('set_profile_cover',{p_map_name:name});buttons.forEach(x=>x.disabled=false);
+    setSocialMessage('#coverMessage',error?error.message:'',Boolean(error));if(!error){myCover=name;renderCover();}
+  });
   let duelAsked=0;
   function tickDuel(){
     const d=duel?.duel,now=Date.now(),t=$('#duelTimer');if(!t)return;
@@ -1403,6 +1480,7 @@
     if(name==='duel'){loadDuel();loadDuelRanking().catch(log);}
     if(name==='admin'){$('#memberPanel').hidden=currentRole!=='server_leader';loadStaffTools().catch(e=>setSocialMessage('#staffMessage',e.message,true));}
     if(name==='admin'&&currentRole==='server_leader')loadMemberList().catch(err=>setSocialMessage('#memberListMessage',err.message,true));
+    if(name==='profile')loadMyCover().catch(log);
     if(['overview','profile','matches'].includes(name)){refreshMe().catch(log);loadMyStats();}
   }
 
@@ -2100,6 +2178,19 @@
     ["Time ran out, so the side was chosen at random.", "Время вышло, сторона выбрана случайно.", "Süre doldu, taraf rastgele seçildi."],
     ["It is not your turn to choose a side.", "Сейчас не ваш выбор стороны.", "Taraf seçme sırası sende değil."],
     ["The side has already been chosen.", "Сторона уже выбрана.", "Taraf zaten seçildi."],
+    ["VS", "VS", "VS"],
+    ["REMATCH", "РЕВАНШ", "RÖVANŞ"],
+    ["CONTINUE", "ПРОДОЛЖИТЬ", "DEVAM"],
+    ["LEVEL UP", "НОВЫЙ УРОВЕНЬ", "SEVİYE ATLADIN"],
+    ["LEVEL DOWN", "УРОВЕНЬ НИЖЕ", "SEVİYE DÜŞTÜ"],
+    ["5V5 MATCH", "МАТЧ 5 НА 5", "5V5 MAÇ"],
+    ["DUEL CHAT", "ЧАТ ДУЭЛИ", "DÜELLO SOHBETİ"],
+    ["Write your RE:STRIKE name here, so your opponent can find you.", "Напишите здесь своё имя в RE:STRIKE, чтобы соперник вас нашёл.", "Rakibin seni bulabilsin diye RE:STRIKE adını buraya yaz."],
+    ["PROFILE COVER", "ОБЛОЖКА ПРОФИЛЯ", "PROFİL KAPAĞI"],
+    ["Choose a map for the top of your profile. Everyone can see it.", "Выберите карту для шапки профиля. Её видят все.", "Profilinin üstü için bir harita seç. Herkes görür."],
+    ["NO COVER", "БЕЗ ОБЛОЖКИ", "KAPAK YOK"],
+    ["This duel chat is closed.", "Чат этой дуэли закрыт.", "Bu düello sohbeti kapalı."],
+    ["You are writing too fast. Wait a few seconds.", "Вы пишете слишком быстро. Подождите несколько секунд.", "Çok hızlı yazıyorsun. Birkaç saniye bekle."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
@@ -2107,7 +2198,7 @@
   const originalTextNodes=new WeakMap();
   const originalAttributes=new WeakMap();
   // Text typed by players (names, chat, email) must never be "translated".
-  const USER_TEXT='.user-text,.chat-line,.leaderboard-player strong,.social-player strong,#dashNickname,#profileNickname,#dashEmail,#profileEmail';
+  const USER_TEXT='.user-text,.chat-line,#outcomeMap,.leaderboard-player strong,.social-player strong,#dashNickname,#profileNickname,#dashEmail,#profileEmail';
   const normalizeText=value=>value.replace(/\s+/g,' ').trim();
   function applyLanguage(lang){
     const dict=languageDictionaries[lang]||{};

@@ -215,13 +215,15 @@
       <section class="dash-view" data-view="duel" hidden>
         <p class="ban-notice" id="duelMissing" hidden>1v1 duels are not installed yet. The site owner needs to run duel.sql.</p>
         <div id="duelRoom" hidden>
-          <div class="room-head duel-head" id="duelHead"></div>
+          <div class="room-head versus" id="duelHead"></div>
           <p class="dash-note" id="duelRoomMessage" aria-live="polite"></p>
           <section class="panel side-panel" id="duelSide" aria-live="polite" hidden></section>
           <section class="panel code-panel" id="duelCode" hidden>
             <h2>LOBBY CODE</h2><div class="code-value" id="duelCodeValue"></div>
             <form id="duelCodeForm" class="social-form"><input id="duelCodeInput" maxlength="32" placeholder="Lobby code" aria-label="Lobby code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn btn-ghost" type="submit">SEND CODE</button></form>
           </section>
+          <section class="panel duel-gap" id="duelChatPanel" hidden><div class="panel-head"><h3>DUEL CHAT</h3></div><div id="duelChat" class="social-chat"></div>
+            <form id="duelChatForm" class="social-form"><input id="duelChatInput" maxlength="300" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form><p class="dash-note" id="duelChatMessage" aria-live="polite"></p></section>
           <section class="panel duel-gap" id="duelVeto"><div class="panel-head"><h3>MAP VETO</h3><span class="tag" id="duelVetoTimer" hidden></span></div><p class="dash-note" id="duelVetoText" aria-live="polite"></p><div class="map-grid" id="duelMaps"></div></section>
           <section class="panel result-panel duel-gap" id="duelResult" hidden>
             <div class="panel-head"><h2>DUEL RESULT</h2><span class="tag" id="duelResultTimer" hidden></span></div>
@@ -235,7 +237,7 @@
             <p class="dash-note">If both answers match, ELO changes automatically. If they do not match, staff decide.</p>
           </section>
           <p class="dash-note duel-gap" id="duelCancelNote" hidden>Your opponent wants to cancel this duel.</p>
-          <div class="social-actions duel-gap"><button class="btn btn-ghost" type="button" id="cancelDuel">CANCEL DUEL</button></div>
+          <div class="social-actions duel-gap"><button class="btn btn-primary btn-large" type="button" id="duelRematch" hidden>REMATCH</button><button class="btn btn-ghost" type="button" id="cancelDuel">CANCEL DUEL</button></div>
         </div>
         <div class="panel duel-home" id="duelHome">
           <div><h2>1V1 DUEL</h2><p>Fight one player. Duel ELO is separate from your 5v5 ELO.</p>
@@ -304,6 +306,7 @@
 
       <section class="dash-view" data-view="profile" hidden>
         <div class="panel profile-hero">
+          <div id="profileCover"></div>
           <div class="avatar avatar-xl" id="profileAvatar">R</div>
           <div class="profile-identity">
             <h2 class="user-text" id="profileNickname">PLAYER</h2>
@@ -321,6 +324,7 @@
             <div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div><div id="profileMaps"></div></div>
           </div>
         </div>
+        <div class="panel duel-gap" id="coverPanel" hidden><div class="panel-head"><h3>PROFILE COVER</h3></div><p class="dash-note">Choose a map for the top of your profile. Everyone can see it.</p><div class="cover-choices" id="coverChoices"></div><p class="dash-note" id="coverMessage" aria-live="polite"></p></div>
         <div class="panel edit-profile-panel"><div class="panel-head"><h3>EDIT FACEIT PROFILE</h3></div><form id="editProfileForm" class="profile-edit-form"><label>FACEIT NAME<input id="faceitNameInput" name="faceitName" minlength="3" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" placeholder="Choose a unique name" required></label><label>DISPLAY NAME<input id="displayNameInput" name="displayName" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Your display name" required></label><button class="btn btn-primary" type="submit" id="saveProfileButton">SAVE PROFILE</button></form><p id="profileEditMessage" class="dash-note" aria-live="polite">Your Discord login stays connected. You can change your public FACEIT name here.</p></div>
       </section>
 
@@ -369,6 +373,17 @@
       <div id="matchAcceptActions" class="match-accept-actions" hidden><button type="button" class="btn btn-primary" data-match-response="accept">ACCEPT MATCH</button><button type="button" class="btn btn-ghost" data-match-response="decline">DECLINE</button></div>
       <p class="dash-note" id="acceptNote" hidden>Declining or not answering gives a matchmaking ban.</p>
       <p class="accept-status" id="acceptStatus" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="outcome" id="outcomeWindow" role="alertdialog" aria-modal="true" aria-labelledby="outcomeTitle" hidden>
+    <div class="outcome-box">
+      <p class="outcome-top"><span id="outcomeLabel"></span> <span id="outcomeMap"></span></p>
+      <h2 id="outcomeTitle">VICTORY</h2>
+      <strong id="outcomeChange"></strong>
+      <div class="outcome-elo" id="outcomeElo"><span id="outcomeBadge"></span><div><b id="outcomeNumber">1,000</b> <span>ELO</span><div class="bar"><i id="outcomeBar"></i></div></div></div>
+      <p class="outcome-level" id="outcomeLevel" hidden>LEVEL UP</p>
+      <div class="outcome-actions"><button class="btn btn-primary btn-large" type="button" id="outcomeRematch" hidden>REMATCH</button><button class="btn btn-ghost btn-large" type="button" id="outcomeClose">CONTINUE</button></div>
     </div>
   </section>
 
