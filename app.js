@@ -74,7 +74,7 @@
     const badge=$('#profileRoleBadge');
     if(badge)badge.outerHTML=roleBadgeMarkup(currentRole).replace('<span class="role-badge ', '<span id="profileRoleBadge" class="role-badge ');
     const adminNav=$$('.dash-nav').find(b=>b.dataset.dashView==='admin');
-    if(adminNav)adminNav.hidden=!['server_leader','staff','moderator','support'].includes(currentRole);
+    if(adminNav)adminNav.hidden=!['server_leader','staff','support'].includes(currentRole);
     renderMe();
   }
   function showDashboard(user){
@@ -501,7 +501,8 @@
   const isFinished=m=>Boolean(m&&(m.completed_at||['completed','finished'].includes(m.status)));
   function matchResult(row,match){
     if(!isFinished(match))return null;
-    const first=Number(row.team_number)===1;
+    const first=Number(row.team_number)===1,confirmed=resultCache[match.id];
+    if(confirmed)return confirmed.status==='final'?(confirmed.winner_team===Number(row.team_number)?'win':'loss'):null;
     if(match.team1_score!=null&&match.team2_score!=null){
       if(match.team1_score===match.team2_score)return 'draw';
       return (match.team1_score>match.team2_score)===first?'win':'loss';
@@ -519,6 +520,7 @@
       if(r.error)throw r.error;
       (r.data||[]).forEach(m=>{matches[m.id]=m;});
     }
+    await loadResultWinners(Object.keys(matches));
     const list=rows.map(row=>({...row,match:matches[row.match_id],result:matchResult(row,matches[row.match_id])})).filter(x=>x.match&&x.match.status!=='cancelled')
       .sort((a,b)=>new Date(b.match.created_at)-new Date(a.match.created_at));
     const done=list.filter(x=>isFinished(x.match)),wins=done.filter(x=>x.result==='win').length,losses=done.filter(x=>x.result==='loss').length;
@@ -555,6 +557,7 @@
   // ---------- My dashboard and profile ----------
   let myProfile=null,myStatsAt=0,friendProfiles=[];
   function resetMyData(){
+    activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
     myProfile=null;myStatsAt=0;friendProfiles=[];sentInvites=[];inviteResults=null;roomId=null;stopRoom();
     ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
     ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages','#partyInvitesList','#sentInvitesList','#partyInviteResults'].forEach(id=>setHtml(id,''));
@@ -615,7 +618,7 @@
       const [profiles,role,s]=await Promise.all([getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero"><div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button></div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p></div><div class="profile-elo">${eloBlock(p)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero"><div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
   const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
@@ -665,7 +668,7 @@
   let roomId=null,roomRun=0,roomTimer=null,roomClock=null,room=null,votesInstalled=true,voteBusy=false,voteError='';
   function stopRoom(){roomRun++;clearTimeout(roomTimer);clearInterval(roomClock);roomTimer=roomClock=null;room=null;}
   function startRoom(){
-    stopRoom();voteError='';
+    stopRoom();voteError='';resetClaim();if($('#resultPanel'))$('#resultPanel').hidden=true;
     if(!roomId)return;
     ['#roomTeam1','#roomTeam2','#roomInfo','#matchChatMessages','[data-map-pool="room"]'].forEach(id=>setHtml(id,''));
     setHtml('#roomHead',note('Loading match…'));$('#voteMessage').textContent='';$('#voteTimer').textContent='';
@@ -678,12 +681,13 @@
     clearTimeout(roomTimer);
     try{
       const of=(table,columns)=>supabaseClient.from(table).select(columns).eq('match_id',id);
-      const [match,players,accepts,votes,chat]=await Promise.all([
+      const [match,players,accepts,votes,chat,outcome]=await Promise.all([
         supabaseClient.from('matches').select(MATCH_COLUMNS).eq('id',id).maybeSingle(),
         of('match_players','user_id,team_number,kills,deaths,assists,elo_before,elo_after'),
         of('match_acceptances','user_id,status'),
         votesInstalled?of('match_map_votes','user_id,map_name,created_at'):{data:[]},
-        of('match_chat_messages','id,sender_id,body,created_at').order('created_at',{ascending:false}).limit(60)]);
+        of('match_chat_messages','id,sender_id,body,created_at').order('created_at',{ascending:false}).limit(60),
+        loadRoomResult(id)]);
       if(run!==roomRun)return;
       if(match.error||players.error)throw match.error||players.error;
       if(!match.data)throw new Error('Match not found.');
@@ -691,7 +695,7 @@
       const rows=players.data||[],messages=(chat.data||[]).slice().reverse();
       const profiles=await getProfiles([...rows.map(x=>x.user_id),...messages.map(x=>x.sender_id)]);
       if(run!==roomRun)return;
-      room={match:match.data,players:rows,accepts:accepts.data||[],votes:votes.data||[],messages,people:Object.fromEntries(profiles.map(p=>[p.id,p])),
+      room={match:match.data,...outcome,players:rows,accepts:accepts.data||[],votes:votes.data||[],messages,people:Object.fromEntries(profiles.map(p=>[p.id,p])),
         isPlayer:rows.some(x=>x.user_id===currentUser.id),voteLoadError:votes.error&&!votesMissing(votes.error)?votes.error.message:'',chatError:chat.error?.message||''};
       renderRoom();
       if(voteState().due)await settleVote();
@@ -699,7 +703,7 @@
       if(run!==roomRun)return;
       console.error('Match room load:',error);if(!room)setHtml('#roomHead',note(`Could not load match: ${error.message}`));
     }
-    if(run===roomRun&&!(room&&(isFinished(room.match)||room.match.status==='cancelled')))roomTimer=setTimeout(loadRoom,ROOM_POLL_MS);
+    if(run===roomRun&&!(room&&((isFinished(room.match)&&!(room.result?.deadline&&Date.parse(room.result.deadline)>Date.now()))||room.match.status==='cancelled')))roomTimer=setTimeout(loadRoom,ROOM_POLL_MS);
   }
   function voteState(){
     const m=room.match,first=room.votes.length?Math.min(...room.votes.map(v=>Date.parse(v.created_at))):null;
@@ -717,6 +721,7 @@
   let lastDue=false;
   function tickRoom(){
     if(!room)return;
+    tickResult();
     const s=voteState(),timer=$('#voteTimer'),elapsed=$('#roomElapsed');
     if(timer){timer.textContent=s.open&&s.left!==null?clock(s.left+999):'';timer.hidden=!timer.textContent;}
     if(elapsed)elapsed.textContent=clock(Date.now()-Date.parse(room.match.created_at));
@@ -748,6 +753,7 @@
     setHtml(box,room.chatError?note(`Could not load chat: ${room.chatError}`):!room.isPlayer?note('Match chat is visible to players in this match.'):room.messages.length?room.messages.map(x=>`<div class="chat-line"><strong>${escapeHtml(playerLabel(people[x.sender_id]))}</strong><span>${escapeHtml(x.body)}</span><small>${new Date(x.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></div>`).join(''):note('No messages yet. Say hello to your match.'));
     if(atEnd)box.scrollTop=box.scrollHeight;
     $('#matchChatForm').hidden=!room.isPlayer;
+    renderResult();
     tickTimerOnly();
   }
   function tickTimerOnly(){const s=voteState(),t=$('#voteTimer');if(t){t.textContent=s.open&&s.left!==null?clock(s.left+999):'';t.hidden=!t.textContent;}}
@@ -773,6 +779,162 @@
     setHtml(box,`<div>${Array.from({length:10},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</div><span>${n} / 10</span>`);box.hidden=false;
   }
 
+  // ---------- Match screenshots, automatic ELO, bans and reports ----------
+  // Every decision (8 matching answers, ELO, bans) is made in the database.
+  let resultsInstalled=true,resultRun=0,claimChoice=null,claimFile=null,claimBusy=false,claimError='',activeBan=null,banTimer=null;
+  const RESULT_OPEN_MS=15*60000,RESULT_NEEDED=8,resultsMissing=e=>['42P01','PGRST205','PGRST202','42883'].includes(e?.code);
+  const NOT_INSTALLED='Match results are not installed yet. The site owner needs to run the database file.';
+  let resultCache={};
+  // Winners of finished matches, used for history and statistics.
+  async function loadResultWinners(ids){
+    if(!resultsInstalled||!ids.length)return;
+    for(let i=0;i<ids.length;i+=100){
+      const {data,error}=await supabaseClient.from('match_results').select('match_id,status,winner_team').in('match_id',ids.slice(i,i+100));
+      if(error){if(resultsMissing(error))resultsInstalled=false;else console.error('Match results:',error);return;}
+      (data||[]).forEach(r=>{resultCache[r.match_id]=r;});
+    }
+  }
+  async function loadRoomResult(id){
+    if(!resultsInstalled)return {};
+    const [r,c]=await Promise.all([supabaseClient.from('match_results').select('status,winner_team,elo_change,deadline').eq('match_id',id).maybeSingle(),
+      supabaseClient.from('match_result_claims').select('user_id,won,created_at').eq('match_id',id)]);
+    const error=r.error||c.error;
+    if(resultsMissing(error)){resultsInstalled=false;return {};}
+    if(error)throw error;
+    if(r.data?.status==='final')resultCache[id]={match_id:id,...r.data};
+    if(r.data?.deadline&&Date.parse(r.data.deadline)<=Date.now()&&(r.data.status==='open'||!room?.result))supabaseClient.rpc('refresh_match_result',{p_match_id:id}).then(x=>x.error&&console.error('Result refresh:',x.error));
+    return {result:r.data,claims:c.data||[]};
+  }
+  function resultState(){
+    const m=room.match,r=room.result,mine=(room.claims||[]).find(c=>c.user_id===currentUser.id),opens=Date.parse(m.created_at)+RESULT_OPEN_MS-Date.now();
+    const left=r?.deadline?Date.parse(r.deadline)-Date.now():null;
+    return {r,mine,opens,left,canSubmit:resultsInstalled&&room.isPlayer&&!mine&&m.status!=='cancelled'&&(m.status==='live'||isFinished(m))&&opens<=0&&r?.status!=='void'&&(left===null?!isFinished(m):left>0)};
+  }
+  function renderResult(){
+    const box=$('#resultPanel');if(!box||!room)return;
+    const s=resultState(),{r}=s,m=room.match,claims=room.claims||[],live=m.status==='live'||isFinished(m);
+    box.hidden=!live;if(!live)return;
+    // Once screenshots are open the panel moves to the top of the room, above the teams.
+    const before=s.opens<=0?$('#roomHead'):$('.room-grid');if(box.previousElementSibling!==before)before.after(box);
+    const n=claims.length,total=room.players.length||10,me=room.players.find(p=>p.user_id===currentUser.id);
+    const won=r?.status==='final'&&me?Number(me.team_number)===r.winner_team:null,change=me?.elo_after!=null&&me?.elo_before!=null?me.elo_after-me.elo_before:null;
+    const text=!resultsInstalled?NOT_INSTALLED:claimError?claimError
+      :r?.status==='final'?(won===null?'The result is confirmed and ELO has been updated.':won?'Victory confirmed. Your ELO has been updated.':'Defeat confirmed. Your ELO has been updated.')
+      :r?.status==='void'?'This match was cancelled by staff. ELO did not change.'
+      :r?.status==='review'?'The answers did not match or were not complete. Staff will check the screenshots.'
+      :s.opens>0?'Screenshots open 15 minutes after the match starts.'
+      :s.mine?'Your screenshot is saved. Waiting for the other players.'
+      :!room.isPlayer?'Only players in this match can submit a result.'
+      :'When the match is over, choose WIN or LOSE and upload your scoreboard screenshot.';
+    setHtml('#resultStatus',`${r?.status==='final'?`<strong class="result-big ${won===false?'is-loss':'is-win'}">${won===null?`TEAM ${r.winner_team} WON`:won?'VICTORY':'DEFEAT'}${change===null?'':` <span>${signedNumber(change)} ELO</span>`}</strong>`:''}<div class="accept-progress"><div>${Array.from({length:total},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</div><span>${n} / ${total}</span></div><div class="claim-players">${room.players.map(p=>`<span class="${claims.some(c=>c.user_id===p.user_id)?'is-done':''}" title="${escapeHtml(playerLabel(room.people[p.user_id]))}"><span class="avatar avatar-s">${avatarInner(room.people[p.user_id])}</span></span>`).join('')}</div>`);
+    const msg=$('#resultMessage');if(msg.dataset.source!==text){msg.dataset.source=text;msg.textContent=text;}
+    msg.classList.toggle('is-error',Boolean(claimError));
+    $('#resultForm').hidden=!s.canSubmit;
+    $$('#resultForm [data-claim]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.claim===claimChoice));b.disabled=claimBusy;});
+    const send=$('#submitResult');send.disabled=claimBusy||!claimChoice||!claimFile;
+    const label=claimBusy?'UPLOADING…':'SUBMIT RESULT';if(send.dataset.source!==label){send.dataset.source=label;send.textContent=label;}
+    tickResult();
+  }
+  function tickResult(){
+    const t=$('#resultTimer');if(!t||!room)return;
+    const s=resultState(),ms=s.r?.status==='final'&&s.mine?null:s.opens>0?s.opens:s.left>0?s.left:null;
+    t.textContent=ms===null?'':clock(ms+999);t.hidden=!t.textContent;
+    if($('#resultForm').hidden===s.canSubmit)renderResult();
+  }
+  function resetClaim(){
+    claimChoice=claimFile=null;claimError='';
+    const input=$('#scoreboardUpload');if(input)input.value='';
+    $$('#screenshotPreview img').forEach(i=>URL.revokeObjectURL(i.src));if($('#screenshotPreview'))$('#screenshotPreview').innerHTML='';
+  }
+  $('#resultForm')?.addEventListener('click',e=>{const b=e.target.closest('[data-claim]');if(!b||claimBusy)return;claimChoice=b.dataset.claim;claimError='';renderResult();});
+  $('#scoreboardUpload')?.addEventListener('change',e=>{
+    const file=e.target.files?.[0],box=$('#screenshotPreview');box.innerHTML='';claimFile=null;claimError='';
+    if(file){
+      if(!['image/png','image/jpeg','image/webp'].includes(file.type))claimError='Use a PNG, JPG or WEBP picture.';
+      else if(file.size>8*1024*1024)claimError='The picture is too large. The limit is 8 MB.';
+      else{claimFile=file;const img=document.createElement('img');img.src=URL.createObjectURL(file);img.alt='Selected scoreboard screenshot';box.append(img);}
+    }
+    renderResult();
+  });
+  $('#resultForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();if(claimBusy||!claimChoice||!claimFile||!room)return;
+    const id=roomId,run=roomRun,ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[claimFile.type];
+    claimBusy=true;claimError='';renderResult();
+    try{
+      const path=`${id}/${currentUser.id}-${Date.now()}.${ext}`;
+      const up=await supabaseClient.storage.from('match-screenshots').upload(path,claimFile,{contentType:claimFile.type,upsert:false});
+      if(up.error)throw up.error;
+      const {error}=await supabaseClient.rpc('submit_match_result',{p_match_id:id,p_won:claimChoice==='win',p_storage_path:path});
+      if(error)throw error;
+      resetClaim();myStatsAt=0;
+    }catch(error){console.error('Match result:',error);claimError=`Could not submit: ${error.message}`;}
+    finally{claimBusy=false;if(run===roomRun){await loadRoom();if(room)renderResult();refreshMe().catch(console.error);}}
+  });
+
+  // Bans
+  async function loadMyBan(){
+    if(!currentUser||!resultsInstalled)return null;
+    const id=currentUser.id,{data,error}=await supabaseClient.rpc('my_active_ban');
+    if(sessionUserId!==id)return null;
+    if(error){if(resultsMissing(error))resultsInstalled=false;else console.error('Ban check:',error);return null;}
+    activeBan=data?{...data,until:data.ends_at?Date.now()+Number(data.seconds_left)*1000:null}:null;
+    renderBan();return activeBan;
+  }
+  function renderBan(){
+    const box=$('#banNotice');if(!box)return;
+    clearInterval(banTimer);
+    if(activeBan?.until&&activeBan.until<=Date.now())activeBan=null;
+    box.hidden=!activeBan;
+    if(!activeBan){if(!queueActive&&queueButton?.dataset.banned){delete queueButton.dataset.banned;setQueueButton('JOIN QUEUE',false);}return;}
+    const forever=!activeBan.until;
+    setHtml(box,`<strong>${forever?'PERMANENT BAN':'MATCHMAKING BAN'}</strong><p>${activeBan.kind==='no_screenshot'?'You did not upload a match screenshot in time.':`<span>Reason:</span> <span class="user-text">${escapeHtml(activeBan.reason)}</span>`}</p>${forever?'':'<b id="banClock"></b>'}`);
+    if(!queueActive&&queueButton){queueButton.dataset.banned='1';setQueueButton('BANNED',true);}
+    if(!forever){const tick=()=>{if(!activeBan||activeBan.until<=Date.now())renderBan();else if($('#banClock'))$('#banClock').textContent=clock(activeBan.until-Date.now()+999);};tick();banTimer=setInterval(tick,1000);}
+  }
+
+  // Reports
+  function reportFormHtml(id){return `<form class="report-form" data-report-player="${escapeHtml(id)}"><label>REASON<select name="reason"><option value="cheating">Cheating</option><option value="abuse">Abusive behaviour</option><option value="other">Other</option></select></label><label>WHAT HAPPENED?<textarea name="details" rows="3" minlength="10" maxlength="1000" required></textarea></label><div class="social-actions"><button class="btn btn-primary social-small" type="submit">SEND REPORT</button></div><p class="dash-note" aria-live="polite"></p></form>`;}
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-open-report]');if(!b)return;const f=$('#playerPage .report-form');if(f)f.hidden=!f.hidden;});
+  document.addEventListener('submit',async e=>{
+    const f=e.target.closest('.report-form');if(!f)return;
+    e.preventDefault();const button=$('button',f),msg=$('.dash-note',f);button.disabled=true;
+    const {error}=await supabaseClient.from('player_reports').insert({reporter_id:currentUser.id,reported_user_id:f.dataset.reportPlayer,reason:f.elements.reason.value,details:f.elements.details.value.trim()});
+    button.disabled=false;msg.classList.toggle('is-error',Boolean(error));
+    msg.textContent=error?`Could not send the report: ${error.message}`:'Report sent. Staff will check it.';
+    if(error)console.error('Report:',error);else f.elements.details.value='';
+  });
+
+  // Staff tools: matches to decide, reports and bans
+  const canModerate=()=>['server_leader','staff','support'].includes(currentRole);
+  async function loadStaffTools(){
+    const box=$('#staffTools');if(!box)return;box.hidden=!canModerate();if(box.hidden)return;
+    const id=currentUser.id,{data,error}=await supabaseClient.rpc('staff_overview');
+    if(sessionUserId!==id)return;
+    if(error){if(resultsMissing(error))resultsInstalled=false;['#staffMatches','#staffReports','#staffBans'].forEach(x=>setHtml(x,note(resultsMissing(error)?NOT_INSTALLED:`Could not load: ${error.message}`)));return;}
+    const ids=[...data.matches.flatMap(m=>(m.players||[]).map(p=>p.user_id)),...data.reports.flatMap(r=>[r.reporter_id,r.reported_user_id]),...data.bans.flatMap(b=>[b.user_id,b.created_by])];
+    const people=Object.fromEntries((await getProfiles(ids)).map(p=>[p.id,p])),who=x=>nameLink(people[x]||{id:x}),when=t=>escapeHtml(new Date(t).toLocaleString(document.documentElement.lang||'en',{dateStyle:'medium',timeStyle:'short'}));
+    const paths=data.matches.flatMap(m=>(m.players||[]).map(p=>p.path).filter(Boolean)),urls={};
+    if(paths.length){const r=await supabaseClient.storage.from('match-screenshots').createSignedUrls(paths,3600);if(r.error)console.error('Screenshots:',r.error);(r.data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl;});}
+    if(sessionUserId!==id)return;
+    setHtml('#staffMatches',data.matches.length?data.matches.map(m=>`<article class="review"><div class="panel-head"><strong>MATCH <code>${escapeHtml(m.match_id.slice(0,8))}</code></strong><button type="button" class="link-button" data-open-match="${escapeHtml(m.match_id)}">OPEN ROOM</button></div><div class="review-teams">${[1,2].map(t=>`<div><h4>TEAM ${t}</h4>${(m.players||[]).filter(p=>p.team===t).map(p=>`<div class="review-player">${urls[p.path]?`<a href="${escapeHtml(urls[p.path])}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(urls[p.path])}" alt="Screenshot" loading="lazy"></a>`:'<span class="no-shot">—</span>'}<span>${who(p.user_id)}<small>${p.won===null?'NO SCREENSHOT':p.won?'WIN':'LOSE'}</small></span></div>`).join('')}</div>`).join('')}</div><div class="social-actions"><button type="button" class="btn btn-primary social-small" data-decide="1" data-match="${escapeHtml(m.match_id)}">TEAM 1 WON</button><button type="button" class="btn btn-primary social-small" data-decide="2" data-match="${escapeHtml(m.match_id)}">TEAM 2 WON</button><button type="button" class="btn btn-ghost social-small" data-decide="0" data-match="${escapeHtml(m.match_id)}">CANCEL MATCH</button></div></article>`).join(''):note('No matches are waiting for a decision.'));
+    const reasons={cheating:'Cheating',abuse:'Abusive behaviour',other:'Other'};
+    setHtml('#staffReports',data.reports.length?data.reports.map(r=>`<article class="review"><div class="panel-head"><span>${who(r.reported_user_id)} <span class="tag">${escapeHtml(reasons[r.reason]||r.reason)}</span></span><small>${when(r.created_at)}</small></div><p class="user-text">${escapeHtml(r.details||'')}</p><small class="reported-by"><span>Reported by</span> ${who(r.reporter_id)}</small><div class="social-actions"><button type="button" class="btn btn-danger social-small" data-ban="${escapeHtml(r.reported_user_id)}" data-report="${escapeHtml(r.id)}">PERMANENT BAN</button><button type="button" class="btn btn-ghost social-small" data-dismiss="${escapeHtml(r.id)}">DISMISS</button></div></article>`).join(''):note('No open reports.'));
+    setHtml('#staffBans',data.bans.length?data.bans.map(b=>`<div class="social-row"><div class="avatar">${avatarInner(people[b.user_id])}</div><div class="social-player"><strong>${who(b.user_id)}</strong><small class="${b.kind==='cheating'?'user-text':''}">${escapeHtml(b.reason)}</small><small>${b.ends_at?`<span>Until</span> ${when(b.ends_at)}`:'<b>PERMANENT</b>'}</small></div>${currentRole==='server_leader'?`<button type="button" class="btn btn-ghost social-small" data-lift="${escapeHtml(b.id)}">REMOVE BAN</button>`:''}</div>`).join(''):note('No active bans.'));
+  }
+  async function staffAction(button,name,args){
+    button.disabled=true;const {error}=await supabaseClient.rpc(name,args);button.disabled=false;
+    setSocialMessage('#staffMessage',error?`Could not save: ${error.message}`:'Saved.',Boolean(error));
+    if(error)console.error('Staff action:',error);
+    await loadStaffTools();
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-decide],[data-ban],[data-dismiss],[data-lift]');if(!b||b.disabled||!canModerate())return;
+    if(b.dataset.decide){const t=Number(b.dataset.decide);if(confirm(t?`Team ${t} won? ELO will change for all players.`:'Cancel this match without changing ELO?'))staffAction(b,'decide_match',{p_match_id:b.dataset.match,p_winner:t||null});}
+    else if(b.dataset.ban){const reason=prompt('Permanent ban. Write the reason (the player will see it):');if(reason?.trim())staffAction(b,'ban_player',{p_user_id:b.dataset.ban,p_reason:reason.trim(),p_report_id:b.dataset.report||null});}
+    else if(b.dataset.dismiss)staffAction(b,'dismiss_report',{p_report_id:b.dataset.dismiss});
+    else if(confirm('Remove this ban?'))staffAction(b,'lift_ban',{p_penalty_id:b.dataset.lift});
+  });
+
   // ---------- Public leaderboard (real players) ----------
   async function loadPublicLeaderboard(){
     if(!supabaseClient||!$('#publicLeaderboardRows'))return;
@@ -787,7 +949,9 @@
     if(name==='party')loadParty().catch(log);
     if(name==='ranking')loadLeaderboard();
     if(name==='notifications')loadNotifications().catch(log);
-    if(name==='admin')loadMemberList().catch(err=>setSocialMessage('#memberListMessage',err.message,true));
+    if(name==='play')loadMyBan().catch(log);
+    if(name==='admin'){$('#memberPanel').hidden=currentRole!=='server_leader';loadStaffTools().catch(e=>setSocialMessage('#staffMessage',e.message,true));}
+    if(name==='admin'&&currentRole==='server_leader')loadMemberList().catch(err=>setSocialMessage('#memberListMessage',err.message,true));
     if(['overview','profile','matches'].includes(name)){refreshMe().catch(log);loadMyStats();}
   }
 
@@ -906,7 +1070,7 @@
     queueActive=false;stopQueuePolling();stopQueueClock();
     activeQueueMatchId=null;hideMatchActions();
     if(cancelQueueButton)cancelQueueButton.hidden=true;
-    setQueueButton('JOIN QUEUE',false);
+    if(activeBan)renderBan();else setQueueButton('JOIN QUEUE',false);
     if(text)queueStatus(text);
   }
   // Full reset when the signed-in user changes, so nothing leaks to the next account.
@@ -916,7 +1080,7 @@
     const nav=$('#matchLobbyNav');if(nav){nav.hidden=true;delete nav.dataset.matchId;}
   }
   // After a page load, continue a search or match that is still open on the server.
-  function recoverQueue(){queueActive=true;pollNow(true);}
+  function recoverQueue(){queueActive=true;pollNow(true).then(loadMyBan).catch(console.error);}
   function queueElapsed(){
     const seconds=Math.max(0,Math.floor((Date.now()-(queueSearchStartedAt||Date.now()))/1000));
     const mm=String(Math.floor(seconds/60)).padStart(2,'0');
@@ -978,7 +1142,7 @@
         startQueueClock(recovering&&joined?joined:Date.now());
         showSearchingStatus();
       }else if(entry.status==='cancelled'){
-        resetQueueUi(recovering?'':'The match was cancelled or you left the queue. Press JOIN QUEUE to search again.');
+        resetQueueUi(recovering?'':entry.match_id&&entry.match_id===revealedMatchId?'This match has ended. You can join the queue again.':'The match was cancelled or you left the queue. Press JOIN QUEUE to search again.');
         return;
       }else if(entry.status==='matched'&&entry.match_id){
         const {data:match,error:matchError}=await supabaseClient.from('matches')
@@ -1029,6 +1193,7 @@
       if(profileError)throw profileError;
       if(!playerProfile)throw new Error('Player profile is missing in public.profiles. Sign out and sign in again; if it persists, check the profiles INSERT policy.');
       if(sessionUserId!==user.id)return;
+      if(await loadMyBan()){queueStatus('You cannot join the queue while you are banned.',true);return;}
       const {data,error}=await supabaseClient.rpc('join_matchmaking_queue');
       if(sessionUserId!==user.id)return;
       if(error)throw error;
@@ -1103,12 +1268,6 @@
       if(actions)$$('button',actions).forEach(button=>button.disabled=false);
     }
   });
-  $('#scoreboardUpload')?.addEventListener('change',e=>{
-    const files=[...(e.target.files||[])],box=$('#screenshotPreview'),status=$('#verificationStatus'); if(!box)return;
-    box.innerHTML=''; files.forEach(file=>{const url=URL.createObjectURL(file),item=document.createElement('div');item.className='screenshot-thumb';const img=document.createElement('img');img.src=url;img.alt='Selected scoreboard screenshot';const name=document.createElement('small');name.textContent=file.name;item.append(img,name);box.append(item);});
-    if(status)status.textContent=files.length?`${files.length} screenshot(s) selected locally. They have not been uploaded or verified.`:'No screenshots selected.';
-  });
-
   // Called only by the authenticated server-match subscription after it confirms
   // that this user belongs to a match and all 10 players accepted.
   window.restrikeRevealAcceptedMatchLobby = (serverConfirmedMatchId) => {
@@ -1287,6 +1446,62 @@
     ,['INVITE','ПРИГЛАСИТЬ','DAVET ET'],['INVITED','ПРИГЛАШЁН','DAVET EDİLDİ'],['IN PARTY','В ГРУППЕ','TAKIMDA'],['SENDING…','ОТПРАВКА…','GÖNDERİLİYOR…'],['SENT INVITATIONS','ОТПРАВЛЕННЫЕ ПРИГЛАШЕНИЯ','GÖNDERİLEN DAVETLER'],['PARTY INVITATION','ПРИГЛАШЕНИЕ В ГРУППУ','TAKIM DAVETİ'],['INVITE TO PARTY','ПРИГЛАСИТЬ В ГРУППУ','TAKIMA DAVET ET'],['INVITE PLAYERS','ПРИГЛАСИТЬ ИГРОКОВ','OYUNCU DAVET ET'],['Player nickname','Ник игрока','Oyuncu takma adı'],
     ['No invitations sent.','Отправленных приглашений нет.','Gönderilen davet yok.'],['Create a party to invite players.','Создайте группу, чтобы приглашать игроков.','Oyuncu davet etmek için takım oluştur.'],['Search for a player by nickname. Your friends will also be listed here.','Найдите игрока по нику. Здесь также появятся ваши друзья.','Takma adla oyuncu ara. Arkadaşların da burada listelenir.'],['Create a party first, then send the invitation.','Сначала создайте группу, затем отправьте приглашение.','Önce takım oluştur, sonra davet gönder.'],['Only the party leader can send invites.','Приглашать может только лидер группы.','Yalnızca takım lideri davet gönderebilir.'],['Your party is full.','Группа заполнена.','Takımın dolu.'],['Sending invitation…','Отправка приглашения…','Davet gönderiliyor…'],['This player has already been invited.','Этот игрок уже приглашён.','Bu oyuncu zaten davet edildi.'],['Invitation sent. The player must accept it.','Приглашение отправлено. Игрок должен его принять.','Davet gönderildi. Oyuncunun kabul etmesi gerekiyor.'],['Could not send the invitation: ','Не удалось отправить приглашение: ','Davet gönderilemedi: '],
     ['Joining party…','Вступаем в группу…','Takıma katılınıyor…'],['Declining…','Отклоняем…','Reddediliyor…'],['You joined the party.','Вы вступили в группу.','Takıma katıldın.'],['Invitation declined.','Приглашение отклонено.','Davet reddedildi.'],['Could not answer the invitation: ','Не удалось ответить на приглашение: ','Davete yanıt verilemedi: '],['Log in to see the rankings.','Войдите, чтобы увидеть рейтинг.','Sıralamayı görmek için giriş yap.']
+    ,["MATCH SCREENSHOT", "СКРИНШОТ МАТЧА", "MAÇ GÖRSELİ"],
+    ["I WON", "Я ПОБЕДИЛ", "KAZANDIM"],
+    ["I LOST", "Я ПРОИГРАЛ", "KAYBETTİM"],
+    ["SUBMIT RESULT", "ОТПРАВИТЬ РЕЗУЛЬТАТ", "SONUCU GÖNDER"],
+    ["UPLOADING…", "ЗАГРУЗКА…", "YÜKLENİYOR…"],
+    ["VICTORY", "ПОБЕДА", "ZAFER"],
+    ["DEFEAT", "ПОРАЖЕНИЕ", "YENİLGİ"],
+    ["LOSE", "ПОРАЖЕНИЕ", "KAYIP"],
+    ["Match results are not installed yet. The site owner needs to run the database file.", "Результаты матчей ещё не установлены. Владельцу сайта нужно запустить файл базы данных.", "Maç sonuçları henüz kurulmadı. Site sahibinin veritabanı dosyasını çalıştırması gerekiyor."],
+    ["The result is confirmed and ELO has been updated.", "Результат подтверждён, ELO обновлён.", "Sonuç onaylandı ve ELO güncellendi."],
+    ["Victory confirmed. Your ELO has been updated.", "Победа подтверждена. Ваш ELO обновлён.", "Zafer onaylandı. ELO puanın güncellendi."],
+    ["Defeat confirmed. Your ELO has been updated.", "Поражение подтверждено. Ваш ELO обновлён.", "Yenilgi onaylandı. ELO puanın güncellendi."],
+    ["This match was cancelled by staff. ELO did not change.", "Матч отменён персоналом. ELO не изменился.", "Maç ekip tarafından iptal edildi. ELO değişmedi."],
+    ["The answers did not match or were not complete. Staff will check the screenshots.", "Ответы не совпали или неполные. Персонал проверит скриншоты.", "Yanıtlar uyuşmadı veya eksik. Ekip görselleri kontrol edecek."],
+    ["Screenshots open 15 minutes after the match starts.", "Скриншоты можно отправить через 15 минут после начала матча.", "Görseller maç başladıktan 15 dakika sonra açılır."],
+    ["Your screenshot is saved. Waiting for the other players.", "Ваш скриншот сохранён. Ждём остальных игроков.", "Görselin kaydedildi. Diğer oyuncular bekleniyor."],
+    ["Only players in this match can submit a result.", "Отправить результат могут только игроки матча.", "Yalnızca bu maçtaki oyuncular sonuç gönderebilir."],
+    ["When the match is over, choose WIN or LOSE and upload your scoreboard screenshot.", "После матча выберите победу или поражение и загрузите скриншот таблицы.", "Maç bitince kazandın mı kaybettin mi seç ve skor tablosu görselini yükle."],
+    ["8 matching answers confirm the result. No screenshot in time means a matchmaking ban.", "8 одинаковых ответов подтверждают результат. Без скриншота вовремя вы получите бан в подборе.", "8 uyuşan yanıt sonucu onaylar. Zamanında görsel yüklemeyen eşleştirmeden yasaklanır."],
+    ["Use a PNG, JPG or WEBP picture.", "Используйте изображение PNG, JPG или WEBP.", "PNG, JPG veya WEBP görsel kullan."],
+    ["The picture is too large. The limit is 8 MB.", "Файл слишком большой. Предел 8 МБ.", "Görsel çok büyük. Sınır 8 MB."],
+    ["Could not submit: ", "Не удалось отправить: ", "Gönderilemedi: "],
+    ["BANNED", "БАН", "YASAKLI"],
+    ["PERMANENT BAN", "ПОЖИЗНЕННЫЙ БАН", "KALICI YASAK"],
+    ["PERMANENT", "НАВСЕГДА", "KALICI"],
+    ["MATCHMAKING BAN", "БАН В ПОДБОРЕ", "EŞLEŞTİRME YASAĞI"],
+    ["You did not upload a match screenshot in time.", "Вы не загрузили скриншот матча вовремя.", "Maç görselini zamanında yüklemedin."],
+    ["You cannot join the queue while you are banned.", "Вы не можете войти в очередь во время бана.", "Yasaklıyken sıraya katılamazsın."],
+    ["Reason:", "Причина:", "Sebep:"],
+    ["No match screenshot", "Нет скриншота матча", "Maç görseli yok"],
+    ["REPORT", "ПОЖАЛОВАТЬСЯ", "ŞİKAYET ET"],
+    ["REASON", "ПРИЧИНА", "SEBEP"],
+    ["WHAT HAPPENED?", "ЧТО СЛУЧИЛОСЬ?", "NE OLDU?"],
+    ["Cheating", "Читы", "Hile"],
+    ["Abusive behaviour", "Оскорбления", "Kötü davranış"],
+    ["Other", "Другое", "Diğer"],
+    ["SEND REPORT", "ОТПРАВИТЬ ЖАЛОБУ", "ŞİKAYETİ GÖNDER"],
+    ["Report sent. Staff will check it.", "Жалоба отправлена. Персонал её проверит.", "Şikayet gönderildi. Ekip kontrol edecek."],
+    ["Could not send the report: ", "Не удалось отправить жалобу: ", "Şikayet gönderilemedi: "],
+    ["MATCHES TO DECIDE", "МАТЧИ НА ПРОВЕРКЕ", "KARAR BEKLEYEN MAÇLAR"],
+    ["REPORTS", "ЖАЛОБЫ", "ŞİKAYETLER"],
+    ["ACTIVE BANS", "АКТИВНЫЕ БАНЫ", "AKTİF YASAKLAR"],
+    ["OPEN ROOM", "ОТКРЫТЬ", "ODAYI AÇ"],
+    ["NO SCREENSHOT", "НЕТ СКРИНШОТА", "GÖRSEL YOK"],
+    ["TEAM 1 WON", "ПОБЕДИЛА КОМАНДА 1", "TAKIM 1 KAZANDI"],
+    ["TEAM 2 WON", "ПОБЕДИЛА КОМАНДА 2", "TAKIM 2 KAZANDI"],
+    ["CANCEL MATCH", "ОТМЕНИТЬ МАТЧ", "MAÇI İPTAL ET"],
+    ["No matches are waiting for a decision.", "Нет матчей на проверке.", "Karar bekleyen maç yok."],
+    ["No open reports.", "Открытых жалоб нет.", "Açık şikayet yok."],
+    ["No active bans.", "Активных банов нет.", "Aktif yasak yok."],
+    ["Reported by", "Пожаловался", "Şikayet eden"],
+    ["DISMISS", "ОТКЛОНИТЬ", "KAPAT"],
+    ["REMOVE BAN", "СНЯТЬ БАН", "YASAĞI KALDIR"],
+    ["Until", "До", "Bitiş"],
+    ["Saved.", "Сохранено.", "Kaydedildi."],
+    ["Could not save: ", "Не удалось сохранить: ", "Kaydedilemedi: "]
   ].forEach(([en,ru,tr])=>{languageDictionaries.ru[en]=ru;languageDictionaries.tr[en]=tr;});
   const originalTextNodes=new WeakMap();
   const originalAttributes=new WeakMap();

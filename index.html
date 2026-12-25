@@ -157,6 +157,7 @@
       </section>
 
       <section class="dash-view" data-view="play" hidden>
+        <div class="ban-notice" id="banNotice" role="status" hidden></div>
         <div class="queue-card" id="queueCard" data-state="idle">
           <img src="mirage.webp" alt="" width="1200" height="675">
           <div class="queue-info">
@@ -185,14 +186,22 @@
           </div>
           <div class="panel team-panel" id="roomTeam2"></div>
         </div>
+        <section class="panel result-panel" id="resultPanel" hidden>
+          <div class="panel-head"><h2>MATCH SCREENSHOT</h2><span class="tag" id="resultTimer" hidden></span></div>
+          <div id="resultStatus"></div>
+          <p id="resultMessage" aria-live="polite"></p>
+          <form id="resultForm" hidden>
+            <div class="claim-choice"><button type="button" data-claim="win" aria-pressed="false">I WON</button><button type="button" data-claim="lose" aria-pressed="false">I LOST</button></div>
+            <label class="upload-drop" for="scoreboardUpload"><strong>CHOOSE SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="scoreboardUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+            <div id="screenshotPreview" class="screenshot-preview"></div>
+            <button class="btn btn-primary btn-large" id="submitResult" type="submit" disabled>SUBMIT RESULT</button>
+          </form>
+          <p class="dash-note">8 matching answers confirm the result. No screenshot in time means a matchmaking ban.</p>
+        </section>
         <div class="room-lower">
           <div class="panel"><div class="panel-head"><h3>MATCH CHAT</h3></div><div id="matchChatMessages" class="social-chat"></div>
             <form id="matchChatForm" class="social-form"><input id="matchChatInput" maxlength="500" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form></div>
           <div class="panel"><div class="panel-head"><h3>LOBBY INFORMATION</h3></div><dl class="info-list" id="roomInfo"></dl></div>
-          <div class="panel"><div class="panel-head"><h3>SCREENSHOT SUBMISSION</h3></div>
-            <label class="upload-drop" for="scoreboardUpload"><strong>CHOOSE SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="scoreboardUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>
-            <div id="screenshotPreview" class="screenshot-preview"></div><p class="dash-note" id="verificationStatus">No screenshots submitted. Automated verification service is not connected yet.</p>
-            <p class="dash-note">ELO changes only after the match result is verified and finalized once by the server.</p></div>
         </div>
       </section>
 
@@ -275,7 +284,13 @@
       <section class="dash-view" data-view="chat" hidden><div class="panel empty-page"><svg><use href="#i-chat"/></svg><strong>GLOBAL CHAT IS NOT CONNECTED</strong><p>Party chat and match chat are available in your party and match room.</p></div></section>
       <section class="dash-view" data-view="settings" hidden><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><p class="dash-note">English · Русский · Türkçe</p><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p></div></section>
       <section class="dash-view" data-view="admin" hidden>
-        <div class="panel"><div class="panel-head"><h3>MEMBER LIST</h3><span class="tag" id="memberCount">— MEMBERS</span></div>
+        <div id="staffTools" hidden>
+          <p class="dash-note" id="staffMessage" aria-live="polite"></p>
+          <div class="panel"><div class="panel-head"><h3>MATCHES TO DECIDE</h3></div><div id="staffMatches"></div></div>
+          <div class="panel"><div class="panel-head"><h3>REPORTS</h3></div><div id="staffReports"></div></div>
+          <div class="panel"><div class="panel-head"><h3>ACTIVE BANS</h3></div><div id="staffBans" class="social-list"></div></div>
+        </div>
+        <div class="panel" id="memberPanel"><div class="panel-head"><h3>MEMBER LIST</h3><span class="tag" id="memberCount">— MEMBERS</span></div>
           <form id="memberSearchForm" class="social-form"><input id="memberSearchInput" placeholder="Search nickname" aria-label="Search nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form>
           <p class="dash-note" id="memberListMessage" aria-live="polite">Loading members…</p><div id="memberList" class="social-list"></div>
         </div>
