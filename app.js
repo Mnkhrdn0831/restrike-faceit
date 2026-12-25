@@ -21,21 +21,24 @@
     const label=nicknameInput?.closest('label'); if(label)label.hidden=login;
     if(nicknameInput)nicknameInput.required=!login;
     submitButton.type='submit';submitButton.disabled=false;
-    submitButton.innerHTML=login?'LOG IN <span>â†—</span>':'CREATE ACCOUNT <span>â†—</span>';
+    submitButton.innerHTML=login?'LOG IN <span>↗</span>':'CREATE ACCOUNT <span>↗</span>';
     setMessage('');form.reset();(login?emailInput:nicknameInput||emailInput).focus();
   }
   function showAuthButtons(session){
     const signed=Boolean(session?.user);
     $$('[data-open-auth="login"]').forEach(b=>{b.textContent=signed?'ACCOUNT':'LOG IN';b.dataset.openAuth=signed?'account':'login';});
-    $$('[data-open-auth="register"]').forEach(b=>{b.textContent=signed?'OPEN DASHBOARD':'PLAY NOW â†—';b.dataset.openAuth=signed?'dashboard':'register';});
+    $$('[data-open-auth="register"]').forEach(b=>{b.textContent=signed?'OPEN DASHBOARD':'PLAY NOW ↗';b.dataset.openAuth=signed?'dashboard':'register';});
   }
   function roleBadgeMarkup(role){
-    const config={server_leader:{label:'SERVER LEADER',icon:'â™›',cls:'role-leader'},staff:{label:'STAFF',icon:'â¬Ÿ',cls:'role-staff'},moderator:{label:'MODERATOR',icon:'â¬Ÿ',cls:'role-staff'},support:{label:'SUPPORT',icon:'â¬Ÿ',cls:'role-staff'},member:{label:'MEMBER',icon:'âœ“',cls:'role-member'}};
+    const config={server_leader:{label:'SERVER LEADER',icon:'♛',cls:'role-leader'},staff:{label:'STAFF',icon:'⬟',cls:'role-staff'},moderator:{label:'MODERATOR',icon:'⬟',cls:'role-staff'},support:{label:'SUPPORT',icon:'⬟',cls:'role-staff'},member:{label:'MEMBER',icon:'✓',cls:'role-member'}};
     const item=config[role]||config.member;
     return `<span class="role-badge ${item.cls}"><span class="role-badge-icon">${item.icon}</span><span>${item.label}</span></span>`;
   }
+  const profileBootstrapByUser=new Map();
   async function syncAuthenticatedProfile(user){
     if(!supabaseClient||!user)return;
+    if(profileBootstrapByUser.has(user.id)) return profileBootstrapByUser.get(user.id);
+    const bootstrap=(async()=>{
     const meta=user.user_metadata||{};
     const identity=(user.identities||[]).find(item=>item.provider==='discord');
     const discord=identity?.identity_data||{};
@@ -46,9 +49,12 @@
       const safeBase=fallback.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,12)||'player';
       const username=`${safeBase}_${user.id.replace(/-/g,'').slice(0,5)}`.slice(0,16);
       const avatar=meta.avatar_url||meta.picture||discord.avatar_url||discord.picture||null;
-      const {error}=await supabaseClient.from('profiles').insert({id:user.id,username,display_name:fallback.slice(0,24),avatar_url:avatar});
+      const {error}=await supabaseClient.from('profiles').insert({id:user.id,username,nickname:username,display_name:fallback.slice(0,24),avatar_url:avatar});
       if(error)throw error;
     }
+    })();
+    profileBootstrapByUser.set(user.id,bootstrap);
+    try{return await bootstrap;}catch(error){profileBootstrapByUser.delete(user.id);throw error;}
   }
   async function loadMyRole(user){
     currentRole='member';
@@ -87,9 +93,9 @@
       $('#dashEmail').textContent=user.email||'DISCORD ACCOUNT';
       $('#profileEmail').textContent=user.email||'Email not shared by Discord';
       const discordId=discordData.sub||discordData.id||discordIdentity?.id||meta.provider_id||'';
-      const discordLabel=$('#discordIdentity'); if(discordLabel)discordLabel.textContent=discordIdentity?`DISCORD CONNECTED${discordId?' Â· ID '+discordId:''}`:'Signed-in account';
+      const discordLabel=$('#discordIdentity'); if(discordLabel)discordLabel.textContent=discordIdentity?`DISCORD CONNECTED${discordId?' · ID '+discordId:''}`:'Signed-in account';
       const rankCard=$('.dash-rank-card strong'); if(rankCard) rankCard.textContent=meta.rank||'UNRANKED';
-      const partyOwner=$('#partyOwner'); if(partyOwner) partyOwner.textContent=nick+' Â· Party leader';
+      const partyOwner=$('#partyOwner'); if(partyOwner) partyOwner.textContent=nick+' · Party leader';
       document.body.classList.add('is-authenticated');
       showView('overview');
       syncAuthenticatedProfile(user).then(async()=>{
@@ -134,7 +140,7 @@
   }
   $('#discordLoginButton')?.addEventListener('click',async()=>{
     if(!supabaseClient){setMessage('Supabase is not available. Refresh and try again.',true);return;}
-    const button=$('#discordLoginButton');button.disabled=true;button.textContent='CONNECTING TO DISCORDâ€¦';
+    const button=$('#discordLoginButton');button.disabled=true;button.textContent='CONNECTING TO DISCORD…';
     try{const {error}=await supabaseClient.auth.signInWithOAuth({provider:'discord',options:{redirectTo:window.location.origin+window.location.pathname}});if(error)throw error;}
     catch(error){setMessage(error.message||'Discord sign-in failed.',true);button.disabled=false;button.textContent='CONTINUE WITH DISCORD';}
   });
@@ -147,10 +153,10 @@
   modal.addEventListener('click',e=>{if(e.target===modal)closeModal();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal();});
   form.addEventListener('submit',async e=>{
-    e.preventDefault();if(!supabaseClient){setMessage('Supabase Ñ…Ð¾Ð»Ð±Ð¾Ð»Ñ‚ Ð°Ñ‡Ð°Ð°Ð»Ð°Ð³Ð´ÑÐ°Ð½Ð³Ò¯Ð¹. Refresh Ñ…Ð¸Ð¹Ð³ÑÑÐ´ Ð´Ð°Ñ…Ð¸Ð½ Ð¾Ñ€Ð¾Ð»Ð´Ð¾Ð½Ð¾ ÑƒÑƒ.',true);return;}
+    e.preventDefault();if(!supabaseClient){setMessage('Supabase холболт ачаалагдсангүй. Refresh хийгээд дахин оролдоно уу.',true);return;}
     const email=emailInput.value.trim(),password=passwordInput.value,nickname=nicknameInput?.value.trim()||'';
     if(authMode==='register'&&nickname.length<3){setMessage('Nickname must be at least 3 characters.',true);nicknameInput?.focus();return;}
-    submitButton.disabled=true;submitButton.textContent=authMode==='login'?'LOGGING INâ€¦':'CREATING ACCOUNTâ€¦';setMessage('Connecting securely to Supabaseâ€¦');
+    submitButton.disabled=true;submitButton.textContent=authMode==='login'?'LOGGING IN…':'CREATING ACCOUNT…';setMessage('Connecting securely to Supabase…');
     try{
       if(authMode==='register'){
         const {data,error}=await supabaseClient.auth.signUp({email,password,options:{data:{nickname,username:nickname,display_name:nickname}}});
@@ -162,7 +168,7 @@
         showDashboard(data.user);setMessage('Login successful. Welcome back!');setTimeout(closeModal,450);
       }
     }catch(err){console.error('RE:STRIKE auth error:',err);setMessage(err.message||'Authentication failed. Please try again.',true);}
-    finally{submitButton.disabled=false;submitButton.innerHTML=authMode==='login'?'LOG IN <span>â†—</span>':'CREATE ACCOUNT <span>â†—</span>';}
+    finally{submitButton.disabled=false;submitButton.innerHTML=authMode==='login'?'LOG IN <span>↗</span>':'CREATE ACCOUNT <span>↗</span>';}
   });
   async function getProfiles(ids){
     const unique=[...new Set((ids||[]).filter(Boolean))];
@@ -174,7 +180,7 @@
   async function loadMemberList(search=''){
     const list=$('#memberList'); if(!list||!supabaseClient||!currentUser)return;
     if(currentRole!=='server_leader'){list.innerHTML='';return;}
-    setSocialMessage('#memberListMessage','Loading membersâ€¦');
+    setSocialMessage('#memberListMessage','Loading members…');
     let query=supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country').order('display_name',{ascending:true}).limit(200);
     const term=search.trim(); if(term) query=query.or(`username.ilike.%${term}%,display_name.ilike.%${term}%`);
     const {data:members,error}=await query; if(error)throw error;
@@ -214,8 +220,8 @@
       if(party){const {data:members,error:membersError}=await supabaseClient.from('party_members').select('user_id,member_role,joined_at').eq('party_id',party.id).order('joined_at');if(membersError)throw membersError;const profiles=await getProfiles((members||[]).map(m=>m.user_id));const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));currentParty={...party,members:members||[],profiles:byId};}
     }
     const slots=$('#partySlots');
-    if(!currentParty){$('#partyStatus').textContent='SOLO';slots.innerHTML=`<div class="party-slot"><b>01</b><span>${escapeHtml(currentUser.user_metadata?.nickname||currentUser.email||'You')} Â· You</span><em>READY</em></div>${[2,3,4,5].map(n=>`<div class="party-slot"><b>0${n}</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('')}`;$('#createPartyButton').hidden=false;$('#leavePartyButton').hidden=true;setSocialMessage('#partyMessage','You are not in a party. Create one and invite up to 4 friends.');$('#partyChatMessages').innerHTML='<p class="dash-note">Join a party to use chat.</p>';}
-    else{const leader=currentParty.leader_id===currentUser.id;$('#partyStatus').textContent=`${currentParty.members.length}/5 PLAYERS`;slots.innerHTML=currentParty.members.map((m,i)=>{const p=currentParty.profiles[m.user_id];return `<div class="party-slot"><b>0${i+1}</b><span>${escapeHtml(playerLabel(p))}${m.user_id===currentUser.id?' Â· You':''}</span><em>${m.member_role==='leader'?'LEADER':'MEMBER'}</em></div>`;}).join('')+Array.from({length:5-currentParty.members.length},(_,i)=>`<div class="party-slot"><b>0${currentParty.members.length+i+1}</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('');$('#createPartyButton').hidden=true;$('#leavePartyButton').hidden=false;setSocialMessage('#partyMessage',leader?'You are the party leader. Invite friends to fill your squad.':'You are in this party. Only the leader can invite players.');await loadPartyChat();}
+    if(!currentParty){$('#partyStatus').textContent='SOLO';slots.innerHTML=`<div class="party-slot"><b>01</b><span>${escapeHtml(currentUser.user_metadata?.nickname||currentUser.email||'You')} · You</span><em>READY</em></div>${[2,3,4,5].map(n=>`<div class="party-slot"><b>0${n}</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('')}`;$('#createPartyButton').hidden=false;$('#leavePartyButton').hidden=true;setSocialMessage('#partyMessage','You are not in a party. Create one and invite up to 4 friends.');$('#partyChatMessages').innerHTML='<p class="dash-note">Join a party to use chat.</p>';}
+    else{const leader=currentParty.leader_id===currentUser.id;$('#partyStatus').textContent=`${currentParty.members.length}/5 PLAYERS`;slots.innerHTML=currentParty.members.map((m,i)=>{const p=currentParty.profiles[m.user_id];return `<div class="party-slot"><b>0${i+1}</b><span>${escapeHtml(playerLabel(p))}${m.user_id===currentUser.id?' · You':''}</span><em>${m.member_role==='leader'?'LEADER':'MEMBER'}</em></div>`;}).join('')+Array.from({length:5-currentParty.members.length},(_,i)=>`<div class="party-slot"><b>0${currentParty.members.length+i+1}</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('');$('#createPartyButton').hidden=true;$('#leavePartyButton').hidden=false;setSocialMessage('#partyMessage',leader?'You are the party leader. Invite friends to fill your squad.':'You are in this party. Only the leader can invite players.');await loadPartyChat();}
     await loadPartyInvites();
   }
   async function loadPartyInvites(){
@@ -230,8 +236,8 @@
   async function loadLeaderboard(){
     const body=$('#leaderboardRows'), status=$('#leaderboardMessage');
     if(!body||!supabaseClient)return;
-    if(status)status.textContent='Loading global rankingsâ€¦';
-    body.innerHTML='<tr><td colspan="5">Loading leaderboardâ€¦</td></tr>';
+    if(status)status.textContent='Loading global rankings…';
+    body.innerHTML='<tr><td colspan="5">Loading leaderboard…</td></tr>';
     try{
       const {data,error}=await supabaseClient.from('profiles')
         .select('id,username,display_name,avatar_url,elo,rank,country')
@@ -249,10 +255,10 @@
         return `<tr class="${currentUser&&p.id===currentUser.id?'is-current-player':''}">
           <td class="leaderboard-position">${i+1}</td>
           <td><span class="leaderboard-player"><span class="leaderboard-avatar">${escapeHtml(name.slice(0,1).toUpperCase())}</span><strong>${escapeHtml(name)}${currentUser&&p.id===currentUser.id?' (YOU)':''}</strong></span></td>
-          <td>${escapeHtml(rank)}</td><td class="leaderboard-elo">${elo.toLocaleString()}</td><td>${escapeHtml(p.country||'â€”')}</td>
+          <td>${escapeHtml(rank)}</td><td class="leaderboard-elo">${elo.toLocaleString()}</td><td>${escapeHtml(p.country||'—')}</td>
         </tr>`;
       }).join('');
-      if(status)status.textContent=`Showing ${players.length} players Â· sorted by ELO`;
+      if(status)status.textContent=`Showing ${players.length} players · sorted by ELO`;
     }catch(err){
       console.error('Leaderboard load:',err);
       body.innerHTML=`<tr><td colspan="5">Could not load rankings: ${escapeHtml(err.message||'Unknown error')}</td></tr>`;
@@ -275,7 +281,7 @@
   async function loadNotifications(){
     if(!supabaseClient||!currentUser)return;
     const list=$('#notificationsList'),message=$('#notificationsMessage');
-    if(message)message.textContent='Loading notificationsâ€¦';
+    if(message)message.textContent='Loading notifications…';
     const {data,error}=await supabaseClient.from('user_notifications').select('id,user_id,actor_id,notification_type,title,body,data,read_at,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(50);
     if(error){if(message)message.textContent=`Could not load notifications: ${error.message}`;return;}
     const rows=data||[];
@@ -284,9 +290,9 @@
     rows.forEach(x=>{x.actor_name=actorById[x.actor_id]||'A player';});
     const unread=rows.filter(x=>!x.read_at).length,badge=$('#notificationBadge');
     if(badge){badge.textContent=unread>99?'99+':String(unread);badge.hidden=unread===0;}
-    if(message)message.textContent=rows.length?`${unread} unread Â· ${rows.length} recent`:'You have no notifications yet.';
+    if(message)message.textContent=rows.length?`${unread} unread · ${rows.length} recent`:'You have no notifications yet.';
     if(!list)return;
-    list.innerHTML=rows.length?rows.map(row=>`<article class="notification-row ${row.read_at?'is-read':'is-unread'}" data-notification-id="${escapeHtml(row.id)}"><div class="notification-icon">${row.notification_type==='elo_change'?'ELO':row.notification_type.startsWith('friend')?'â™§':row.notification_type==='party_invite'?'â™Ÿ':'âœ¦'}</div><div class="notification-copy"><strong>${escapeHtml(row.title||'RE:STRIKE update')}</strong><p>${escapeHtml(notificationText(row))}</p><small>${new Date(row.created_at).toLocaleString()}</small></div><div class="notification-row-actions">${row.read_at?'':'<button class="btn btn-ghost social-small" data-notification-read>MARK READ</button>'}<button class="btn btn-ghost social-small" data-notification-delete aria-label="Delete notification">Ã—</button></div></article>`).join(''):'<p class="dash-note">You have no notifications yet.</p>';
+    list.innerHTML=rows.length?rows.map(row=>`<article class="notification-row ${row.read_at?'is-read':'is-unread'}" data-notification-id="${escapeHtml(row.id)}"><div class="notification-icon">${row.notification_type==='elo_change'?'ELO':row.notification_type.startsWith('friend')?'♧':row.notification_type==='party_invite'?'♟':'✦'}</div><div class="notification-copy"><strong>${escapeHtml(row.title||'RE:STRIKE update')}</strong><p>${escapeHtml(notificationText(row))}</p><small>${new Date(row.created_at).toLocaleString()}</small></div><div class="notification-row-actions">${row.read_at?'':'<button class="btn btn-ghost social-small" data-notification-read>MARK READ</button>'}<button class="btn btn-ghost social-small" data-notification-delete aria-label="Delete notification">×</button></div></article>`).join(''):'<p class="dash-note">You have no notifications yet.</p>';
   }
   $('#refreshNotifications')?.addEventListener('click',()=>loadNotifications().catch(console.error));
   $('#markAllNotificationsRead')?.addEventListener('click',async()=>{if(!currentUser)return;const {error}=await supabaseClient.from('user_notifications').update({read_at:new Date().toISOString()}).eq('user_id',currentUser.id).is('read_at',null);if(error){alert(error.message);return;}await loadNotifications();});
@@ -299,7 +305,7 @@
   // Refresh while the dashboard is open; RLS restricts every query to the signed-in user.
   setInterval(()=>{if(currentUser)loadNotifications().catch(()=>{});},30000);
   async function loadSocialData(){if(!supabaseClient||!currentUser)return;try{await Promise.all([loadFriends(),loadParty()]);}catch(e){console.error(e);setSocialMessage('#partyMessage',e.message||'Could not load social data.',true);setSocialMessage('#friendsMessage',e.message||'Could not load friends.',true);}}
-  $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searchingâ€¦</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>(r.user_low===p.id||r.user_high===p.id));const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="social-avatar">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p.rank||'UNRANKED')} Â· ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
+  $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searching…</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>(r.user_low===p.id||r.user_high===p.id));const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="social-avatar">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p.rank||'UNRANKED')} · ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
   $('#friendSearchResults')?.addEventListener('click',async e=>{const b=e.target.closest('[data-add-friend]');if(!b)return;try{const other=b.dataset.addFriend;if(!currentUser||other===currentUser.id)throw new Error('You cannot add yourself.');const low=currentUser.id<other?currentUser.id:other,high=currentUser.id<other?other:currentUser.id;const {data:prior,error:checkError}=await supabaseClient.from('user_friendships').select('id,status').eq('user_low',low).eq('user_high',high).maybeSingle();if(checkError)throw checkError;if(prior)throw new Error(prior.status==='accepted'?'You are already friends.':'A request already exists for this player.');const {error}=await supabaseClient.from('user_friendships').insert({user_low:low,user_high:high,requested_by:currentUser.id,status:'pending'});if(error)throw error;b.disabled=true;b.textContent='REQUEST SENT';await loadFriends();}catch(err){alert(err.message);}});
   $('#friendRequestsList')?.addEventListener('click',async e=>{
     const accept=e.target.closest('[data-accept-friend]');
@@ -331,11 +337,12 @@
       const {data:duplicate,error:checkError}=await supabaseClient.from('profiles').select('id').ilike('username',username).neq('id',currentUser.id).limit(1);
       if(checkError)throw checkError;
       if(duplicate?.length)throw new Error('That FACEIT name is already taken. Choose another one.');
-      const {data:updated,error}=await supabaseClient.from('profiles').update({username,display_name:displayName,updated_at:new Date().toISOString()}).eq('id',currentUser.id).select('id,username,display_name').maybeSingle();
+      const {data:updated,error}=await supabaseClient.from('profiles').update({username,nickname:username,display_name:displayName,updated_at:new Date().toISOString()}).eq('id',currentUser.id).select('id,username,display_name').maybeSingle();
       if(error)throw error;
       if(!updated)throw new Error('Profile was not updated. Check the profiles table UPDATE policy for the signed-in user.');
       $('#profileNickname').textContent=updated.display_name||displayName;
       $('#dashNickname').textContent=(updated.display_name||displayName).toUpperCase();
+      const partyOwner=$('#partyOwner'); if(partyOwner && (!currentParty || currentParty.leader_id===currentUser.id)) partyOwner.textContent=(updated.display_name||displayName)+' · Party leader';
       $('#faceitNameInput').value=updated.username;
       $('#displayNameInput').value=updated.display_name;
       setSocialMessage('#profileEditMessage','Profile saved successfully. Your Discord account remains linked.');
@@ -344,10 +351,29 @@
     finally{save.disabled=false;save.textContent='SAVE PROFILE';}
   });
   const dashSidebar=$('#dashSidebar'),dashBackdrop=$('#dashSidebarBackdrop'),dashMenuToggle=$('#dashMenuToggle');
-  const closeDashMenu=()=>{dashSidebar?.classList.remove('is-open');dashBackdrop?.classList.remove('is-open');dashMenuToggle?.setAttribute('aria-expanded','false');};
-  dashMenuToggle?.addEventListener('click',()=>{const open=!dashSidebar?.classList.contains('is-open');dashSidebar?.classList.toggle('is-open',open);dashBackdrop?.classList.toggle('is-open',open);dashMenuToggle.setAttribute('aria-expanded',String(open));});
+  const closeDashMenu=()=>{
+    dashSidebar?.classList.remove('is-open');
+    dashBackdrop?.classList.remove('is-open');
+    dashBackdrop?.setAttribute('aria-hidden','true');
+    dashMenuToggle?.setAttribute('aria-expanded','false');
+    dashMenuToggle?.setAttribute('aria-label','Open player menu');
+    document.body.classList.remove('dashboard-menu-open');
+  };
+  const openDashMenu=()=>{
+    dashSidebar?.classList.add('is-open');
+    dashBackdrop?.classList.add('is-open');
+    dashBackdrop?.setAttribute('aria-hidden','false');
+    dashMenuToggle?.setAttribute('aria-expanded','true');
+    dashMenuToggle?.setAttribute('aria-label','Close player menu');
+    document.body.classList.add('dashboard-menu-open');
+  };
+  dashMenuToggle?.addEventListener('click',()=>{
+    if(dashSidebar?.classList.contains('is-open')) closeDashMenu();
+    else openDashMenu();
+  });
   dashBackdrop?.addEventListener('click',closeDashMenu);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDashMenu();});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape')closeDashMenu();});
+  window.addEventListener('resize',()=>{if(window.innerWidth>760)closeDashMenu();});
   $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.dashView==='lobby' && $('#matchLobbyNav')?.hidden)return;showView(b.dataset.dashView);closeDashMenu();if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();if(b.dataset.dashView==='notifications')loadNotifications().catch(e=>console.error(e));}));
   $('#refreshLeaderboard')?.addEventListener('click',loadLeaderboard);
   $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goView)));
@@ -679,8 +705,8 @@
       Object.keys(dict).filter(k=>k.length>=6&&(k.endsWith(' ')||k.startsWith(' '))).sort((a,b)=>b.length-a.length).forEach(k=>{if(partial.includes(k))partial=partial.split(k).join(dict[k]);});
       if(partial!==raw)return partial;
       // Translate simple dynamic count/status strings without disturbing numbers.
-      if(lang==='ru'&&/^Showing \d+ registered members\.$/.test(trimmed))return trimmed.replace(/^Showing (\d+) registered members\.$/,'ÐŸÐ¾ÐºÐ°Ð·Ð°Ð½Ð¾ $1 Ð·Ð°Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð½Ñ‹Ñ… ÑƒÑ‡Ð°ÑÑ‚Ð½Ð¸ÐºÐ¾Ð².');
-      if(lang==='tr'&&/^Showing \d+ registered members\.$/.test(trimmed))return trimmed.replace(/^Showing (\d+) registered members\.$/,'$1 kayÄ±tlÄ± Ã¼ye gÃ¶steriliyor.');
+      if(lang==='ru'&&/^Showing \d+ registered members\.$/.test(trimmed))return trimmed.replace(/^Showing (\d+) registered members\.$/,'Показано $1 зарегистрированных участников.');
+      if(lang==='tr'&&/^Showing \d+ registered members\.$/.test(trimmed))return trimmed.replace(/^Showing (\d+) registered members\.$/,'$1 kayıtlı üye gösteriliyor.');
       return raw;
     };
     const walk=()=>{
@@ -709,17 +735,34 @@
     languageSelect.value=['en','ru','tr'].includes(savedLanguage)?savedLanguage:'en';
     document.documentElement.lang=languageSelect.value;
     applyLanguage(languageSelect.value);
-    let languageObserverTimer;
-    const languageObserver=new MutationObserver(()=>{
-      clearTimeout(languageObserverTimer);
-      languageObserverTimer=setTimeout(()=>applyLanguage(languageSelect.value),30);
+    // Apply language on selection and once to newly rendered dynamic content.
+    const languageObserver=new MutationObserver(records=>{
+      const added=records.some(record=>record.addedNodes && record.addedNodes.length);
+      if(added) applyLanguage(languageSelect.value);
     });
-    languageObserver.observe(document.body,{childList:true,subtree:true,characterData:true});
+    languageObserver.observe(document.body,{childList:true,subtree:true});
     languageSelect.addEventListener('change',()=>{
-      localStorage.setItem('rs-faceit-language',languageSelect.value);
-      document.documentElement.lang=languageSelect.value;
-      applyLanguage(languageSelect.value);
+      const lang=['en','ru','tr'].includes(languageSelect.value)?languageSelect.value:'en';
+      localStorage.setItem('rs-faceit-language',lang);
+      document.documentElement.lang=lang;
+      applyLanguage(lang);
     });
   }
-  if(mobileMenu&&mainNav){mobileMenu.addEventListener('click',()=>{const open=mainNav.classList.toggle('open');mobileMenu.setAttribute('aria-expanded',String(open));});$$('a',mainNav).forEach(a=>a.addEventListener('click',()=>{mainNav.classList.remove('open');mobileMenu.setAttribute('aria-expanded','false');}));}
+  // Public-site mobile navigation.
+  if(mobileMenu && mainNav){
+    const closePublicMenu=()=>{
+      mainNav.classList.remove('open');
+      mobileMenu.setAttribute('aria-expanded','false');
+    };
+    mobileMenu.addEventListener('click',()=>{
+      const open=!mainNav.classList.contains('open');
+      mainNav.classList.toggle('open',open);
+      mobileMenu.setAttribute('aria-expanded',String(open));
+    });
+    $$('a',mainNav).forEach(a=>a.addEventListener('click',closePublicMenu));
+    document.addEventListener('click',event=>{
+      if(!mainNav.contains(event.target) && !mobileMenu.contains(event.target)) closePublicMenu();
+    });
+    document.addEventListener('keydown',event=>{if(event.key==='Escape')closePublicMenu();});
+  }
 })();
