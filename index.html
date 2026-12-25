@@ -66,7 +66,7 @@
 
   <main id="home">
     <section class="hero">
-      <img class="hero-image" src="assets/maps/mirage.webp" alt="" width="1200" height="675">
+      <img class="hero-image" src="mirage.webp" alt="" width="1200" height="675">
       <div class="hero-copy">
         <h1>PROVE<br>YOUR <em>SKILL.</em></h1>
         <p>Queue up. Face the best. Climb the ranks.<br>Every match is a chance to make your mark.</p>
@@ -117,7 +117,7 @@
       <button class="dash-nav active" data-dash-view="overview"><svg><use href="#i-home"/></svg><span>Overview</span></button>
       <button class="dash-nav" data-dash-view="play"><svg><use href="#i-play"/></svg><span>Play 5v5</span></button>
       <button class="dash-nav nav-live" data-dash-view="lobby" id="matchLobbyNav" hidden><svg><use href="#i-room"/></svg><span>Match Room</span></button>
-      <button class="dash-nav" data-dash-view="party"><svg><use href="#i-party"/></svg><span>Party / Lobby</span></button>
+      <button class="dash-nav" data-dash-view="party"><svg><use href="#i-party"/></svg><span>Party / Lobby</span><b class="notification-badge" data-invite-count hidden>0</b></button>
       <button class="dash-nav" data-dash-view="friends"><svg><use href="#i-friends"/></svg><span>Friends</span></button>
       <button class="dash-nav" data-dash-view="notifications"><svg><use href="#i-bell"/></svg><span>Notifications</span><b id="notificationBadge" class="notification-badge" data-notification-count hidden>0</b></button>
       <hr>
@@ -140,7 +140,7 @@
         <div class="overview-top">
           <div class="panel player-card" id="overviewCard"><p class="dash-note">Loading your profile…</p></div>
           <div class="play-cta">
-            <img src="assets/maps/dust2.webp" alt="" width="1199" height="805">
+            <img src="dust2.webp" alt="" width="1199" height="805">
             <div><h2>FIND A <em>MATCH</em></h2><p>5v5 competitive. Ten players, random teams.</p>
             <button class="btn btn-primary btn-large" type="button" data-go-view="play">PLAY 5V5 NOW</button></div>
             <small class="art-credit">Art: @shreyasfineart</small>
@@ -158,7 +158,7 @@
 
       <section class="dash-view" data-view="play" hidden>
         <div class="queue-card" id="queueCard" data-state="idle">
-          <img src="assets/maps/mirage.webp" alt="" width="1200" height="675">
+          <img src="mirage.webp" alt="" width="1200" height="675">
           <div class="queue-info">
             <h2>STANDARD 5V5</h2>
             <p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p>
@@ -205,8 +205,10 @@
             <p class="dash-note" id="partyMessage" aria-live="polite">Party size limit: 5 players.</p>
           </div>
           <div class="panel">
-            <div class="panel-head"><h3>INVITE A FRIEND</h3></div><form id="partyInviteForm" class="social-form"><input id="partyInviteName" placeholder="Search by player nickname" aria-label="Search by player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEND INVITE</button></form>
-            <div class="panel-head"><h3>PENDING PARTY INVITES</h3></div><div id="partyInvitesList" class="social-list"><p class="dash-note">No pending invitations.</p></div>
+            <div class="panel-head"><h3>PENDING PARTY INVITES</h3></div><p class="dash-note" id="partyInvitesMessage" aria-live="polite"></p><div id="partyInvitesList" class="social-list"><p class="dash-note">No pending invitations.</p></div>
+            <div class="panel-head"><h3>INVITE PLAYERS</h3></div><form id="partyInviteForm" class="social-form" role="search"><input id="partyInviteName" type="search" placeholder="Player nickname" aria-label="Player nickname" autocomplete="off" maxlength="40"><button class="btn btn-primary" type="submit">SEARCH</button></form>
+            <p class="dash-note" id="partyInviteMessage" aria-live="polite"></p><div id="partyInviteResults" class="social-list"></div>
+            <div class="panel-head"><h3>SENT INVITATIONS</h3></div><div id="sentInvitesList" class="social-list"></div>
           </div>
           <div class="panel"><div class="panel-head"><h3>PARTY CHAT</h3></div><div id="partyChatMessages" class="social-chat"><p class="dash-note">Join a party to use chat.</p></div><form id="partyChatForm" class="social-form"><input id="partyChatInput" maxlength="1000" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form></div>
         </div>
@@ -282,7 +284,7 @@
 
     <nav class="tabbar" aria-label="Quick navigation">
       <button type="button" data-go-view="overview" class="active"><svg><use href="#i-home"/></svg><span>Overview</span></button>
-      <button type="button" data-go-view="party"><svg><use href="#i-party"/></svg><span>Party</span></button>
+      <button type="button" data-go-view="party"><svg><use href="#i-party"/></svg><span>Party</span><b class="notification-badge" data-invite-count hidden>0</b></button>
       <button type="button" data-go-view="play" class="tab-play"><svg><use href="#i-play"/></svg><span>Play</span></button>
       <button type="button" data-go-view="friends"><svg><use href="#i-friends"/></svg><span>Friends</span></button>
       <button type="button" data-go-view="profile"><svg><use href="#i-user"/></svg><span>Profile</span></button>
