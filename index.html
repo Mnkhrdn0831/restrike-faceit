@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f0f10" />
   <meta name="description" content="RE:STRIKE — community competitive arena. Queue up, compete, and climb the ranks." />
+  <!-- Lets phones add the site to the Home Screen and open it like an app -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RS-FACEIT">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <title>RS-FACEIT — Competitive Arena</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -139,6 +147,14 @@
       <h1 id="dashPageTitle" tabindex="-1">PLAYER OVERVIEW</h1>
 
       <section class="dash-view" data-view="overview">
+        <!-- Phone home page. Hidden on larger screens. -->
+        <div class="mobile-home" id="mobileHome">
+          <div class="mode-switch" role="group"><button type="button" data-home-mode="5v5" aria-pressed="true">5V5</button><button type="button" data-home-mode="1v1" aria-pressed="false">1V1</button></div>
+          <div id="homeHero"></div>
+          <div class="install-card" id="installCard" hidden><img src="icon-192.png" alt="" width="46" height="46"><div><strong>GET THE APP</strong><p id="installText"></p></div><button class="btn btn-primary social-small" type="button" id="installButton" hidden>INSTALL</button><button class="icon-button" type="button" id="installClose" aria-label="Close">×</button></div>
+          <div class="home-head"><h3>LAST MATCHES</h3><button class="link-button" type="button" id="homeAll">VIEW ALL</button></div>
+          <div id="homeMatches" class="game-list"></div>
+        </div>
         <div class="overview-top">
           <div class="panel player-card" id="overviewCard"><p class="dash-note">Loading your profile…</p></div>
           <div class="play-cta">
@@ -159,6 +175,7 @@
       </section>
 
       <section class="dash-view" data-view="play" hidden>
+        <div class="mode-switch phone-only" role="group"><button type="button" data-go-view="play" aria-pressed="true">5V5</button><button type="button" data-go-view="duel" aria-pressed="false">1V1</button></div>
         <div class="ban-notice" id="banNotice" role="status" hidden></div>
         <div class="queue-card" id="queueCard" data-state="idle">
           <img src="mirage.webp" alt="" width="1200" height="675">
@@ -176,15 +193,16 @@
         <ol class="flow"><li>Join queue</li><li>10 players accept</li><li>Captains ban maps</li><li>Play &amp; earn ELO</li></ol>
       </section>
 
-      <section class="dash-view" data-view="lobby" hidden>
+      <section class="dash-view" data-view="lobby" id="lobbyRoom" data-pane="room" hidden>
         <div class="room-head" id="roomHead"><p class="dash-note">Loading match…</p></div>
-        <section class="panel side-panel" id="roomSide" aria-live="polite" hidden></section>
-        <section class="panel code-panel" id="roomCode" hidden>
+        <div class="room-tabs" data-tabs="lobbyRoom" role="group"><button type="button" data-pane-tab="room" aria-pressed="true">MATCH</button><button type="button" data-pane-tab="chat" aria-pressed="false">CHAT<i class="tab-dot" hidden></i></button><button type="button" data-pane-tab="result" aria-pressed="false">RESULT</button></div>
+        <section class="panel side-panel" data-in="room" id="roomSide" aria-live="polite" hidden></section>
+        <section class="panel code-panel" data-in="room" id="roomCode" hidden>
           <h2>LOBBY CODE</h2><div class="code-value" id="roomCodeValue"></div>
           <form id="roomCodeForm" class="social-form" hidden><input id="roomCodeInput" maxlength="32" placeholder="Lobby code" aria-label="Lobby code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn btn-ghost" type="submit">SEND CODE</button></form>
           <p class="dash-note" id="roomCodeMessage" aria-live="polite"></p>
         </section>
-        <div class="room-grid">
+        <div class="room-grid" data-in="room">
           <div class="panel team-panel" id="roomTeam1"></div>
           <div class="room-centre">
             <div class="panel"><div class="panel-head"><h3 id="voteTitle">MAP VOTE</h3><span class="tag" id="voteTimer"></span></div>
@@ -193,7 +211,7 @@
           </div>
           <div class="panel team-panel" id="roomTeam2"></div>
         </div>
-        <section class="panel result-panel" id="resultPanel" hidden>
+        <section class="panel result-panel" data-in="result" id="resultPanel" hidden>
           <div class="panel-head"><h2>MATCH SCREENSHOT</h2><span class="tag" id="resultTimer" hidden></span></div>
           <div id="resultStatus"></div>
           <p id="resultMessage" aria-live="polite"></p>
@@ -206,26 +224,28 @@
           <p class="dash-note">8 matching answers confirm the result. No screenshot in time means a matchmaking ban.</p>
         </section>
         <div class="room-lower">
-          <div class="panel"><div class="panel-head"><h3>MATCH CHAT</h3></div><div id="matchChatMessages" class="social-chat"></div>
+          <div class="panel" data-in="chat"><div class="panel-head"><h3>MATCH CHAT</h3></div><div id="matchChatMessages" class="social-chat"></div>
             <form id="matchChatForm" class="social-form"><input id="matchChatInput" maxlength="500" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form></div>
-          <div class="panel"><div class="panel-head"><h3>LOBBY INFORMATION</h3></div><dl class="info-list" id="roomInfo"></dl></div>
+          <div class="panel" data-in="room"><div class="panel-head"><h3>LOBBY INFORMATION</h3></div><dl class="info-list" id="roomInfo"></dl></div>
         </div>
       </section>
 
       <section class="dash-view" data-view="duel" hidden>
+        <div class="mode-switch phone-only" role="group"><button type="button" data-go-view="play" aria-pressed="false">5V5</button><button type="button" data-go-view="duel" aria-pressed="true">1V1</button></div>
         <p class="ban-notice" id="duelMissing" hidden>1v1 duels are not installed yet. The site owner needs to run duel.sql.</p>
-        <div id="duelRoom" hidden>
+        <div id="duelRoom" data-pane="room" hidden>
           <div class="room-head versus" id="duelHead"></div>
           <p class="dash-note" id="duelRoomMessage" aria-live="polite"></p>
-          <section class="panel side-panel" id="duelSide" aria-live="polite" hidden></section>
-          <section class="panel code-panel" id="duelCode" hidden>
+          <div class="room-tabs" data-tabs="duelRoom" role="group"><button type="button" data-pane-tab="room" aria-pressed="true">MATCH</button><button type="button" data-pane-tab="chat" aria-pressed="false">CHAT<i class="tab-dot" hidden></i></button><button type="button" data-pane-tab="result" aria-pressed="false">RESULT</button></div>
+          <section class="panel side-panel" data-in="room" id="duelSide" aria-live="polite" hidden></section>
+          <section class="panel code-panel" data-in="room" id="duelCode" hidden>
             <h2>LOBBY CODE</h2><div class="code-value" id="duelCodeValue"></div>
             <form id="duelCodeForm" class="social-form"><input id="duelCodeInput" maxlength="32" placeholder="Lobby code" aria-label="Lobby code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn btn-ghost" type="submit">SEND CODE</button></form>
           </section>
-          <section class="panel duel-gap" id="duelChatPanel" hidden><div class="panel-head"><h3>DUEL CHAT</h3></div><div id="duelChat" class="social-chat"></div>
+          <section class="panel duel-gap" data-in="chat" id="duelChatPanel" hidden><div class="panel-head"><h3>DUEL CHAT</h3></div><div id="duelChat" class="social-chat"></div>
             <form id="duelChatForm" class="social-form"><input id="duelChatInput" maxlength="300" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form><p class="dash-note" id="duelChatMessage" aria-live="polite"></p></section>
-          <section class="panel duel-gap" id="duelVeto"><div class="panel-head"><h3>MAP VETO</h3><span class="tag" id="duelVetoTimer" hidden></span></div><p class="dash-note" id="duelVetoText" aria-live="polite"></p><div class="map-grid" id="duelMaps"></div></section>
-          <section class="panel result-panel duel-gap" id="duelResult" hidden>
+          <section class="panel duel-gap" data-in="room" id="duelVeto"><div class="panel-head"><h3>MAP VETO</h3><span class="tag" id="duelVetoTimer" hidden></span></div><p class="dash-note" id="duelVetoText" aria-live="polite"></p><div class="map-grid" id="duelMaps"></div></section>
+          <section class="panel result-panel duel-gap" data-in="result" id="duelResult" hidden>
             <div class="panel-head"><h2>DUEL RESULT</h2><span class="tag" id="duelResultTimer" hidden></span></div>
             <div id="duelOutcome"></div><p id="duelResultText" aria-live="polite"></p>
             <form id="duelResultForm" hidden>
@@ -333,7 +353,7 @@
       <section class="dash-view" data-view="tournaments" hidden><div class="panel empty-page"><svg><use href="#i-cup"/></svg><strong>TOURNAMENTS COMING SOON</strong><p>Upcoming brackets and registrations will appear here.</p></div></section>
       <section class="dash-view" data-view="achievements" hidden><div class="panel empty-page"><svg><use href="#i-medal"/></svg><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
       <section class="dash-view" data-view="chat" hidden><div class="panel empty-page"><svg><use href="#i-chat"/></svg><strong>GLOBAL CHAT IS NOT CONNECTED</strong><p>Party chat and match chat are available in your party and match room.</p></div></section>
-      <section class="dash-view" data-view="settings" hidden><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><p class="dash-note">English · Русский · Türkçe</p><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
+      <section class="dash-view" data-view="settings" hidden><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><div class="language-buttons"><button type="button" class="btn btn-ghost" data-language="en">English</button><button type="button" class="btn btn-ghost" data-language="ru">Русский</button><button type="button" class="btn btn-ghost" data-language="tr">Türkçe</button></div><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
       <section class="dash-view" data-view="admin" hidden>
         <div id="staffTools" hidden>
           <p class="dash-note" id="staffMessage" aria-live="polite"></p>
@@ -350,10 +370,10 @@
     </section>
 
     <nav class="tabbar" aria-label="Quick navigation">
-      <button type="button" data-go-view="overview" class="active"><svg><use href="#i-home"/></svg><span>Overview</span></button>
-      <button type="button" data-go-view="party"><svg><use href="#i-party"/></svg><span>Party</span><b class="notification-badge" data-invite-count hidden>0</b></button>
+      <button type="button" data-go-view="overview" class="active"><svg><use href="#i-home"/></svg><span>Home</span></button>
+      <button type="button" data-go-view="duel" id="duelTab"><svg><use href="#i-duel"/></svg><span>Duel</span></button>
       <button type="button" data-go-view="play" class="tab-play"><svg><use href="#i-play"/></svg><span>Play</span></button>
-      <button type="button" data-go-view="friends"><svg><use href="#i-friends"/></svg><span>Friends</span></button>
+      <button type="button" data-go-view="party"><svg><use href="#i-party"/></svg><span>Party</span><b class="notification-badge" data-invite-count hidden>0</b></button>
       <button type="button" data-go-view="profile"><svg><use href="#i-user"/></svg><span>Profile</span></button>
     </nav>
   </main>
