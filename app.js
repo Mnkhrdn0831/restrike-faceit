@@ -300,13 +300,40 @@
   $('#dashLogout')?.addEventListener('click',signOut);
   // Matchmaking: the server selects the first 10 queued players, then randomizes
   // their teams. ELO is deliberately not used for queue selection or team balance.
-  let queuePollTimer=null, activeQueueMatchId=null, queueBusy=false;
+  let queuePollTimer=null, queueClockTimer=null, queueSearchStartedAt=null, activeQueueMatchId=null, queueBusy=false;
   const queueButton=$('#queueButton'), queueMessage=$('#queueMessage');
+  let cancelQueueButton=$('#cancelQueueButton');
+  if(!cancelQueueButton&&queueMessage){
+    cancelQueueButton=document.createElement('button');
+    cancelQueueButton.type='button';
+    cancelQueueButton.id='cancelQueueButton';
+    cancelQueueButton.className='btn btn-ghost';
+    cancelQueueButton.textContent='CANCEL SEARCH';
+    cancelQueueButton.hidden=true;
+    queueMessage.insertAdjacentElement('afterend',cancelQueueButton);
+  }
   function queueStatus(text,isError=false){
     if(queueMessage){queueMessage.textContent=text;queueMessage.classList.toggle('is-error',isError);}
   }
   function stopQueuePolling(){
     if(queuePollTimer){clearInterval(queuePollTimer);queuePollTimer=null;}
+    if(queueClockTimer){clearInterval(queueClockTimer);queueClockTimer=null;}
+  }
+  function queueElapsed(){
+    const seconds=Math.max(0,Math.floor((Date.now()-(queueSearchStartedAt||Date.now()))/1000));
+    const mm=String(Math.floor(seconds/60)).padStart(2,'0');
+    const ss=String(seconds%60).padStart(2,'0');
+    return `${mm}:${ss}`;
+  }
+  function showSearchingStatus(){
+    queueStatus(`SEARCHING FOR 10 PLAYERS â€¢ ${queueElapsed()}  |  The first 10 players are matched together; teams are randomized.`);
+    if(cancelQueueButton)cancelQueueButton.hidden=false;
+  }
+  function startQueueClock(){
+    queueSearchStartedAt=Date.now();
+    if(queueClockTimer)clearInterval(queueClockTimer);
+    showSearchingStatus();
+    queueClockTimer=setInterval(()=>{if(queueSearchStartedAt)showSearchingStatus();},1000);
   }
   function showMatchResponse(matchId){
     activeQueueMatchId=matchId;
@@ -319,10 +346,13 @@
       queueMessage.insertAdjacentElement('afterend',actions);
     }
     if(actions)actions.hidden=false;
+    if(cancelQueueButton)cancelQueueButton.hidden=true;
+    stopQueuePolling();
     queueStatus('MATCH FOUND! Review and accept the match. The lobby opens only after all 10 players accept.');
   }
   async function revealLiveMatch(matchId){
     stopQueuePolling();
+    if(cancelQueueButton)cancelQueueButton.hidden=true;
     activeQueueMatchId=matchId;
     const nav=$('#matchLobbyNav');
     if(nav){nav.hidden=false;nav.dataset.matchId=matchId;}
@@ -340,12 +370,13 @@
       if(entry.status==='searching'){
         activeQueueMatchId=null;
         const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;
-        queueStatus('Searching for 10 playersâ€¦ The first 10 players are matched together; teams are randomized.');
+        showSearchingStatus();
         return;
       }
       if(entry.status==='cancelled'){
         stopQueuePolling();
         const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;
+        if(cancelQueueButton)cancelQueueButton.hidden=true;
         activeQueueMatchId=null;
         queueStatus('The match was cancelled or you left the queue. Press JOIN QUEUE to search again.');
         if(queueButton){queueButton.disabled=false;queueButton.textContent='JOIN QUEUE â†—';}
@@ -366,6 +397,7 @@
         }
         if(entry.accepted){
           const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;
+          if(cancelQueueButton)cancelQueueButton.hidden=true;
           queueStatus('You accepted the match. Waiting for the other players to acceptâ€¦');
         }else{
           showMatchResponse(entry.match_id);
@@ -386,15 +418,39 @@
       const result=Array.isArray(data)?data[0]:data;
       if(result?.error)throw new Error(result.error);
       queueButton.textContent='IN QUEUE';
-      queueStatus('You joined the queue. Waiting for the first 10 playersâ€¦');
+      startQueueClock();
       await pollMatchmaking();
-      stopQueuePolling();
+      if(queuePollTimer)clearInterval(queuePollTimer);
       queuePollTimer=setInterval(pollMatchmaking,2500);
     }catch(error){
       console.error('Join queue failed:',error);
       queueStatus(`Could not join queue: ${error.message||'Please try again.'}`,true);
       queueButton.disabled=false;queueButton.textContent='JOIN QUEUE â†—';
     }finally{queueBusy=false;}
+  });
+  cancelQueueButton?.addEventListener('click',async()=>{
+    if(!currentUser||!supabaseClient||queueBusy)return;
+    queueBusy=true;
+    cancelQueueButton.disabled=true;
+    cancelQueueButton.textContent='CANCELLINGâ€¦';
+    try{
+      const {data,error}=await supabaseClient.rpc('cancel_matchmaking_queue');
+      if(error)throw error;
+      stopQueuePolling();
+      queueSearchStartedAt=null;
+      activeQueueMatchId=null;
+      const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;
+      cancelQueueButton.hidden=true;
+      queueStatus('Search cancelled. You can join the queue again whenever you are ready.');
+      if(queueButton){queueButton.disabled=false;queueButton.textContent='JOIN QUEUE â†—';}
+    }catch(error){
+      console.error('Cancel queue failed:',error);
+      queueStatus(`Could not cancel search: ${error.message||'Please try again.'}`,true);
+    }finally{
+      queueBusy=false;
+      cancelQueueButton.disabled=false;
+      cancelQueueButton.textContent='CANCEL SEARCH';
+    }
   });
   document.addEventListener('click',async e=>{
     const response=e.target.closest('[data-match-response]');
