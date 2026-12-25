@@ -842,7 +842,7 @@
   let roomId=null,roomRun=0,roomTimer=null,roomClock=null,room=null,votesInstalled=true,voteBusy=false,voteError='';
   function stopRoom(){roomRun++;clearTimeout(roomTimer);clearInterval(roomClock);roomTimer=roomClock=null;room=null;}
   function startRoom(){
-    stopRoom();voteError='';resetClaim();if($('#resultPanel'))$('#resultPanel').hidden=true;if($('#roomCode'))$('#roomCode').hidden=true;setSocialMessage('#roomCodeMessage','');
+    stopRoom();voteError='';resetClaim();if($('#resultPanel'))$('#resultPanel').hidden=true;if($('#roomCode'))$('#roomCode').hidden=true;if($('#roomSide'))$('#roomSide').hidden=true;setSocialMessage('#roomCodeMessage','');
     if(!roomId)return;
     ['#roomTeam1','#roomTeam2','#roomInfo','#matchChatMessages','[data-map-pool="room"]'].forEach(id=>setHtml(id,''));
     setHtml('#roomHead',note('Loading match…'));$('#voteMessage').textContent='';$('#voteTimer').textContent='';
@@ -880,6 +880,36 @@
   });
   const tellRoom=()=>room?.players.forEach(p=>{if(p.user_id!==currentUser?.id)tellPlayer(p.user_id);});
   const vetoLeft=()=>room?.veto?.turn?room.veto.until-Date.now():null;
+  // CT / T choice after the veto, for matches and duels (side-pick.sql).
+  let sidesInstalled=true,sideBusy=false;const finalSides={};
+  async function loadSide(id){
+    if(!sidesInstalled)return null;
+    if(finalSides[id])return finalSides[id];
+    const {data,error}=await supabaseClient.rpc('side_state',{p_id:id});
+    if(error){if(votesMissing(error))sidesInstalled=false;else console.error('Side choice:',error);return null;}
+    if(!data)return null;
+    const side={...data,until:Date.now()+Number(data.left)*1000};if(side.side1)finalSides[id]=side;
+    return side;
+  }
+  const sideOf=(side,team)=>side?.side1?(team===1?side.side1:side.side1==='CT'?'T':'CT'):null;
+  const sideBadge=(side,team)=>{const x=sideOf(side,team);return x?`<b class="side-badge side-${x.toLowerCase()}">${x}</b>`:'';};
+  function renderSide(box,side,id,names,live){
+    const el=$(box);if(!el)return;el.hidden=!side||!live;if(el.hidden)return;
+    const mine=side.picker===currentUser.id&&!side.side1;el.classList.toggle('is-my-turn',mine);
+    setHtml(el,side.side1?`<div class="side-result">${[1,2].map(t=>`<div>${sideBadge(side,t)}<strong class="user-text">${names[t-1]}</strong></div>`).join('')}</div>${side.auto?'<p class="dash-note">Time ran out, so the side was chosen at random.</p>':''}`
+      :`<div class="panel-head"><h3>CHOOSE SIDE</h3><span class="tag side-timer" data-until="${side.until}"></span></div>${mine?`<p class="side-turn">YOUR TURN: choose your starting side.</p><div class="side-choice"><button type="button" class="side-ct" data-side="CT" data-side-for="${escapeHtml(id)}"><b>CT</b><span>Counter-Terrorists</span></button><button type="button" class="side-t" data-side="T" data-side-for="${escapeHtml(id)}"><b>T</b><span>Terrorists</span></button></div>`:`<p class="dash-note"><strong class="user-text">${names[side.team-1]}</strong> <span>is choosing a side…</span></p>`}<p class="is-error side-error"></p>`);
+    tickSides();
+  }
+  function tickSides(){$$('.side-timer').forEach(t=>{t.textContent=clock(Number(t.dataset.until)-Date.now()+999);});}
+  setInterval(tickSides,500);
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-side]');if(!b||sideBusy)return;
+    const id=b.dataset.sideFor,box=b.closest('.side-panel'),buttons=$$('button',box);sideBusy=true;buttons.forEach(x=>x.disabled=true);
+    const {error}=await supabaseClient.rpc('pick_side',{p_id:id,p_side:b.dataset.side});sideBusy=false;
+    if(error){buttons.forEach(x=>x.disabled=false);const m=$('.side-error',box);if(m)m.textContent=error.message;}
+    if(box.id==='roomSide'){if(!error)tellRoom();await loadRoom();}
+    else{const d=duel?.duel;if(d&&!error)tellPlayer(d.player1===currentUser.id?d.player2:d.player1);duelLoading=false;await loadDuel();}
+  });
   const votesMissing=e=>['42P01','PGRST205','PGRST202','42883'].includes(e?.code);
   async function loadRoom(){
     const id=roomId,run=roomRun;if(!id||!currentUser)return;
@@ -902,10 +932,12 @@
       if(match.error||players.error)throw match.error||players.error;
       if(!match.data)throw new Error('Match not found.');
       if(votesMissing(votes.error))votesInstalled=false;
+      const side=veto&&match.data.map_name?await loadSide(id):null;
+      if(run!==roomRun)return;
       const rows=players.data||[],messages=(chat.data||[]).slice().reverse();
       const profiles=await getProfiles([...rows.map(x=>x.user_id),...messages.map(x=>x.sender_id)]);
       if(run!==roomRun)return;
-      room={match:match.data,veto,...outcome,players:rows,accepts:accepts.data||[],votes:votes.data||[],messages,people:Object.fromEntries(profiles.map(p=>[p.id,p])),
+      room={match:match.data,veto,side,...outcome,players:rows,accepts:accepts.data||[],votes:votes.data||[],messages,people:Object.fromEntries(profiles.map(p=>[p.id,p])),
         isPlayer:rows.some(x=>x.user_id===currentUser.id),voteLoadError:votes.error&&!votesMissing(votes.error)?votes.error.message:'',chatError:chat.error?.message||''};
       renderRoom();
       if(voteState().due)await settleVote();
@@ -913,7 +945,7 @@
       if(run!==roomRun)return;
       console.error('Match room load:',error);if(!room)setHtml('#roomHead',note(`Could not load match: ${error.message}`));
     }
-    if(run===roomRun&&!(room&&((isFinished(room.match)&&!(room.result?.deadline&&Date.parse(room.result.deadline)>Date.now()))||room.match.status==='cancelled')))roomTimer=setTimeout(loadRoom,room?.veto?.turn?2000:ROOM_POLL_MS);
+    if(run===roomRun&&!(room&&((isFinished(room.match)&&!(room.result?.deadline&&Date.parse(room.result.deadline)>Date.now()))||room.match.status==='cancelled')))roomTimer=setTimeout(loadRoom,room?.veto?.turn||(room?.side&&!room.side.side1)?2000:ROOM_POLL_MS);
   }
   function voteState(){
     const m=room.match,first=room.votes.length?Math.min(...room.votes.map(v=>Date.parse(v.created_at))):null;
@@ -948,7 +980,7 @@
     const scored=m.team1_score!=null&&m.team2_score!=null;
     const mean=teams.map(t=>t.length?t.reduce((n,p)=>n+elo(p),0)/t.length:null),rated=mean[0]!==null&&mean[1]!==null&&!finished&&m.status!=='cancelled';
     const stakes=i=>rated?`<small class="stakes"><b class="is-up">+${stake(mean[i],mean[1-i])}</b> <b class="is-down">−${stake(mean[1-i],mean[i])}</b> <span>ELO</span></small>`:'';
-    setHtml('#roomHead',`${map?mapImage(map):''}<div class="room-side"><span>TEAM 1</span><strong>${scored?m.team1_score:average(teams[0])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(0)}</div><div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'COMPETITIVE 5V5'}</h2>${finished||m.status==='cancelled'?'':`<p><span>TIME IN ROOM</span> <b id="roomElapsed">${clock(Date.now()-Date.parse(m.created_at))}</b></p>`}</div><div class="room-side"><span>TEAM 2</span><strong>${scored?m.team2_score:average(teams[1])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(1)}</div>`);
+    setHtml('#roomHead',`${map?mapImage(map):''}<div class="room-side"><span>TEAM 1${sideBadge(room.side,1)}</span><strong>${scored?m.team1_score:average(teams[0])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(0)}</div><div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'COMPETITIVE 5V5'}</h2>${finished||m.status==='cancelled'?'':`<p><span>TIME IN ROOM</span> <b id="roomElapsed">${clock(Date.now()-Date.parse(m.created_at))}</b></p>`}</div><div class="room-side"><span>TEAM 2${sideBadge(room.side,2)}</span><strong>${scored?m.team2_score:average(teams[1])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(1)}</div>`);
     teams.forEach((team,i)=>{
       const cap=room.veto?.[`captain${i+1}`],sorted=team.slice().sort((a,b)=>Number(b.user_id===cap)-Number(a.user_id===cap)||elo(b)-elo(a)||(a.user_id<b.user_id?-1:1));
       setHtml(`#roomTeam${i+1}`,`<div class="panel-head"><h3>TEAM ${i+1}</h3><span class="tag">${team.length}/5</span></div>`+sorted.map((p,n)=>{
@@ -968,6 +1000,7 @@
     setHtml(box,room.chatError?note(`Could not load chat: ${room.chatError}`):!room.isPlayer?note('Match chat is visible to players in this match.'):room.messages.length?room.messages.map(x=>`<div class="chat-line"><strong>${escapeHtml(playerLabel(people[x.sender_id]))}</strong><span>${escapeHtml(x.body)}</span><small>${new Date(x.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></div>`).join(''):note('No messages yet. Say hello to your match.'));
     if(atEnd)box.scrollTop=box.scrollHeight;
     $('#matchChatForm').hidden=!room.isPlayer;
+    renderSide('#roomSide',room.side,m.id,['TEAM 1','TEAM 2'],live);
     renderCode();
     renderResult();
     tickTimerOnly();
@@ -1195,6 +1228,7 @@
       (data.notify||[]).forEach(id=>{if(id!==currentUser.id)tellPlayer(id);});
       const d=data.duel,now=Date.now(),until=x=>x==null?null:now+Number(x)*1000;
       if(d)Object.assign(d,{acceptUntil:until(d.accept_left),turnUntil:until(d.turn_left),opensAt:until(d.result_open),resultUntil:until(d.result_left)});
+      if(d?.map){d.side=await loadSide(d.id);if(run!==duelRun||seq!==duelSeq)return;}
       const newRating=JSON.stringify(data.me)!==JSON.stringify(duel?.me);
       duel={...data,since:data.searching==null?null:at-Number(data.searching)*1000};
       const need=[d?.player1,d?.player2,...(data.history||[]).map(h=>h.opponent)].filter(x=>x&&!duelPeople[x]);
@@ -1243,12 +1277,13 @@
     const show=d&&d.status!=='accepting'&&d.status!=='cancelled';$('#duelRoom').hidden=!show;$('#duelHome').classList.toggle('is-compact',Boolean(show&&active));
     if(show){
       const live=d.status==='live',map=mapInfo(d.map),turnId=d.turn?(d.turn===1?d.player1:d.player2):null,mine=live&&turnId===me;
-      const side=(id,elo,other)=>`<div class="room-side"><span class="avatar avatar-l">${avatarInner(duelPeople[id])}</span>${nameLink(duelPeople[id]||{id})}<small>${elo} <span class="inline">1V1 ELO</span></small>${live?d.rated?`<small class="stakes"><b class="is-up">+${stake(elo,other)}</b> <b class="is-down">−${stake(other,elo)}</b> <span>ELO</span></small>`:'<small>NO ELO</small>':''}</div>`;
+      const side=(id,elo,other)=>`<div class="room-side">${sideBadge(d.side,id===d.player1?1:2)}<span class="avatar avatar-l">${avatarInner(duelPeople[id])}</span>${nameLink(duelPeople[id]||{id})}<small>${elo} <span class="inline">1V1 ELO</span></small>${live?d.rated?`<small class="stakes"><b class="is-up">+${stake(elo,other)}</b> <b class="is-down">−${stake(other,elo)}</b> <span>ELO</span></small>`:'<small>NO ELO</small>':''}</div>`;
       const status=live?(d.map?'DUEL LIVE':'MAP VETO'):d.status==='review'?'STAFF REVIEW':'DUEL FINISHED';
       setHtml('#duelHead',`${map?mapImage(map):''}${side(d.player1,d.elo1,d.elo2)}<div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'1 VS 1'}</h2></div>${side(d.player2,d.elo2,d.elo1)}`);
       $('#duelVeto').hidden=!live;$('#duelVeto').classList.toggle('is-my-turn',mine);
       setHtml('#duelMaps',vetoHtml({bans:d.bans,map:d.map},mine&&!duelBusy,b=>`<span class="user-text">${duelName(b.team===1?d.player1:d.player2)}</span>`));
       const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'Play this map in RE:STRIKE, then send your screenshot here.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
+      renderSide('#duelSide',d.side,d.id,[duelName(d.player1),duelName(d.player2)],live);
       $('#duelCode').hidden=!(SHOW_DUEL_CODE&&live&&d.map);
       setHtml('#duelCodeValue',d.code?`<code class="user-text">${escapeHtml(d.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyDuelCode">COPY</button>`:'<p>One player creates a lobby in RE:STRIKE and enters its code here.</p>');
       const send=d.code?'CHANGE':'SEND CODE',cb=$('#duelCodeForm button');if(cb.dataset.source!==send){cb.dataset.source=send;cb.textContent=send;}
@@ -2057,6 +2092,14 @@
     ["You challenged this player too often. Try again later.", "Вы слишком часто вызывали этого игрока. Попробуйте позже.", "Bu oyuncuya çok sık meydan okudun. Sonra tekrar dene."],
     ["This duel was cancelled.", "Эта дуэль отменена.", "Bu düello iptal edildi."],
     ["Play this map in RE:STRIKE, then send your screenshot here.", "Сыграйте на этой карте в RE:STRIKE, затем отправьте скриншот здесь.", "Bu haritayı RE:STRIKE'ta oyna, sonra görselini buradan gönder."],
+    ["CHOOSE SIDE", "ВЫБОР СТОРОНЫ", "TARAF SEÇ"],
+    ["YOUR TURN: choose your starting side.", "ВАШ ХОД: выберите стартовую сторону.", "SIRA SENDE: başlangıç tarafını seç."],
+    ["is choosing a side…", "выбирает сторону…", "taraf seçiyor…"],
+    ["Counter-Terrorists", "Спецназ", "Anti-terörist"],
+    ["Terrorists", "Террористы", "Terörist"],
+    ["Time ran out, so the side was chosen at random.", "Время вышло, сторона выбрана случайно.", "Süre doldu, taraf rastgele seçildi."],
+    ["It is not your turn to choose a side.", "Сейчас не ваш выбор стороны.", "Taraf seçme sırası sende değil."],
+    ["The side has already been chosen.", "Сторона уже выбрана.", "Taraf zaten seçildi."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]

@@ -302,6 +302,13 @@ textarea{font:400 16px/1.4 var(--body);color:var(--text);background:var(--bg);bo
 .duel-map{color:var(--muted);font-size:13px}.duel-rival{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin-top:18px}.duel-rival strong{font:900 30px/1.1 var(--display);overflow-wrap:anywhere}.accept-box .match-accept-actions:has(#acceptDuel[hidden]){grid-template-columns:minmax(0,1fr)}
 #duelHead small .inline{display:inline;font-size:inherit}#duelRoom+.duel-home{margin-top:14px}#duelVetoText{margin-bottom:12px}#duelRating .elo-block small{display:block}#duelRating .elo-block strong small{display:inline}
 
+/* CT / T side choice */
+.side-panel{margin-top:14px}.side-turn{color:var(--orange);font-weight:700;margin-bottom:12px}.side-timer{font-size:16px;color:var(--orange);border-color:var(--orange)}.side-error:empty{display:none}
+.side-choice{display:grid;grid-template-columns:1fr 1fr;gap:12px}.side-choice button{display:grid;gap:4px;justify-items:center;padding:20px 8px;border:2px solid;border-radius:var(--radius);background:var(--raised);transition:transform .2s,background .2s}.side-choice b{font:900 56px/1 var(--display)}.side-choice span{font-size:13px;font-weight:600;color:var(--text);text-align:center}.side-choice button:hover:not(:disabled){transform:translateY(-3px)}.side-choice button:disabled{opacity:.55}
+.side-ct{border-color:#5b9dff;color:#8bbaff}.side-t{border-color:#e9b44c;color:#f2c669}
+.side-result{display:grid;grid-template-columns:1fr 1fr;gap:12px}.side-result>div{display:flex;align-items:center;gap:12px;min-width:0}.side-result strong{font:800 22px/1.1 var(--display);overflow-wrap:anywhere}.side-result .side-badge{font-size:30px;padding:6px 14px}.side-result+.dash-note{margin-top:10px}
+.side-badge{display:inline-block;padding:1px 8px;border-radius:4px;border:1px solid;background:#0f0f10d9;font:900 16px/1.25 var(--display)}.room-side>span>.side-badge{margin:0 8px}
+
 @media (max-width:1240px){
   .room-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.room-centre{grid-column:1/-1;grid-row:1}.map-grid-room{grid-template-columns:repeat(4,minmax(0,1fr))}.map-grid-room .map-card{aspect-ratio:4/5}
   .profile-hero{grid-template-columns:auto minmax(0,1fr)}.profile-elo{grid-column:1/-1}

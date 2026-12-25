@@ -178,6 +178,7 @@
 
       <section class="dash-view" data-view="lobby" hidden>
         <div class="room-head" id="roomHead"><p class="dash-note">Loading match…</p></div>
+        <section class="panel side-panel" id="roomSide" aria-live="polite" hidden></section>
         <section class="panel code-panel" id="roomCode" hidden>
           <h2>LOBBY CODE</h2><div class="code-value" id="roomCodeValue"></div>
           <form id="roomCodeForm" class="social-form" hidden><input id="roomCodeInput" maxlength="32" placeholder="Lobby code" aria-label="Lobby code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn btn-ghost" type="submit">SEND CODE</button></form>
@@ -216,6 +217,7 @@
         <div id="duelRoom" hidden>
           <div class="room-head duel-head" id="duelHead"></div>
           <p class="dash-note" id="duelRoomMessage" aria-live="polite"></p>
+          <section class="panel side-panel" id="duelSide" aria-live="polite" hidden></section>
           <section class="panel code-panel" id="duelCode" hidden>
             <h2>LOBBY CODE</h2><div class="code-value" id="duelCodeValue"></div>
             <form id="duelCodeForm" class="social-form"><input id="duelCodeInput" maxlength="32" placeholder="Lobby code" aria-label="Lobby code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn btn-ghost" type="submit">SEND CODE</button></form>
