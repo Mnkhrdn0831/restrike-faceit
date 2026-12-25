@@ -143,10 +143,11 @@
     if(nextId&&nextId===sessionUserId){currentUser=user;return;}
     if(nextId!==sessionUserId){sessionUserId=nextId;pendingPartyId=null;currentParty=null;resetQueueState();resetMyData();}
     showDashboard(user||null);
-    if(nextId){recoverQueue();startOnline();loadDuel();}
+    if(nextId){recoverQueue();startOnline();loadDuel();restorePush();}else{pushOn=false;renderPush();}
   }
   async function signOut(){
     if(!supabaseClient)return;
+    try{await dropPush(true);}catch(error){console.error('Notifications:',error);}
     const {error}=await supabaseClient.auth.signOut();
     if(error){alert(error.message);return;}
     applySession(null);
@@ -320,7 +321,7 @@
       const {error}=await supabaseClient.from('party_invites').insert({party_id:partyId,inviter_id:currentUser.id,invitee_id:id});
       if(error&&error.code==='23505')say('This player has already been invited.',true);
       else if(error)throw error;
-      else{say('Invitation sent. The player must accept it.');tellPlayer(id);}
+      else{say('Invitation sent. The player must accept it.');tellPlayer(id);sendPushes();}
     }catch(error){console.error('Party invite:',error);say(`Could not send the invitation: ${error.message}`,true);}
     finally{inviteBusy='';renderInviteResults();await loadSentInvites().catch(console.error);}
   }
@@ -520,7 +521,7 @@
   let audio=null;const pageTitleText=document.title;
   document.addEventListener('pointerdown',()=>{try{if(!audio&&window.AudioContext)audio=new AudioContext();if(audio?.state==='suspended')audio.resume();}catch(_error){/* sound is optional */}});
   function announceMatch(again=false){
-    if(!again){lastBeep=Date.now();try{if(document.visibilityState!=='visible'&&window.Notification?.permission==='granted'){const n=new Notification('RS-FACEIT',{body:'MATCH FOUND',tag:'match'});n.onclick=()=>{window.focus();n.close();};}}catch(_error){/* notifications are optional */}}
+    if(!again){lastBeep=Date.now();try{if(!pushOn&&document.visibilityState!=='visible'&&window.Notification?.permission==='granted'){const n=new Notification('RS-FACEIT',{body:'MATCH FOUND',tag:'match'});n.onclick=()=>{window.focus();n.close();};}}catch(_error){/* notifications are optional */}}
     try{if(audio?.state==='running')[0,.22,.44].forEach((t,i)=>{const o=audio.createOscillator(),g=audio.createGain(),at=audio.currentTime+t;o.frequency.value=[660,880,1175][i];g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.25,at+.02);g.gain.exponentialRampToValueAtTime(.0001,at+.2);o.connect(g).connect(audio.destination);o.start(at);o.stop(at+.22);});}catch(_error){/* sound is optional */}
     if(document.visibilityState!=='visible')document.title='● MATCH FOUND';
   }
@@ -790,6 +791,79 @@
   $('#installButton')?.addEventListener('click',async()=>{const e=installEvent;if(!e)return;installEvent=null;try{await e.prompt();}catch(_error){/* the browser may refuse */}renderInstall();});
   $('#installClose')?.addEventListener('click',()=>{store('rs-install','no');renderInstall();});
   renderInstall();
+  // ---------- Notifications while the site is closed (push.sql + Edge Function "push" + sw.js) ----------
+  let pushOn=false,pushBusy=false,pushSaved=null;
+  const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+  const pushIos=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)&&!isApp();
+  async function pushCall(action){
+    if(!supabaseClient?.functions?.invoke)throw new Error('Notifications are not installed yet.');
+    const {data,error}=await supabaseClient.functions.invoke('push',{body:{action}});
+    if(error){let text='';try{text=(await error.context?.json())?.error||'';}catch(_error){/* no details */}throw new Error(text||(error.context?.status===404||error.name==='FunctionsFetchError'?'Notifications are not installed yet.':error.message));}
+    if(data?.error)throw new Error(data.error);return data;
+  }
+  // The database decides who is notified. This only tells the server to send what is waiting.
+  function sendPushes(){pushCall('send').catch(()=>{});}
+  const pushKeyBytes=k=>Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  async function savePush(sub){
+    const j=sub.toJSON(),{error}=await supabaseClient.rpc('save_push',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_lang:document.documentElement.lang||'en'});
+    if(error)throw new Error(votesMissing(error)?'Notifications are not installed yet.':error.message);
+    pushSaved=currentUser?.id||null;
+  }
+  function renderPush(text='',bad=false){
+    const box=$('#pushPanel');if(!box)return;
+    const blocked=pushSupported()&&Notification.permission==='denied';
+    const state=text||(pushIos()?'First add RS-FACEIT to your Home Screen: tap Share, then Add to Home Screen. Then open it from there.':!pushSupported()?'This browser does not support notifications. Lockdown Mode can also turn them off.':blocked?'Notifications are blocked. Allow them for RS-FACEIT in your phone or browser settings.':pushOn?'Notifications are on for this device.':'Get a notification for duel challenges, found matches and party invitations, even when the site is closed.');
+    setSocialMessage('#pushMessage',state,bad);
+    const can=pushSupported()&&!pushIos()&&!blocked,toggle=$('#pushToggle'),label=pushBusy?'PLEASE WAIT…':pushOn?'TURN OFF':'TURN ON';
+    toggle.hidden=!can;toggle.disabled=pushBusy;if(toggle.dataset.source!==label){toggle.dataset.source=label;toggle.textContent=label;}
+    toggle.classList.toggle('btn-primary',!pushOn);toggle.classList.toggle('btn-ghost',pushOn);
+    $('#pushTest').hidden=!can||!pushOn;$('#pushTest').disabled=pushBusy;
+    $('#pushCard').hidden=!can||pushOn||!currentUser||store('rs-push')==='no'||(/iPhone|Android/.test(navigator.userAgent)===false);
+    $('#pushCardText').textContent=bad&&text?text:'Know at once when someone challenges you.';
+  }
+  async function turnPush(on){
+    if(pushBusy)return;pushBusy=true;renderPush();let text='',bad=false;
+    try{
+      if(on){
+        // The permission question must come directly from the tap.
+        if(await Notification.requestPermission()!=='granted')throw new Error('Notifications were not allowed.');
+        const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+        const {key}=await pushCall('key'),bytes=pushKeyBytes(key);
+        let sub=await reg.pushManager.getSubscription();
+        const old=sub?.options?.applicationServerKey;if(sub&&old&&String(new Uint8Array(old))!==String(bytes)){await sub.unsubscribe();sub=null;}
+        sub=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+        await savePush(sub);pushOn=true;
+      }else await dropPush(true);
+    }catch(error){console.error('Notifications:',error);text=error.message;bad=true;}
+    pushBusy=false;renderPush(text,bad);
+  }
+  async function dropPush(unsubscribe){
+    pushOn=false;pushSaved=null;if(!pushSupported())return;
+    const reg=await navigator.serviceWorker.getRegistration(),sub=await reg?.pushManager.getSubscription();if(!sub)return;
+    const {error}=await supabaseClient.rpc('remove_push',{p_endpoint:sub.endpoint});if(error)console.error('Notifications:',error);
+    if(unsubscribe)await sub.unsubscribe();
+  }
+  // After login: this device belongs to the player who is signed in now.
+  async function restorePush(){
+    if(!pushSupported()||!currentUser||Notification.permission!=='granted'){renderPush();return;}
+    const id=currentUser.id;
+    try{const reg=await navigator.serviceWorker.getRegistration(),sub=await reg?.pushManager.getSubscription();if(sub&&sessionUserId===id){if(pushSaved!==id)await savePush(sub);pushOn=true;reg.update().catch(()=>{});}}
+    catch(error){console.error('Notifications:',error);}
+    renderPush();
+  }
+  $('#pushToggle')?.addEventListener('click',()=>turnPush(!pushOn));
+  $('#pushCardOn')?.addEventListener('click',()=>turnPush(true));
+  $('#pushCardClose')?.addEventListener('click',()=>{store('rs-push','no');renderPush();});
+  $('#pushTest')?.addEventListener('click',async()=>{
+    pushBusy=true;renderPush();let text='',bad=false;
+    try{const {error}=await supabaseClient.rpc('test_push');if(error)throw new Error(error.message);const r=await pushCall('send');bad=!r.sent;text=r.sent?'Test sent. It arrives in a few seconds.':`The notification could not be sent. ${JSON.stringify(r.failed||[])}`;}
+    catch(error){text=error.message;bad=true;}
+    pushBusy=false;renderPush(text,bad);
+  });
+  if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener?.('message',e=>{
+    const k=e.data?.notification;if(!k||!currentUser)return;
+    if(k==='party_invite')loadPartyInvites().catch(console.error);else if(k==='match_found'){queueActive=true;pollNow();}else loadDuel();
+  });
   // Phone tabs inside a match or duel: MATCH, CHAT, RESULT
   const panes={lobbyRoom:{key:null,seen:0},duelRoom:{key:null,seen:0}};
   function setPane(id,name){
@@ -1311,7 +1385,7 @@
     if(votesMissing(error)){duelsInstalled=false;renderDuel();return;}
     if(error)console.error('Duel:',error);
     else if(data?.me){
-      (data.notify||[]).forEach(id=>{if(id!==currentUser.id)tellPlayer(id);});
+      if(data.notify?.length){data.notify.forEach(id=>{if(id!==currentUser.id)tellPlayer(id);});sendPushes();}
       const d=data.duel,now=Date.now(),until=x=>x==null?null:now+Number(x)*1000;
       if(d)Object.assign(d,{acceptUntil:until(d.accept_left),turnUntil:until(d.turn_left),opensAt:until(d.result_open),resultUntil:until(d.result_left)});
       if(d?.map){d.side=await loadSide(d.id);if(run!==duelRun||seq!==duelSeq)return;}
@@ -1342,6 +1416,7 @@
     if(error){if(votesMissing(error))duelsInstalled=false;duelSay(votesMissing(error)?DUEL_SQL_MISSING:error.message,true);renderDuel();return false;}
     const rival=duel?.duel&&(duel.duel.player1===currentUser.id?duel.duel.player2:duel.duel.player1);
     [...new Set([...(data?.notify||[]),...(duelActive()?[rival]:[])])].forEach(id=>{if(id&&id!==currentUser.id)tellPlayer(id);});
+    if(['find_duel','challenge_duel'].includes(name)&&data?.notify?.length)sendPushes();
     duelLoading=false;await loadDuel();return true;
   }
   function duelSay(text,bad=false){['#duelMessage','#duelWindowMessage','#duelRoomMessage'].forEach(x=>setSocialMessage(x,text,bad));}
@@ -1623,7 +1698,7 @@
   async function matchRpc(name,args,oldName,oldArgs=args){
     if(matchInstalled){
       const r=await supabaseClient.rpc(name,args);
-      if(!votesMissing(r.error)){if(!r.error)(r.data?.notify||[]).forEach(id=>{if(id!==currentUser?.id)tellPlayer(id);});return r;}
+      if(!votesMissing(r.error)){if(!r.error&&r.data?.notify?.length){r.data.notify.forEach(id=>{if(id!==currentUser?.id)tellPlayer(id);});sendPushes();}return r;}
       matchInstalled=false;
     }
     return oldName?supabaseClient.rpc(oldName,oldArgs):{data:null,error:null};
@@ -2267,6 +2342,20 @@
     ["INSTALL", "УСТАНОВИТЬ", "YÜKLE"],
     ["Open RS-FACEIT from your Home Screen, full screen.", "Открывайте RS-FACEIT с главного экрана на весь экран.", "RS-FACEIT'i ana ekranından tam ekran aç."],
     ["In Safari tap Share, then Add to Home Screen.", "В Safari нажмите «Поделиться», затем «На экран Домой».", "Safari'de Paylaş'a, sonra Ana Ekrana Ekle'ye dokun."],
+    ["NOTIFICATIONS ON THIS DEVICE", "УВЕДОМЛЕНИЯ НА ЭТОМ УСТРОЙСТВЕ", "BU CİHAZDA BİLDİRİMLER"],
+    ["TURN ON", "ВКЛЮЧИТЬ", "AÇ"],
+    ["TURN OFF", "ВЫКЛЮЧИТЬ", "KAPAT"],
+    ["SEND TEST", "ПРОВЕРИТЬ", "TEST GÖNDER"],
+    ["PLEASE WAIT…", "ПОДОЖДИТЕ…", "BEKLE…"],
+    ["Know at once when someone challenges you.", "Сразу узнавайте о вызовах на дуэль.", "Biri sana meydan okuyunca hemen öğren."],
+    ["Notifications are on for this device.", "Уведомления включены на этом устройстве.", "Bu cihazda bildirimler açık."],
+    ["Get a notification for duel challenges, found matches and party invitations, even when the site is closed.", "Получайте уведомления о вызовах, найденных матчах и приглашениях, даже когда сайт закрыт.", "Site kapalıyken bile düello, maç ve takım davetleri için bildirim al."],
+    ["First add RS-FACEIT to your Home Screen: tap Share, then Add to Home Screen. Then open it from there.", "Сначала добавьте RS-FACEIT на главный экран: «Поделиться», затем «На экран Домой». Потом откройте оттуда.", "Önce RS-FACEIT'i Ana Ekrana ekle: Paylaş, sonra Ana Ekrana Ekle. Sonra oradan aç."],
+    ["This browser does not support notifications. Lockdown Mode can also turn them off.", "Этот браузер не поддерживает уведомления. Их также может отключать режим блокировки.", "Bu tarayıcı bildirimleri desteklemiyor. Kilitleme Modu da kapatabilir."],
+    ["Notifications are blocked. Allow them for RS-FACEIT in your phone or browser settings.", "Уведомления заблокированы. Разрешите их для RS-FACEIT в настройках телефона или браузера.", "Bildirimler engelli. Telefon veya tarayıcı ayarlarından RS-FACEIT için izin ver."],
+    ["Notifications were not allowed.", "Уведомления не разрешены.", "Bildirimlere izin verilmedi."],
+    ["Notifications are not installed yet.", "Уведомления ещё не установлены.", "Bildirimler henüz kurulmadı."],
+    ["Test sent. It arrives in a few seconds.", "Проверка отправлена. Придёт через несколько секунд.", "Test gönderildi. Birkaç saniye içinde gelir."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]

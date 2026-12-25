@@ -334,7 +334,7 @@ textarea{font:400 16px/1.4 var(--body);color:var(--text);background:var(--bg);bo
 #duelChat{height:200px}.chat-line.is-mine strong{color:var(--text)}
 
 /* Phone-only parts are switched on in the phone section at the end */
-.mobile-home,.phone-only,.room-tabs{display:none}.language-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.mobile-home,.phone-only,.room-tabs{display:none}.push-panel{margin-bottom:14px}.language-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
 .vs-side.is-winner .vs-avatar{border-color:var(--gold);box-shadow:0 0 28px #f2c14e80}.vs-side.is-out .vs-avatar{border-color:var(--line-strong)}.vs-side.is-out .vs-avatar img{filter:grayscale(1) brightness(.6)}.winner-tag{padding:3px 12px;border-radius:4px;background:var(--gold);color:#1d1500;font:900 17px/1.2 var(--display)}
 
 @media (max-width:1240px){
@@ -434,4 +434,4 @@ body.is-authenticated footer{display:none}
   .invite-popup{bottom:calc(80px + env(safe-area-inset-bottom))}
   .leaderboard-player .name-link{max-width:36vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
-@media (max-width:360px){.level-ring{width:84px;height:84px}.level-ring .level{width:38px;height:42px;font-size:19px}.home-id strong{font-size:44px}.home-id{gap:12px}.form-row i{width:28px;height:28px}.user-chip-copy strong{max-width:70px}.topbar .queue-chip{font-size:11px}}
+@media (max-width:360px){.leaderboard-player .name-link{max-width:24vw}.data-table th{font-size:11px}.level-ring{width:84px;height:84px}.level-ring .level{width:38px;height:42px;font-size:19px}.home-id strong{font-size:44px}.home-id{gap:12px}.form-row i{width:28px;height:28px}.user-chip-copy strong{max-width:70px}.topbar .queue-chip{font-size:11px}}
