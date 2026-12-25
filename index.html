@@ -22,7 +22,7 @@
       <span>RS-FACEIT</span>
     </a>
 
-    <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-controls="mainNav" aria-expanded="false">☰</button>
 
     <nav id="mainNav">
       <a class="active" href="#home">HOME</a>
@@ -146,7 +146,7 @@
 
 
   <main id="dashboard" class="dashboard-shell" hidden>
-    <div class="dash-sidebar-backdrop" id="dashSidebarBackdrop"></div><aside class="dash-sidebar" id="dashSidebar">
+    <div class="dash-sidebar-backdrop" id="dashSidebarBackdrop" aria-hidden="true"></div><aside class="dash-sidebar" id="dashSidebar" aria-label="Player navigation">
       <div class="dash-user">
         <div class="dash-avatar" id="dashAvatar">R</div>
         <div><strong id="dashNickname">PLAYER</strong><small>RS-FACEIT MEMBER</small></div>
@@ -175,7 +175,7 @@
     </aside>
 
     <section class="dash-main">
-      <div class="dash-topline"><button class="dash-menu-toggle" id="dashMenuToggle" type="button" aria-label="Open menu" aria-expanded="false">☰</button>
+      <div class="dash-topline"><button class="dash-menu-toggle" id="dashMenuToggle" type="button" aria-label="Open player menu" aria-controls="dashSidebar" aria-expanded="false">☰</button>
         <div><span class="eyebrow"><i></i> RS-FACEIT COMPETITIVE</span><h1 id="dashPageTitle">PLAYER OVERVIEW</h1></div>
         <div class="dash-top-user"><span class="online-indicator"></span><span id="dashEmail">SIGNED IN</span></div>
       </div>
