@@ -860,7 +860,7 @@
   }
   function renderCode(){
     const box=$('#roomCode');if(!box)return;const v=room.veto,m=room.match;
-    box.hidden=!(v?.map&&m.status==='live'&&!isFinished(m));if(box.hidden)return;
+    box.hidden=!(SHOW_MATCH_CODE&&v?.map&&m.status==='live'&&!isFinished(m));if(box.hidden)return;
     const captain=[v.captain1,v.captain2].includes(currentUser.id);
     setHtml('#roomCodeValue',v.code?`<code class="user-text">${escapeHtml(v.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyCode">COPY</button>`:`<p>${captain?'Create a lobby in Standoff 2, then enter its code here for everyone.':'Waiting for a captain to enter the lobby code…'}</p>`);
     $('#roomCodeForm').hidden=!captain;const label=v.code?'CHANGE':'SEND CODE',b=$('#roomCodeForm button');if(b.dataset.source!==label){b.dataset.source=label;b.textContent=label;}
@@ -1162,6 +1162,8 @@
   // ---------- 1v1 duels (duel.sql). Duel ELO is separate from 5v5 ELO. ----------
   // Pairing, veto, results and ELO are decided in the database.
   let duel=null,duelsInstalled=true,duelTimer=null,duelRun=0,duelSeq=0,duelLoading=false,duelBusy=false,duelPeople={},duelOpened=null,duelPrompted=null,duelRated=null,duelClaim=null,duelFile=null,duelError='',duelRanking=[];
+  // Lobby code sections. Change false to true to show the section again.
+  const SHOW_DUEL_CODE=false, SHOW_MATCH_CODE=true;
   const DUEL_SQL_MISSING='1v1 duels are not installed yet. The site owner needs to run duel.sql.';
   const duelLine=r=>duelsInstalled&&r?`<p class="rank-line"><span>1V1 ELO</span> <b>${Number(r.elo).toLocaleString('en-US')}</b> <span>${r.wins}W ${r.losses}L</span></p>`:'';
   async function loadDuelRating(id){
@@ -1246,8 +1248,8 @@
       setHtml('#duelHead',`${map?mapImage(map):''}${side(d.player1,d.elo1,d.elo2)}<div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'1 VS 1'}</h2></div>${side(d.player2,d.elo2,d.elo1)}`);
       $('#duelVeto').hidden=!live;$('#duelVeto').classList.toggle('is-my-turn',mine);
       setHtml('#duelMaps',vetoHtml({bans:d.bans,map:d.map},mine&&!duelBusy,b=>`<span class="user-text">${duelName(b.team===1?d.player1:d.player2)}</span>`));
-      const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'The map has been selected.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
-      $('#duelCode').hidden=!(live&&d.map);
+      const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'Play this map in Standoff 2, then send your screenshot here.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
+      $('#duelCode').hidden=!(SHOW_DUEL_CODE&&live&&d.map);
       setHtml('#duelCodeValue',d.code?`<code class="user-text">${escapeHtml(d.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyDuelCode">COPY</button>`:'<p>One player creates a lobby in Standoff 2 and enters its code here.</p>');
       const send=d.code?'CHANGE':'SEND CODE',cb=$('#duelCodeForm button');if(cb.dataset.source!==send){cb.dataset.source=send;cb.textContent=send;}
       renderDuelResult();
@@ -2054,6 +2056,7 @@
     ["This player is busy with a 5v5 match.", "Этот игрок занят матчем 5 на 5.", "Bu oyuncu bir 5v5 maçıyla meşgul."],
     ["You challenged this player too often. Try again later.", "Вы слишком часто вызывали этого игрока. Попробуйте позже.", "Bu oyuncuya çok sık meydan okudun. Sonra tekrar dene."],
     ["This duel was cancelled.", "Эта дуэль отменена.", "Bu düello iptal edildi."],
+    ["Play this map in Standoff 2, then send your screenshot here.", "Сыграйте на этой карте в Standoff 2, затем отправьте скриншот здесь.", "Bu haritayı Standoff 2'de oyna, sonra görselini buradan gönder."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
