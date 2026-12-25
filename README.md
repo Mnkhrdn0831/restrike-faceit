@@ -22,7 +22,7 @@
       <span>RS-FACEIT</span>
     </a>
 
-    <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-controls="mainNav" aria-expanded="false">☰</button>
 
     <nav id="mainNav">
       <a class="active" href="#home">HOME</a>
@@ -146,7 +146,7 @@
 
 
   <main id="dashboard" class="dashboard-shell" hidden>
-    <div class="dash-sidebar-backdrop" id="dashSidebarBackdrop"></div><aside class="dash-sidebar" id="dashSidebar">
+    <div class="dash-sidebar-backdrop" id="dashSidebarBackdrop" aria-hidden="true"></div><aside class="dash-sidebar" id="dashSidebar" aria-label="Player navigation">
       <div class="dash-user">
         <div class="dash-avatar" id="dashAvatar">R</div>
         <div><strong id="dashNickname">PLAYER</strong><small>RS-FACEIT MEMBER</small></div>
@@ -157,6 +157,7 @@
       <button class="dash-nav" data-dash-view="lobby" id="matchLobbyNav" hidden><span>▣</span> Match Lobby</button>
       <button class="dash-nav" data-dash-view="party"><span>♟</span> Party / Lobby</button>
       <button class="dash-nav" data-dash-view="friends"><span>♧</span> Friends</button>
+      <button class="dash-nav notification-nav" data-dash-view="notifications"><span>♢</span> Notifications <b id="notificationBadge" class="notification-badge" hidden>0</b></button>
       <div class="dash-nav-label">YOUR PROGRESS</div>
       <button class="dash-nav" data-dash-view="ranking"><span>♛</span> Rankings</button>
       <button class="dash-nav" data-dash-view="matches"><span>◷</span> Match history</button>
@@ -174,15 +175,15 @@
     </aside>
 
     <section class="dash-main">
-      <div class="dash-topline"><button class="dash-menu-toggle" id="dashMenuToggle" type="button" aria-label="Open menu" aria-expanded="false">☰</button>
+      <div class="dash-topline"><button class="dash-menu-toggle" id="dashMenuToggle" type="button" aria-label="Open player menu" aria-controls="dashSidebar" aria-expanded="false">☰</button>
         <div><span class="eyebrow"><i></i> RS-FACEIT COMPETITIVE</span><h1 id="dashPageTitle">PLAYER OVERVIEW</h1></div>
         <div class="dash-top-user"><span class="online-indicator"></span><span id="dashEmail">SIGNED IN</span></div>
       </div>
 
-      <section class="dash-view" data-view="overview">
+      <section class="dash-view overview-view" data-view="overview">
         <div class="dash-welcome">
-          <div><p class="dash-kicker">WELCOME TO THE ARENA</p><h2>READY TO <em>COMPETE?</em></h2><p>Your next match starts with one click. Build your team, enter the queue and climb the ladder.</p>
-            <button class="btn btn-primary btn-large" data-go-view="play">FIND A MATCH ↗</button>
+          <div><p class="dash-kicker">YOUR COMPETITIVE HUB</p><h2>READY TO <em>COMPETE?</em></h2><p>Find your five. Enter the arena. Win your matches. Build your rank and make every round count.</p>
+            <button class="btn btn-primary btn-large" data-go-view="play">PLAY 5V5 NOW ↗</button>
           </div>
           <div class="dash-rank-card"><span>YOUR CURRENT RANK</span><strong>UNRANKED</strong><small>Play placement matches to earn your first ELO.</small><div class="rank-progress"><i></i></div><small>0 / 10 placement matches</small></div>
         </div>
@@ -241,6 +242,15 @@
         </div>
       </section>
 
+      <section class="dash-view" data-view="notifications" hidden>
+        <div class="dash-section-intro"><span class="eyebrow">YOUR UPDATES</span><h2>NOTIFICATIONS</h2><p>Friend requests, party invites and ELO changes.</p></div>
+        <div class="dash-panel">
+          <div class="dash-panel-head"><h3>RECENT NOTIFICATIONS</h3><div class="notification-actions"><button class="btn btn-ghost social-small" id="refreshNotifications" type="button">REFRESH ↻</button><button class="btn btn-primary social-small" id="markAllNotificationsRead" type="button">MARK ALL READ</button></div></div>
+          <p class="dash-note" id="notificationsMessage" aria-live="polite">Loading notifications…</p>
+          <div id="notificationsList" class="social-list notification-list"></div>
+        </div>
+      </section>
+
       <section class="dash-view" data-view="ranking" hidden>
         <div class="dash-section-intro"><span class="eyebrow">THE CLIMB STARTS HERE</span><h2>GLOBAL <em>RANKINGS</em></h2><p>Top RE:STRIKE competitors.</p></div>
         <div class="dash-panel leaderboard-panel">
@@ -266,13 +276,11 @@
       <section class="dash-view" data-view="chat" hidden><div class="dash-section-intro"><span class="eyebrow">COMMUNITY</span><h2>GLOBAL <em>CHAT</em></h2></div><div class="dash-panel ranking-empty"><strong>CHAT SERVICE NOT CONNECTED</strong><p>Global, party and private match chat will be permission-protected.</p></div></section>
       <section class="dash-view" data-view="settings" hidden><div class="dash-section-intro"><span class="eyebrow">ACCOUNT</span><h2>PLAYER <em>SETTINGS</em></h2></div><div class="dash-panel"><h3>LANGUAGE</h3><p class="dash-note">English · Русский · Türkçe</p><h3>ACCOUNT SECURITY</h3><p class="dash-note">Discord authentication and Supabase account security.</p></div></section>
       <section class="dash-view" data-view="admin" hidden>
-        <div class="dash-section-intro"><span class="eyebrow">STAFF TOOLS</span><h2>ADMIN <em>PANEL</em></h2><p>Manage registered players and community roles.</p></div>
-        <div class="dash-panel"><div class="dash-panel-head"><h3>MEMBER LIST</h3><span class="tag-muted" id="adminMemberCount">LOADING</span></div>
-          <div class="admin-toolbar"><input id="adminMemberSearch" type="search" placeholder="Search nickname or player ID" autocomplete="off"><button class="btn btn-ghost social-small" id="refreshAdminMembers" type="button">REFRESH</button></div>
-          <p class="dash-note" id="adminMemberStatus" role="status">Loading registered members…</p>
-          <div id="adminMemberList" class="admin-member-list" aria-live="polite"></div>
+        <div class="dash-section-intro"><span class="eyebrow">STAFF TOOLS</span><h2>ADMIN <em>PANEL</em></h2><p>Manage registered members and community roles.</p></div>
+        <div class="dash-panel"><div class="dash-panel-head"><h3>MEMBER LIST</h3><span class="tag-muted" id="memberCount">— MEMBERS</span></div>
+          <form id="memberSearchForm" class="social-form"><input id="memberSearchInput" placeholder="Search nickname or Player ID" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form>
+          <p class="dash-note" id="memberListMessage" aria-live="polite">Loading members…</p><div id="memberList" class="social-list"></div>
         </div>
-        <div class="dash-panel"><h3>ROLE PERMISSIONS</h3><p class="dash-note">Server Leader is the only role that can change member roles. Role changes are checked by Supabase Row Level Security; this interface does not grant privileges by itself.</p></div>
       </section>
 
       <section class="dash-view" data-view="matches" hidden>
@@ -283,6 +291,7 @@
       <section class="dash-view" data-view="profile" hidden>
         <div class="dash-section-intro"><span class="eyebrow">PLAYER IDENTITY</span><h2>YOUR <em>PROFILE</em></h2><p>Your RE:STRIKE account information.</p></div>
         <div class="dash-panel profile-panel"><div class="dash-avatar profile-avatar" id="profileAvatar">R</div><div class="profile-identity"><span class="tag-live">ACCOUNT ACTIVE</span><h3 id="profileNickname">PLAYER</h3><div id="profileRoleBadge" class="role-badge role-member"><span class="role-badge-icon">✓</span><span>MEMBER</span></div><p id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p><small>Discord username and avatar are loaded from authenticated provider metadata when available.</small></div></div>
+        <div class="dash-panel edit-profile-panel"><div class="dash-panel-head"><h3>EDIT FACEIT PROFILE</h3><span class="tag-muted">PUBLIC PLAYER NAME</span></div><form id="editProfileForm" class="profile-edit-form"><label>FACEIT NAME<input id="faceitNameInput" name="faceitName" minlength="3" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" placeholder="Choose a unique name" required></label><label>DISPLAY NAME<input id="displayNameInput" name="displayName" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Your display name" required></label><button class="btn btn-primary" type="submit" id="saveProfileButton">SAVE PROFILE</button></form><p id="profileEditMessage" class="dash-note" aria-live="polite">Your Discord login stays connected. You can change your public FACEIT name here.</p></div>
       </section>
     </section>
   </main>
