@@ -92,7 +92,18 @@
       const partyOwner=$('#partyOwner'); if(partyOwner) partyOwner.textContent=nick+' Â· Party leader';
       document.body.classList.add('is-authenticated');
       showView('overview');
-      syncAuthenticatedProfile(user).then(async()=>{const {data:p,error}=await supabaseClient.from('profiles').select('username,display_name').eq('id',user.id).maybeSingle();if(error)throw error;if(p){$('#faceitNameInput').value=p.username||'';$('#displayNameInput').value=p.display_name||'';}}).catch(err=>console.warn('Profile sync:',err.message));
+      syncAuthenticatedProfile(user).then(async()=>{
+        const {data:p,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url').eq('id',user.id).maybeSingle();
+        if(error)throw error;
+        if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
+        const publicName=p.display_name||p.username||nick;
+        $('#dashNickname').textContent=publicName.toUpperCase();
+        $('#profileNickname').textContent=publicName;
+        if($('#partyOwner')&&(!currentParty||currentParty.leader_id===user.id))$('#partyOwner').textContent=publicName+' · Party leader';
+        $('#faceitNameInput').value=p.username||'';
+        $('#displayNameInput').value=p.display_name||'';
+        if(p.avatar_url){const image=`<img src="${escapeHtml(p.avatar_url)}" alt="${escapeHtml(publicName)} avatar" referrerpolicy="no-referrer">`;$('#dashAvatar').innerHTML=image;$('#profileAvatar').innerHTML=image;}
+      }).catch(err=>{console.error('Profile sync:',err);setSocialMessage('#profileEditMessage',`Profile load failed: ${err.message}`,true);});
       loadMyRole(user);
       loadSocialData().catch(err=>console.error('Social data load:',err));
       loadNotifications().catch(err=>console.error('Notification load:',err));
@@ -320,10 +331,13 @@
       const {data:duplicate,error:checkError}=await supabaseClient.from('profiles').select('id').ilike('username',username).neq('id',currentUser.id).limit(1);
       if(checkError)throw checkError;
       if(duplicate?.length)throw new Error('That FACEIT name is already taken. Choose another one.');
-      const {error}=await supabaseClient.from('profiles').update({username,display_name:displayName}).eq('id',currentUser.id);
+      const {data:updated,error}=await supabaseClient.from('profiles').update({username,display_name:displayName,updated_at:new Date().toISOString()}).eq('id',currentUser.id).select('id,username,display_name').maybeSingle();
       if(error)throw error;
-      $('#profileNickname').textContent=displayName;
-      $('#dashNickname').textContent=displayName.toUpperCase();
+      if(!updated)throw new Error('Profile was not updated. Check the profiles table UPDATE policy for the signed-in user.');
+      $('#profileNickname').textContent=updated.display_name||displayName;
+      $('#dashNickname').textContent=(updated.display_name||displayName).toUpperCase();
+      $('#faceitNameInput').value=updated.username;
+      $('#displayNameInput').value=updated.display_name;
       setSocialMessage('#profileEditMessage','Profile saved successfully. Your Discord account remains linked.');
       await loadFriends();
     }catch(err){setSocialMessage('#profileEditMessage',err.message||'Could not save profile.',true);}
@@ -453,6 +467,12 @@
     if(queueBusy)return;
     queueBusy=true;queueButton.disabled=true;queueButton.textContent='JOININGâ€¦';
     try{
+      // Ensure the authenticated Discord user has a matching public.profiles row
+      // before the queue RPC inserts queue_entries.user_id (FK -> profiles.id).
+      await syncAuthenticatedProfile(currentUser);
+      const {data:playerProfile,error:profileError}=await supabaseClient.from('profiles').select('id').eq('id',currentUser.id).maybeSingle();
+      if(profileError)throw profileError;
+      if(!playerProfile)throw new Error('Player profile is missing in public.profiles. Sign out and sign in again; if it persists, check the profiles INSERT policy.');
       const {data,error}=await supabaseClient.rpc('join_matchmaking_queue');
       if(error)throw error;
       const result=Array.isArray(data)?data[0]:data;
