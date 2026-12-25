@@ -1,4 +1,4 @@
-/* RS-FACEIT â€” Supabase Discord authentication + dashboard shell.
+/* RS-FACEIT — Supabase Discord authentication + dashboard shell.
    Existing Supabase project retained. Competitive services require server-side implementation. */
 (() => {
   'use strict';
@@ -13,6 +13,7 @@
   const emailInput=$('input[type="email"]',form), passwordInput=$('input[type="password"]',form), submitButton=$('button[type="submit"]',form);
   if(!modal||!form||!message||!title||!closeButton||!dashboard||!emailInput||!passwordInput||!submitButton){console.error('RE:STRIKE: required page elements missing.');return;}
   let supabaseClient=null, authMode='register', currentUser=null, currentParty=null, currentRole='member';
+  let sessionUserId=null, pendingPartyId=null;
   function setMessage(t,err=false){message.textContent=t;message.style.color=err?'#ff6b6b':'';}
   function setMode(mode){
     authMode=mode==='login'?'login':'register'; const login=authMode==='login';
@@ -125,18 +126,27 @@
     const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH LOBBY',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
   }
+  // Supabase re-announces the same session (token refresh, returning to the tab).
+  // Only rebuild the dashboard when the signed-in user really changes.
+  function applySession(user){
+    const nextId=user?.id||null;
+    if(nextId&&nextId===sessionUserId){currentUser=user;return;}
+    if(nextId!==sessionUserId){sessionUserId=nextId;pendingPartyId=null;currentParty=null;resetQueueState();}
+    showDashboard(user||null);
+    if(nextId)recoverQueue();
+  }
   async function signOut(){
     if(!supabaseClient)return;
     const {error}=await supabaseClient.auth.signOut();
     if(error){alert(error.message);return;}
-    showDashboard(null);showAuthButtons(null);
+    applySession(null);showAuthButtons(null);
   }
   function closeModal(){modal.hidden=true;}
   if(!window.supabase?.createClient){setMessage('Supabase library did not load. Refresh and try again.',true);}
   else{
     supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-    supabaseClient.auth.getSession().then(({data,error})=>{if(error)console.error(error);showDashboard(data?.session?.user||null);});
-    supabaseClient.auth.onAuthStateChange((_event,session)=>showDashboard(session?.user||null));
+    supabaseClient.auth.getSession().then(({data,error})=>{if(error)console.error(error);applySession(data?.session?.user||null);});
+    supabaseClient.auth.onAuthStateChange((_event,session)=>applySession(session?.user||null));
   }
   $('#discordLoginButton')?.addEventListener('click',async()=>{
     if(!supabaseClient){setMessage('Supabase is not available. Refresh and try again.',true);return;}
@@ -161,11 +171,11 @@
       if(authMode==='register'){
         const {data,error}=await supabaseClient.auth.signUp({email,password,options:{data:{nickname,username:nickname,display_name:nickname}}});
         if(error)throw error;
-        if(data.session){setMessage('Account created. Welcome to RE:STRIKE!');showDashboard(data.session.user);setTimeout(closeModal,500);}
+        if(data.session){setMessage('Account created. Welcome to RE:STRIKE!');applySession(data.session.user);setTimeout(closeModal,500);}
         else setMessage('Registration received. Check your email, confirm your account, then log in.');
       }else{
         const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});if(error)throw error;
-        showDashboard(data.user);setMessage('Login successful. Welcome back!');setTimeout(closeModal,450);
+        applySession(data.user);setMessage('Login successful. Welcome back!');setTimeout(closeModal,450);
       }
     }catch(err){console.error('RE:STRIKE auth error:',err);setMessage(err.message||'Authentication failed. Please try again.',true);}
     finally{submitButton.disabled=false;submitButton.innerHTML=authMode==='login'?'LOG IN <span>↗</span>':'CREATE ACCOUNT <span>↗</span>';}
@@ -188,7 +198,7 @@
     if(ids.length){const r=await supabaseClient.from('user_roles').select('user_id,role').in('user_id',ids);if(r.error)throw r.error;roles=r.data||[];}
     const roleById=Object.fromEntries(roles.map(r=>[r.user_id,r.role]));
     $('#memberCount').textContent=`${members.length} MEMBERS`;
-    list.innerHTML=members.length?members.map(m=>{const role=roleById[m.id]||'member';return `<div class="social-row member-row"><div class="social-avatar">${escapeHtml(playerLabel(m).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(m))}</strong><small>${escapeHtml(m.id)} Â· ${Number(m.elo||0)} ELO</small>${roleBadgeMarkup(role)}</div><select class="member-role-select" data-member-role="${m.id}" aria-label="Change role for ${escapeHtml(playerLabel(m))}"><option value="member" ${role==='member'?'selected':''}>Member</option><option value="support" ${role==='support'?'selected':''}>Support</option><option value="moderator" ${role==='moderator'?'selected':''}>Moderator</option><option value="staff" ${role==='staff'?'selected':''}>Staff</option></select></div>`;}).join(''):'<p class="dash-note">No members found.</p>';
+    list.innerHTML=members.length?members.map(m=>{const role=roleById[m.id]||'member';return `<div class="social-row member-row"><div class="social-avatar">${escapeHtml(playerLabel(m).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(m))}</strong><small>${escapeHtml(m.id)} · ${Number(m.elo||0)} ELO</small>${roleBadgeMarkup(role)}</div><select class="member-role-select" data-member-role="${m.id}" aria-label="Change role for ${escapeHtml(playerLabel(m))}"><option value="member" ${role==='member'?'selected':''}>Member</option><option value="support" ${role==='support'?'selected':''}>Support</option><option value="moderator" ${role==='moderator'?'selected':''}>Moderator</option><option value="staff" ${role==='staff'?'selected':''}>Staff</option></select></div>`;}).join(''):'<p class="dash-note">No members found.</p>';
     setSocialMessage('#memberListMessage',`Showing ${members.length} registered members.`);
   }
   $('#memberSearchForm')?.addEventListener('submit',e=>{e.preventDefault();loadMemberList($('#memberSearchInput').value).catch(err=>setSocialMessage('#memberListMessage',err.message,true));});
@@ -200,7 +210,7 @@
     if(error)throw error;
     const rows=data||[], ids=rows.map(r=>r.user_low===currentUser.id?r.user_high:r.user_low), profiles=await getProfiles(ids), byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
     const accepted=rows.filter(r=>r.status==='accepted');
-    $('#friendsList').innerHTML=accepted.length?accepted.map(r=>{const id=r.user_low===currentUser.id?r.user_high:r.user_low,p=byId[id];return `<div class="social-row"><div class="social-avatar">${p?.avatar_url?`<img src="${escapeHtml(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p?.rank||'UNRANKED')} Â· ${Number(p?.elo||0)} ELO</small></div><button class="btn btn-ghost social-small" data-remove-friend="${id}">REMOVE</button></div>`;}).join(''):'<p class="dash-note">No friends yet. Search for players above.</p>';
+    $('#friendsList').innerHTML=accepted.length?accepted.map(r=>{const id=r.user_low===currentUser.id?r.user_high:r.user_low,p=byId[id];return `<div class="social-row"><div class="social-avatar">${p?.avatar_url?`<img src="${escapeHtml(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p?.rank||'UNRANKED')} · ${Number(p?.elo||0)} ELO</small></div><button class="btn btn-ghost social-small" data-remove-friend="${id}">REMOVE</button></div>`;}).join(''):'<p class="dash-note">No friends yet. Search for players above.</p>';
     const incoming=rows.filter(r=>r.status==='pending'&&r.requested_by!==currentUser.id);
     $('#friendRequestsList').innerHTML=incoming.length?incoming.map(r=>{const p=byId[r.requested_by];return `<div class="social-row"><div class="social-avatar">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>WANTS TO BE YOUR FRIEND</small></div><button class="btn btn-primary social-small" data-accept-friend="${r.id}">ACCEPT</button><button class="btn btn-ghost social-small" data-decline-friend="${r.id}">DECLINE</button></div>`;}).join(''):'<p class="dash-note">No new friend requests.</p>';
   }
@@ -319,7 +329,36 @@
     }catch(err){alert(err.message);}
   });
   $('#friendsList')?.addEventListener('click',async e=>{const b=e.target.closest('[data-remove-friend]');if(!b)return;if(!confirm('Remove this friend?'))return;try{const other=b.dataset.removeFriend,low=currentUser.id<other?currentUser.id:other,high=currentUser.id<other?other:currentUser.id;const {error}=await supabaseClient.from('user_friendships').delete().eq('user_low',low).eq('user_high',high);if(error)throw error;await loadFriends();}catch(err){alert(err.message);}});
-  $('#createPartyButton')?.addEventListener('click',async()=>{const b=$('#createPartyButton');b.disabled=true;try{const {data:party,error}=await supabaseClient.from('parties').insert({leader_id:currentUser.id,name:`${currentUser.user_metadata?.nickname||'Player'} Party`}).select().single();if(error)throw error;const {error:memberError}=await supabaseClient.from('party_members').insert({party_id:party.id,user_id:currentUser.id,member_role:'leader'});if(memberError){await supabaseClient.from('parties').delete().eq('id',party.id);throw memberError;}await loadParty();}catch(err){alert(err.message);}finally{b.disabled=false;}});
+  function newUuid(){
+    if(window.crypto.randomUUID)return window.crypto.randomUUID();
+    const b=window.crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+    const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+    return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+  }
+  $('#createPartyButton')?.addEventListener('click',async()=>{
+    const b=$('#createPartyButton');b.disabled=true;
+    try{
+      // RLS lets only party members read a party, so the new row cannot be read back
+      // until the leader's membership exists. Choose the id here instead of using .select().
+      if(!pendingPartyId){
+        const partyId=newUuid();
+        const {error}=await supabaseClient.from('parties').insert({id:partyId,leader_id:currentUser.id,name:`${currentUser.user_metadata?.nickname||'Player'} Party`});
+        if(error)throw error;
+        pendingPartyId=partyId;
+      }
+      // If only this step fails, the next click retries it instead of creating a second party.
+      const partyId=pendingPartyId;
+      const {error:memberError}=await supabaseClient.from('party_members').insert({party_id:partyId,user_id:currentUser.id,member_role:'leader'});
+      if(memberError){
+        if(memberError.code==='23503')pendingPartyId=null;
+        if(memberError.code!=='23505')throw memberError;
+        await loadParty();
+        if(currentParty?.id!==partyId)throw memberError;
+      }
+      pendingPartyId=null;
+      await loadParty();
+    }catch(err){alert(err.message);}finally{b.disabled=false;}
+  });
   $('#leavePartyButton')?.addEventListener('click',async()=>{if(!currentParty)return;if(!confirm('Leave this party?'))return;try{const {error}=await supabaseClient.from('party_members').delete().eq('party_id',currentParty.id).eq('user_id',currentUser.id);if(error)throw error;if(currentParty.leader_id===currentUser.id){await supabaseClient.from('parties').update({status:'closed'}).eq('id',currentParty.id);}await loadParty();}catch(err){alert(err.message);}});
   $('#partyInviteForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty){setSocialMessage('#partyMessage','Create or join a party first.',true);return;}if(currentParty.leader_id!==currentUser.id){setSocialMessage('#partyMessage','Only the party leader can send invites.',true);return;}if(currentParty.members.length>=5){setSocialMessage('#partyMessage','Your party is full.',true);return;}try{const players=await searchProfiles($('#partyInviteName').value);const target=players[0];if(!target)throw new Error('Player not found.');const {error}=await supabaseClient.from('party_invites').insert({party_id:currentParty.id,inviter_id:currentUser.id,invitee_id:target.id});if(error)throw error;setSocialMessage('#partyMessage',`Invitation sent to ${playerLabel(target)}.`);$('#partyInviteName').value='';}catch(err){setSocialMessage('#partyMessage',err.message,true);}});
   $('#partyInvitesList')?.addEventListener('click',async e=>{const yes=e.target.closest('[data-party-accept]'),no=e.target.closest('[data-party-decline]');if(!yes&&!no)return;try{const {error}=await supabaseClient.rpc('respond_to_party_invite',{p_invite_id:(yes||no).dataset.partyAccept||(yes||no).dataset.partyDecline,p_accept:Boolean(yes)});if(error)throw error;await loadParty();}catch(err){alert(err.message);}});
@@ -381,6 +420,9 @@
   // Matchmaking: the server selects the first 10 queued players, then randomizes
   // their teams. ELO is deliberately not used for queue selection or team balance.
   let queuePollTimer=null, queueClockTimer=null, queueSearchStartedAt=null, activeQueueMatchId=null, queueBusy=false;
+  let queueActive=false, queueRun=0, queueErrorUntil=0, matchResponseBusy=false;
+  let respondedMatchId=null, promptedMatchId=null, revealedMatchId=null;
+  const POLL_MS=2500, LIVE_POLL_MS=15000;
   const queueButton=$('#queueButton'), queueMessage=$('#queueMessage');
   let cancelQueueButton=$('#cancelQueueButton');
   if(!cancelQueueButton&&queueMessage){
@@ -392,13 +434,48 @@
     cancelQueueButton.hidden=true;
     queueMessage.insertAdjacentElement('afterend',cancelQueueButton);
   }
+  const queueDefaultText=queueMessage?.textContent||'';
+  let lastQueueStatus='';
   function queueStatus(text,isError=false){
-    if(queueMessage){queueMessage.textContent=text;queueMessage.classList.toggle('is-error',isError);}
+    if(!queueMessage||lastQueueStatus===text)return;
+    lastQueueStatus=text;queueErrorUntil=isError?Date.now()+5000:0;
+    queueMessage.textContent=text;queueMessage.classList.toggle('is-error',isError);
   }
-  function stopQueuePolling(){
-    if(queuePollTimer){clearInterval(queuePollTimer);queuePollTimer=null;}
+  function setQueueButton(text,disabled){
+    if(!queueButton)return;
+    queueButton.disabled=disabled;if(queueButton.textContent!==text)queueButton.textContent=text;
+  }
+  function hideMatchActions(){const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;}
+  function stopQueueClock(){
     if(queueClockTimer){clearInterval(queueClockTimer);queueClockTimer=null;}
+    queueSearchStartedAt=null;
   }
+  // Also makes any poll that is still in flight ignore its (now outdated) answer.
+  function stopQueuePolling(){
+    queueRun++;
+    if(queuePollTimer){clearTimeout(queuePollTimer);queuePollTimer=null;}
+  }
+  function scheduleQueuePoll(delay,recovering=false){
+    if(queuePollTimer)clearTimeout(queuePollTimer);
+    queuePollTimer=queueActive?setTimeout(()=>pollMatchmaking(recovering),delay):null;
+  }
+  function pollNow(recovering=false){stopQueuePolling();return pollMatchmaking(recovering);}
+  // Back to "not queued": the player can press JOIN QUEUE again.
+  function resetQueueUi(text){
+    queueActive=false;stopQueuePolling();stopQueueClock();
+    activeQueueMatchId=null;hideMatchActions();
+    if(cancelQueueButton)cancelQueueButton.hidden=true;
+    setQueueButton('JOIN QUEUE ↗',false);
+    if(text)queueStatus(text);
+  }
+  // Full reset when the signed-in user changes, so nothing leaks to the next account.
+  function resetQueueState(){
+    respondedMatchId=promptedMatchId=revealedMatchId=null;
+    resetQueueUi(queueDefaultText);
+    const nav=$('#matchLobbyNav');if(nav){nav.hidden=true;delete nav.dataset.matchId;}
+  }
+  // After a page load, continue a search or match that is still open on the server.
+  function recoverQueue(){queueActive=true;pollNow(true);}
   function queueElapsed(){
     const seconds=Math.max(0,Math.floor((Date.now()-(queueSearchStartedAt||Date.now()))/1000));
     const mm=String(Math.floor(seconds/60)).padStart(2,'0');
@@ -406,17 +483,15 @@
     return `${mm}:${ss}`;
   }
   function showSearchingStatus(){
-    queueStatus(`SEARCHING FOR 10 PLAYERS â€¢ ${queueElapsed()}  |  The first 10 players are matched together; teams are randomized.`);
-    if(cancelQueueButton)cancelQueueButton.hidden=false;
+    if(Date.now()<queueErrorUntil)return;
+    queueStatus(`SEARCHING FOR 10 PLAYERS • ${queueElapsed()}  |  The first 10 players are matched together; teams are randomized.`);
   }
-  function startQueueClock(){
-    queueSearchStartedAt=Date.now();
-    if(queueClockTimer)clearInterval(queueClockTimer);
-    showSearchingStatus();
-    queueClockTimer=setInterval(()=>{if(queueSearchStartedAt)showSearchingStatus();},1000);
+  function startQueueClock(startedAt=Date.now()){
+    if(queueClockTimer)return;
+    queueSearchStartedAt=startedAt;
+    queueClockTimer=setInterval(showSearchingStatus,1000);
   }
   function showMatchResponse(matchId){
-    activeQueueMatchId=matchId;
     let actions=$('#matchAcceptActions');
     if(!actions&&queueMessage){
       actions=document.createElement('div');
@@ -425,113 +500,126 @@
       actions.innerHTML='<button type="button" class="btn btn-primary" data-match-response="accept">ACCEPT MATCH</button><button type="button" class="btn btn-ghost" data-match-response="decline">DECLINE</button>';
       queueMessage.insertAdjacentElement('afterend',actions);
     }
-    if(actions)actions.hidden=false;
-    if(cancelQueueButton)cancelQueueButton.hidden=true;
-    stopQueuePolling();
-    queueStatus('MATCH FOUND! Review and accept the match. The lobby opens only after all 10 players accept.');
+    if(actions){
+      actions.hidden=false;
+      $$('button',actions).forEach(button=>{button.disabled=matchResponseBusy;});
+    }
+    if(Date.now()>=queueErrorUntil)queueStatus('MATCH FOUND! Review and accept the match. The lobby opens only after all 10 players accept.');
+    // Bring the player to the ACCEPT button once per match, whichever page they are on.
+    if(promptedMatchId!==matchId){promptedMatchId=matchId;showView('play');}
   }
-  async function revealLiveMatch(matchId){
-    stopQueuePolling();
-    if(cancelQueueButton)cancelQueueButton.hidden=true;
-    activeQueueMatchId=matchId;
+  function revealLiveMatch(matchId){
+    hideMatchActions();
     const nav=$('#matchLobbyNav');
     if(nav){nav.hidden=false;nav.dataset.matchId=matchId;}
+    setQueueButton('MATCH LIVE',true);
     queueStatus('All 10 players accepted. Match lobby is ready.');
-    showView('lobby');
-    if(nav)nav.hidden=false;
+    // Open the lobby once; later polls must not pull the player back to it.
+    if(revealedMatchId!==matchId){revealedMatchId=matchId;showView('lobby');}
   }
-  async function pollMatchmaking(){
-    if(!currentUser||!supabaseClient)return;
+  async function pollMatchmaking(recovering=false){
+    if(!currentUser||!supabaseClient||!queueActive)return;
+    const run=queueRun;
+    let delay=POLL_MS;
     try{
       const {data:entry,error}=await supabaseClient.from('queue_entries')
-        .select('status,match_id,accepted').eq('user_id',currentUser.id).maybeSingle();
+        .select('status,match_id,accepted,created_at').eq('user_id',currentUser.id)
+        .order('created_at',{ascending:false}).limit(1).maybeSingle();
+      if(run!==queueRun)return;
       if(error)throw error;
-      if(!entry){stopQueuePolling();return;}
+      if(!entry){resetQueueUi(recovering?'':'You are no longer in the queue. Press JOIN QUEUE to search again.');return;}
       if(entry.status==='searching'){
-        activeQueueMatchId=null;
-        const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;
+        activeQueueMatchId=null;hideMatchActions();
+        setQueueButton('IN QUEUE',true);
+        if(cancelQueueButton)cancelQueueButton.hidden=false;
+        const joined=Date.parse(entry.created_at);
+        startQueueClock(recovering&&joined?joined:Date.now());
         showSearchingStatus();
+      }else if(entry.status==='cancelled'){
+        resetQueueUi(recovering?'':'The match was cancelled or you left the queue. Press JOIN QUEUE to search again.');
         return;
-      }
-      if(entry.status==='cancelled'){
-        stopQueuePolling();
-        const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;
-        if(cancelQueueButton)cancelQueueButton.hidden=true;
-        activeQueueMatchId=null;
-        queueStatus('The match was cancelled or you left the queue. Press JOIN QUEUE to search again.');
-        if(queueButton){queueButton.disabled=false;queueButton.textContent='JOIN QUEUE â†—';}
-        return;
-      }
-      if(entry.status==='matched'&&entry.match_id){
-        activeQueueMatchId=entry.match_id;
+      }else if(entry.status==='matched'&&entry.match_id){
         const {data:match,error:matchError}=await supabaseClient.from('matches')
-          .select('id,status').eq('id',entry.match_id).maybeSingle();
+          .select('id,status,completed_at').eq('id',entry.match_id).maybeSingle();
+        if(run!==queueRun)return;
         if(matchError)throw matchError;
-        if(match?.status==='live'){
-          await revealLiveMatch(entry.match_id);
-          return;
-        }
         if(match?.status==='cancelled'){
-          queueStatus('This match was cancelled. You can join the queue again.');
-          return;
+          resetQueueUi(recovering?'':'This match was cancelled. You can join the queue again.');return;
         }
-        if(entry.accepted){
-          const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;
-          if(cancelQueueButton)cancelQueueButton.hidden=true;
-          queueStatus('You accepted the match. Waiting for the other players to acceptâ€¦');
-        }else{
-          showMatchResponse(entry.match_id);
+        if(match?.completed_at||['completed','finished'].includes(match?.status)){
+          resetQueueUi(recovering?'':'This match has ended. You can join the queue again.');return;
         }
-      }
+        activeQueueMatchId=entry.match_id;
+        stopQueueClock();
+        if(cancelQueueButton)cancelQueueButton.hidden=true;
+        setQueueButton('MATCH FOUND',true);
+        if(match?.status==='live'){
+          revealLiveMatch(entry.match_id);delay=LIVE_POLL_MS;
+        }else if(entry.accepted||respondedMatchId===entry.match_id){
+          hideMatchActions();
+          queueStatus('You accepted the match. Waiting for the other players to accept…');
+        }else showMatchResponse(entry.match_id);
+      }else if(recovering){resetQueueUi();return;}
+      recovering=false;
     }catch(error){
+      if(run!==queueRun)return;
       console.error('Matchmaking poll failed:',error);
       queueStatus(`Matchmaking connection error: ${error.message||'Please try again.'}`,true);
     }
+    // Keep polling through every stage: found, accepted, waiting for others, and live.
+    scheduleQueuePoll(delay,recovering);
   }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible'&&queueActive&&!queueBusy&&!matchResponseBusy&&queuePollTimer)pollNow();
+  });
   queueButton?.addEventListener('click',async()=>{
     if(!currentUser||!supabaseClient){queueStatus('Please log in before joining matchmaking.',true);return;}
     if(queueBusy)return;
-    queueBusy=true;queueButton.disabled=true;queueButton.textContent='JOININGâ€¦';
+    const user=currentUser;
+    stopQueuePolling();
+    queueBusy=true;setQueueButton('JOINING…',true);
     try{
       // Ensure the authenticated Discord user has a matching public.profiles row
       // before the queue RPC inserts queue_entries.user_id (FK -> profiles.id).
-      await syncAuthenticatedProfile(currentUser);
-      const {data:playerProfile,error:profileError}=await supabaseClient.from('profiles').select('id').eq('id',currentUser.id).maybeSingle();
+      await syncAuthenticatedProfile(user);
+      const {data:playerProfile,error:profileError}=await supabaseClient.from('profiles').select('id').eq('id',user.id).maybeSingle();
       if(profileError)throw profileError;
       if(!playerProfile)throw new Error('Player profile is missing in public.profiles. Sign out and sign in again; if it persists, check the profiles INSERT policy.');
+      if(sessionUserId!==user.id)return;
       const {data,error}=await supabaseClient.rpc('join_matchmaking_queue');
+      if(sessionUserId!==user.id)return;
       if(error)throw error;
       const result=Array.isArray(data)?data[0]:data;
       if(result?.error)throw new Error(result.error);
-      queueButton.textContent='IN QUEUE';
+      respondedMatchId=null;
+      queueActive=true;
+      setQueueButton('IN QUEUE',true);
       startQueueClock();
-      await pollMatchmaking();
-      if(queuePollTimer)clearInterval(queuePollTimer);
-      queuePollTimer=setInterval(pollMatchmaking,2500);
+      await pollNow();
     }catch(error){
+      if(sessionUserId!==user.id)return;
       console.error('Join queue failed:',error);
+      resetQueueUi();
       queueStatus(`Could not join queue: ${error.message||'Please try again.'}`,true);
-      queueButton.disabled=false;queueButton.textContent='JOIN QUEUE â†—';
     }finally{queueBusy=false;}
   });
   cancelQueueButton?.addEventListener('click',async()=>{
     if(!currentUser||!supabaseClient||queueBusy)return;
+    const userId=currentUser.id;
     queueBusy=true;
+    stopQueuePolling();
     cancelQueueButton.disabled=true;
-    cancelQueueButton.textContent='CANCELLINGâ€¦';
+    cancelQueueButton.textContent='CANCELLING…';
     try{
-      const {data,error}=await supabaseClient.rpc('cancel_matchmaking_queue');
+      const {error}=await supabaseClient.rpc('cancel_matchmaking_queue');
+      if(sessionUserId!==userId)return;
       if(error)throw error;
-      stopQueuePolling();
-      queueSearchStartedAt=null;
-      activeQueueMatchId=null;
-      const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;
-      cancelQueueButton.hidden=true;
-      queueStatus('Search cancelled. You can join the queue again whenever you are ready.');
-      if(queueButton){queueButton.disabled=false;queueButton.textContent='JOIN QUEUE â†—';}
+      resetQueueUi('Search cancelled. You can join the queue again whenever you are ready.');
     }catch(error){
+      if(sessionUserId!==userId)return;
       console.error('Cancel queue failed:',error);
       queueStatus(`Could not cancel search: ${error.message||'Please try again.'}`,true);
+      scheduleQueuePoll(POLL_MS);
     }finally{
       queueBusy=false;
       cancelQueueButton.disabled=false;
@@ -540,26 +628,35 @@
   });
   document.addEventListener('click',async e=>{
     const response=e.target.closest('[data-match-response]');
-    if(!response||!activeQueueMatchId||!currentUser)return;
+    if(!response||!activeQueueMatchId||!currentUser||matchResponseBusy)return;
     const accept=response.dataset.matchResponse==='accept';
+    const matchId=activeQueueMatchId,userId=currentUser.id;
     const actions=$('#matchAcceptActions');
+    matchResponseBusy=true;
+    stopQueuePolling();
     if(actions)$$('button',actions).forEach(button=>button.disabled=true);
     try{
       const {error}=await supabaseClient.rpc('respond_to_match',{
-        p_match_id:activeQueueMatchId,p_accept:accept
+        p_match_id:matchId,p_accept:accept
       });
+      if(sessionUserId!==userId)return;
       if(error)throw error;
-      if(actions)actions.hidden=true;
-      queueStatus(accept?'You accepted the match. Waiting for all 10 playersâ€¦':'You declined the match. The other players can return to the queue.');
       if(!accept){
-        stopQueuePolling();activeQueueMatchId=null;
-        if(queueButton){queueButton.disabled=false;queueButton.textContent='JOIN QUEUE â†—';}
+        resetQueueUi('You declined the match. The other players can return to the queue.');
         return;
       }
-      await pollMatchmaking();
+      respondedMatchId=matchId;
+      hideMatchActions();
+      queueStatus('You accepted the match. Waiting for the other players to accept…');
+      await pollNow();
     }catch(error){
+      if(sessionUserId!==userId)return;
       console.error('Match response failed:',error);
       queueStatus(`Could not submit your response: ${error.message||'Please try again.'}`,true);
+      scheduleQueuePoll(POLL_MS);
+    }finally{
+      // Always unlock, otherwise the next match could not be accepted.
+      matchResponseBusy=false;
       if(actions)$$('button',actions).forEach(button=>button.disabled=false);
     }
   });
@@ -583,155 +680,236 @@
 
   const languageDictionaries={
     ru:{
-      'HOME':'Ð“Ð›ÐÐ’ÐÐÐ¯','LEADERBOARD':'Ð¢ÐÐ‘Ð›Ð˜Ð¦Ð Ð›Ð˜Ð”Ð•Ð ÐžÐ’','HOW TO PLAY':'ÐšÐÐš Ð˜Ð“Ð ÐÐ¢Ð¬','LANG':'Ð¯Ð—Ð«Ðš',
-      'Overview':'ÐžÐ±Ð·Ð¾Ñ€','Play 5v5':'Ð˜Ð³Ñ€Ð°Ñ‚ÑŒ 5 Ð½Ð° 5','Party / Lobby':'Ð“Ñ€ÑƒÐ¿Ð¿Ð° / Ð›Ð¾Ð±Ð±Ð¸','Friends':'Ð”Ñ€ÑƒÐ·ÑŒÑ','Rankings':'Ð ÐµÐ¹Ñ‚Ð¸Ð½Ð³','Match history':'Ð˜ÑÑ‚Ð¾Ñ€Ð¸Ñ Ð¼Ð°Ñ‚Ñ‡ÐµÐ¹','Profile':'ÐŸÑ€Ð¾Ñ„Ð¸Ð»ÑŒ','Tournaments':'Ð¢ÑƒÑ€Ð½Ð¸Ñ€Ñ‹','Achievements':'Ð”Ð¾ÑÑ‚Ð¸Ð¶ÐµÐ½Ð¸Ñ','Chat':'Ð§Ð°Ñ‚','Settings':'ÐÐ°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸','Admin Panel':'ÐŸÐ°Ð½ÐµÐ»ÑŒ Ð°Ð´Ð¼Ð¸Ð½Ð¸ÑÑ‚Ñ€Ð°Ñ‚Ð¾Ñ€Ð°',
-      'COMPETE':'Ð¡ÐžÐ Ð•Ð’ÐÐžÐ’ÐÐÐ˜Ð¯','YOUR PROGRESS':'Ð’ÐÐ¨ ÐŸÐ ÐžÐ“Ð Ð•Ð¡Ð¡','COMMUNITY':'Ð¡ÐžÐžÐ‘Ð©Ð•Ð¡Ð¢Ð’Ðž',
-      'PLAYER OVERVIEW':'ÐžÐ‘Ð—ÐžÐ  Ð˜Ð“Ð ÐžÐšÐ','COMPETITIVE MATCHMAKING':'Ð¡ÐžÐ Ð•Ð’ÐÐžÐ’ÐÐ¢Ð•Ð›Ð¬ÐÐ«Ð™ ÐŸÐžÐ”Ð‘ÐžÐ ','MATCH LOBBY':'Ð›ÐžÐ‘Ð‘Ð˜ ÐœÐÐ¢Ð§Ð','PARTY / LOBBY':'Ð“Ð Ð£ÐŸÐŸÐ / Ð›ÐžÐ‘Ð‘Ð˜','PLAYER FRIENDS':'Ð”Ð Ð£Ð—Ð¬Ð¯ Ð˜Ð“Ð ÐžÐšÐ','GLOBAL RANKINGS':'Ð“Ð›ÐžÐ‘ÐÐ›Ð¬ÐÐ«Ð™ Ð Ð•Ð™Ð¢Ð˜ÐÐ“','MATCH HISTORY':'Ð˜Ð¡Ð¢ÐžÐ Ð˜Ð¯ ÐœÐÐ¢Ð§Ð•Ð™','PLAYER PROFILE':'ÐŸÐ ÐžÐ¤Ð˜Ð›Ð¬ Ð˜Ð“Ð ÐžÐšÐ','TOURNAMENTS':'Ð¢Ð£Ð ÐÐ˜Ð Ð«','ACHIEVEMENTS':'Ð”ÐžÐ¡Ð¢Ð˜Ð–Ð•ÐÐ˜Ð¯','COMMUNITY CHAT':'Ð§ÐÐ¢ Ð¡ÐžÐžÐ‘Ð©Ð•Ð¡Ð¢Ð’Ð','PLAYER SETTINGS':'ÐÐÐ¡Ð¢Ð ÐžÐ™ÐšÐ˜ Ð˜Ð“Ð ÐžÐšÐ','ADMIN PANEL':'ÐŸÐÐÐ•Ð›Ð¬ ÐÐ”ÐœÐ˜ÐÐ˜Ð¡Ð¢Ð ÐÐ¢ÐžÐ Ð',
-      'STAFF TOOLS':'Ð˜ÐÐ¡Ð¢Ð Ð£ÐœÐ•ÐÐ¢Ð« ÐŸÐ•Ð Ð¡ÐžÐÐÐ›Ð','ADMIN ':'ÐÐ”ÐœÐ˜Ð ',' PANEL':' ÐŸÐÐÐ•Ð›Ð¬','Manage registered members and community roles.':'Ð£Ð¿Ñ€Ð°Ð²Ð»ÐµÐ½Ð¸Ðµ Ð·Ð°Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð½Ñ‹Ð¼Ð¸ ÑƒÑ‡Ð°ÑÑ‚Ð½Ð¸ÐºÐ°Ð¼Ð¸ Ð¸ Ñ€Ð¾Ð»ÑÐ¼Ð¸ ÑÐ¾Ð¾Ð±Ñ‰ÐµÑÑ‚Ð²Ð°.',
-      'MEMBER LIST':'Ð¡ÐŸÐ˜Ð¡ÐžÐš Ð£Ð§ÐÐ¡Ð¢ÐÐ˜ÐšÐžÐ’','â€” MEMBERS':'â€” Ð£Ð§ÐÐ¡Ð¢ÐÐ˜ÐšÐžÐ’','Search nickname or Player ID':'ÐŸÐ¾Ð¸ÑÐº Ð¿Ð¾ Ð½Ð¸ÐºÑƒ Ð¸Ð»Ð¸ ID Ð¸Ð³Ñ€Ð¾ÐºÐ°','SEARCH':'ÐŸÐžÐ˜Ð¡Ðš','Loading membersâ€¦':'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ° ÑƒÑ‡Ð°ÑÑ‚Ð½Ð¸ÐºÐ¾Ð²â€¦','Role updated.':'Ð Ð¾Ð»ÑŒ Ð¾Ð±Ð½Ð¾Ð²Ð»ÐµÐ½Ð°.','Showing ':'ÐŸÐ¾ÐºÐ°Ð·Ð°Ð½Ð¾ ',' registered members.':' Ð·Ð°Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð½Ñ‹Ñ… ÑƒÑ‡Ð°ÑÑ‚Ð½Ð¸ÐºÐ¾Ð².','Could not update role: ':'ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð¾Ð±Ð½Ð¾Ð²Ð¸Ñ‚ÑŒ Ñ€Ð¾Ð»ÑŒ: ',
-      'YOUR PARTY':'Ð’ÐÐ¨Ð Ð“Ð Ð£ÐŸÐŸÐ','INVITE A FRIEND':'ÐŸÐ Ð˜Ð“Ð›ÐÐ¡Ð˜Ð¢Ð¬ Ð”Ð Ð£Ð“Ð','PARTY CHAT':'Ð§ÐÐ¢ Ð“Ð Ð£ÐŸÐŸÐ«','CREATE PARTY':'Ð¡ÐžÐ—Ð”ÐÐ¢Ð¬ Ð“Ð Ð£ÐŸÐŸÐ£','SEND INVITE':'ÐžÐ¢ÐŸÐ ÐÐ’Ð˜Ð¢Ð¬ ÐŸÐ Ð˜Ð“Ð›ÐÐ¨Ð•ÐÐ˜Ð•','No pending invitations':'ÐÐµÑ‚ Ð¾Ð¶Ð¸Ð´Ð°ÑŽÑ‰Ð¸Ñ… Ð¿Ñ€Ð¸Ð³Ð»Ð°ÑˆÐµÐ½Ð¸Ð¹','Join a party to use chat.':'Ð’ÑÑ‚ÑƒÐ¿Ð¸Ñ‚Ðµ Ð² Ð³Ñ€ÑƒÐ¿Ð¿Ñƒ, Ñ‡Ñ‚Ð¾Ð±Ñ‹ Ð¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ñ‚ÑŒÑÑ Ñ‡Ð°Ñ‚Ð¾Ð¼.','Loading your partyâ€¦':'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ° Ð²Ð°ÑˆÐµÐ¹ Ð³Ñ€ÑƒÐ¿Ð¿Ñ‹â€¦','SOLO':'ÐžÐ”Ð˜Ð','PLAY TOGETHER':'Ð˜Ð“Ð ÐÐ™Ð¢Ð• Ð’ÐœÐ•Ð¡Ð¢Ð•',
-      'ACCOUNT':'ÐÐšÐšÐÐ£ÐÐ¢','LANGUAGE':'Ð¯Ð—Ð«Ðš','ACCOUNT SECURITY':'Ð‘Ð•Ð—ÐžÐŸÐÐ¡ÐÐžÐ¡Ð¢Ð¬ ÐÐšÐšÐÐ£ÐÐ¢Ð','English Â· Ð ÑƒÑÑÐºÐ¸Ð¹ Â· TÃ¼rkÃ§e':'ÐÐ½Ð³Ð»Ð¸Ð¹ÑÐºÐ¸Ð¹ Â· Ð ÑƒÑÑÐºÐ¸Ð¹ Â· Ð¢ÑƒÑ€ÐµÑ†ÐºÐ¸Ð¹','Discord authentication and Supabase account security.':'ÐÐ²Ñ‚Ð¾Ñ€Ð¸Ð·Ð°Ñ†Ð¸Ñ Ñ‡ÐµÑ€ÐµÐ· Discord Ð¸ Ð±ÐµÐ·Ð¾Ð¿Ð°ÑÐ½Ð¾ÑÑ‚ÑŒ Ð°ÐºÐºÐ°ÑƒÐ½Ñ‚Ð° Supabase.',
-      'NO MATCHES YET':'ÐŸÐžÐšÐ ÐÐ•Ð¢ ÐœÐÐ¢Ð§Ð•Ð™','Your match history will appear here after your first recorded competitive game.':'Ð˜ÑÑ‚Ð¾Ñ€Ð¸Ñ Ð¼Ð°Ñ‚Ñ‡ÐµÐ¹ Ð¿Ð¾ÑÐ²Ð¸Ñ‚ÑÑ Ð·Ð´ÐµÑÑŒ Ð¿Ð¾ÑÐ»Ðµ Ð¿ÐµÑ€Ð²Ð¾Ð¹ Ð·Ð°Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð½Ð¾Ð¹ ÑÐ¾Ñ€ÐµÐ²Ð½Ð¾Ð²Ð°Ñ‚ÐµÐ»ÑŒÐ½Ð¾Ð¹ Ð¸Ð³Ñ€Ñ‹.',
-      'PLAYER IDENTITY':'Ð”ÐÐÐÐ«Ð• Ð˜Ð“Ð ÐžÐšÐ','YOUR ':'Ð’ÐÐ¨ ','PROFILE':'ÐŸÐ ÐžÐ¤Ð˜Ð›Ð¬','Your RE:STRIKE account information.':'Ð˜Ð½Ñ„Ð¾Ñ€Ð¼Ð°Ñ†Ð¸Ñ Ð²Ð°ÑˆÐµÐ³Ð¾ Ð°ÐºÐºÐ°ÑƒÐ½Ñ‚Ð° RE:STRIKE.','ACCOUNT ACTIVE':'ÐÐšÐšÐÐ£ÐÐ¢ ÐÐšÐ¢Ð˜Ð’Ð•Ð','MEMBER':'Ð£Ð§ÐÐ¡Ð¢ÐÐ˜Ðš','SERVER LEADER':'Ð Ð£ÐšÐžÐ’ÐžÐ”Ð˜Ð¢Ð•Ð›Ð¬ Ð¡Ð•Ð Ð’Ð•Ð Ð','MODERATOR':'ÐœÐžÐ”Ð•Ð ÐÐ¢ÐžÐ ','STAFF':'ÐŸÐ•Ð Ð¡ÐžÐÐÐ›','SUPPORT':'ÐŸÐžÐ”Ð”Ð•Ð Ð–ÐšÐ',
-      'COMPETE TOGETHER':'Ð¡ÐžÐ Ð•Ð’ÐÐ£Ð™Ð¢Ð•Ð¡Ð¬ Ð’ÐœÐ•Ð¡Ð¢Ð•','COMMUNITY TOURNAMENTS':'Ð¢Ð£Ð ÐÐ˜Ð Ð« Ð¡ÐžÐžÐ‘Ð©Ð•Ð¡Ð¢Ð’Ð','TOURNAMENTS COMING SOON':'Ð¢Ð£Ð ÐÐ˜Ð Ð« Ð¡ÐšÐžÐ Ðž ÐŸÐžÐ¯Ð’Ð¯Ð¢Ð¡Ð¯','Upcoming brackets and registrations will appear here.':'Ð—Ð´ÐµÑÑŒ Ð¿Ð¾ÑÐ²ÑÑ‚ÑÑ Ð±ÑƒÐ´ÑƒÑ‰Ð¸Ðµ ÑÐµÑ‚ÐºÐ¸ Ñ‚ÑƒÑ€Ð½Ð¸Ñ€Ð¾Ð² Ð¸ Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð°Ñ†Ð¸Ñ.',
-      'YOUR MILESTONES':'Ð’ÐÐ¨Ð˜ Ð”ÐžÐ¡Ð¢Ð˜Ð–Ð•ÐÐ˜Ð¯','ACHIEVEMENTS & ':'Ð”ÐžÐ¡Ð¢Ð˜Ð–Ð•ÐÐ˜Ð¯ Ð˜ ','MEDALS':'ÐœÐ•Ð”ÐÐ›Ð˜','NO MEDALS YET':'ÐŸÐžÐšÐ ÐÐ•Ð¢ ÐœÐ•Ð”ÐÐ›Ð•Ð™','Achievements unlock as verified matches are recorded.':'ÐÐ°Ð³Ñ€Ð°Ð´Ñ‹ Ð¾Ñ‚ÐºÑ€Ñ‹Ð²Ð°ÑŽÑ‚ÑÑ Ð¿Ð¾ÑÐ»Ðµ Ð¿Ð¾Ð´Ñ‚Ð²ÐµÑ€Ð¶Ð´ÐµÐ½Ð¸Ñ Ð¼Ð°Ñ‚Ñ‡ÐµÐ¹.',
-      'GLOBAL CHAT':'ÐžÐ‘Ð©Ð˜Ð™ Ð§ÐÐ¢','CHAT SERVICE NOT CONNECTED':'Ð§ÐÐ¢ ÐÐ• ÐŸÐžÐ”ÐšÐ›Ð®Ð§Ð•Ð','Global, party and private match chat will be permission-protected.':'ÐžÐ±Ñ‰Ð¸Ð¹ Ñ‡Ð°Ñ‚, Ñ‡Ð°Ñ‚ Ð³Ñ€ÑƒÐ¿Ð¿Ñ‹ Ð¸ Ð¿Ñ€Ð¸Ð²Ð°Ñ‚Ð½Ñ‹Ð¹ Ñ‡Ð°Ñ‚ Ð¼Ð°Ñ‚Ñ‡Ð° Ð±ÑƒÐ´ÑƒÑ‚ Ð·Ð°Ñ‰Ð¸Ñ‰ÐµÐ½Ñ‹ Ð¿Ñ€Ð°Ð²Ð°Ð¼Ð¸ Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð°.',
-      'YOUR COMPETITIVE RECORD':'Ð’ÐÐ¨Ð Ð˜Ð“Ð ÐžÐ’ÐÐ¯ Ð¡Ð¢ÐÐ¢Ð˜Ð¡Ð¢Ð˜ÐšÐ','MATCH ':'ÐœÐÐ¢Ð§Ð˜ ','Review your previous games and performance.':'ÐŸÑ€Ð¾ÑÐ¼Ð°Ñ‚Ñ€Ð¸Ð²Ð°Ð¹Ñ‚Ðµ Ð¿Ñ€ÐµÐ´Ñ‹Ð´ÑƒÑ‰Ð¸Ðµ Ð¸Ð³Ñ€Ñ‹ Ð¸ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ñ‹.',
-      'TEAM LINEUP':'Ð¡ÐžÐ¡Ð¢ÐÐ’ ÐšÐžÐœÐÐÐ”','COUNTER-TERRORISTS':'ÐšÐžÐÐ¢Ð Ð¢Ð•Ð Ð ÐžÐ Ð˜Ð¡Ð¢Ð«','TERRORISTS':'Ð¢Ð•Ð Ð ÐžÐ Ð˜Ð¡Ð¢Ð«','5 players Â· CT side':'5 Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Â· ÑÑ‚Ð¾Ñ€Ð¾Ð½Ð° ÐšÐ¢','5 players Â· T side':'5 Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Â· ÑÑ‚Ð¾Ñ€Ð¾Ð½Ð° Ð¢','READY':'Ð“ÐžÐ¢ÐžÐ’',
-      'SCREENSHOT SUBMISSION':'ÐžÐ¢ÐŸÐ ÐÐ’ÐšÐ Ð¡ÐšÐ Ð˜ÐÐ¨ÐžÐ¢Ð','POST-MATCH':'ÐŸÐžÐ¡Ð›Ð• ÐœÐÐ¢Ð§Ð','RESULT & ELO':'Ð Ð•Ð—Ð£Ð›Ð¬Ð¢ÐÐ¢ Ð˜ ELO','ï¼‹ UPLOAD SCOREBOARD SCREENSHOT':'ï¼‹ Ð—ÐÐ“Ð Ð£Ð—Ð˜Ð¢Ð¬ Ð¡ÐšÐ Ð˜ÐÐ¨ÐžÐ¢ Ð¢ÐÐ‘Ð›Ð˜Ð¦Ð«','No screenshots submitted. Automated verification service is not connected yet.':'Ð¡ÐºÑ€Ð¸Ð½ÑˆÐ¾Ñ‚Ñ‹ Ð½Ðµ Ð¾Ñ‚Ð¿Ñ€Ð°Ð²Ð»ÐµÐ½Ñ‹. ÐÐ²Ñ‚Ð¾Ð¼Ð°Ñ‚Ð¸Ñ‡ÐµÑÐºÐ°Ñ Ð¿Ñ€Ð¾Ð²ÐµÑ€ÐºÐ° Ð¿Ð¾ÐºÐ° Ð½Ðµ Ð¿Ð¾Ð´ÐºÐ»ÑŽÑ‡ÐµÐ½Ð°.'
+      'HOME':'ГЛАВНАЯ','LEADERBOARD':'ТАБЛИЦА ЛИДЕРОВ','HOW TO PLAY':'КАК ИГРАТЬ','LANG':'ЯЗЫК',
+      'Overview':'Обзор','Play 5v5':'Играть 5 на 5','Party / Lobby':'Группа / Лобби','Friends':'Друзья','Rankings':'Рейтинг','Match history':'История матчей','Profile':'Профиль','Tournaments':'Турниры','Achievements':'Достижения','Chat':'Чат','Settings':'Настройки','Admin Panel':'Панель администратора',
+      'COMPETE':'СОРЕВНОВАНИЯ','YOUR PROGRESS':'ВАШ ПРОГРЕСС','COMMUNITY':'СООБЩЕСТВО',
+      'PLAYER OVERVIEW':'ОБЗОР ИГРОКА','COMPETITIVE MATCHMAKING':'СОРЕВНОВАТЕЛЬНЫЙ ПОДБОР','MATCH LOBBY':'ЛОББИ МАТЧА','PARTY / LOBBY':'ГРУППА / ЛОББИ','PLAYER FRIENDS':'ДРУЗЬЯ ИГРОКА','GLOBAL RANKINGS':'ГЛОБАЛЬНЫЙ РЕЙТИНГ','MATCH HISTORY':'ИСТОРИЯ МАТЧЕЙ','PLAYER PROFILE':'ПРОФИЛЬ ИГРОКА','TOURNAMENTS':'ТУРНИРЫ','ACHIEVEMENTS':'ДОСТИЖЕНИЯ','COMMUNITY CHAT':'ЧАТ СООБЩЕСТВА','PLAYER SETTINGS':'НАСТРОЙКИ ИГРОКА','ADMIN PANEL':'ПАНЕЛЬ АДМИНИСТРАТОРА',
+      'STAFF TOOLS':'ИНСТРУМЕНТЫ ПЕРСОНАЛА','ADMIN ':'АДМИН ',' PANEL':' ПАНЕЛЬ','Manage registered members and community roles.':'Управление зарегистрированными участниками и ролями сообщества.',
+      'MEMBER LIST':'СПИСОК УЧАСТНИКОВ','— MEMBERS':'— УЧАСТНИКОВ','Search nickname or Player ID':'Поиск по нику или ID игрока','SEARCH':'ПОИСК','Loading members…':'Загрузка участников…','Role updated.':'Роль обновлена.','Showing ':'Показано ',' registered members.':' зарегистрированных участников.','Could not update role: ':'Не удалось обновить роль: ',
+      'YOUR PARTY':'ВАША ГРУППА','INVITE A FRIEND':'ПРИГЛАСИТЬ ДРУГА','PARTY CHAT':'ЧАТ ГРУППЫ','CREATE PARTY':'СОЗДАТЬ ГРУППУ','SEND INVITE':'ОТПРАВИТЬ ПРИГЛАШЕНИЕ','No pending invitations':'Нет ожидающих приглашений','Join a party to use chat.':'Вступите в группу, чтобы пользоваться чатом.','Loading your party…':'Загрузка вашей группы…','SOLO':'ОДИН','PLAY TOGETHER':'ИГРАЙТЕ ВМЕСТЕ',
+      'ACCOUNT':'АККАУНТ','LANGUAGE':'ЯЗЫК','ACCOUNT SECURITY':'БЕЗОПАСНОСТЬ АККАУНТА','English · Русский · Türkçe':'Английский · Русский · Турецкий','Discord authentication and Supabase account security.':'Авторизация через Discord и безопасность аккаунта Supabase.',
+      'NO MATCHES YET':'ПОКА НЕТ МАТЧЕЙ','Your match history will appear here after your first recorded competitive game.':'История матчей появится здесь после первой зарегистрированной соревновательной игры.',
+      'PLAYER IDENTITY':'ДАННЫЕ ИГРОКА','YOUR ':'ВАШ ','PROFILE':'ПРОФИЛЬ','Your RE:STRIKE account information.':'Информация вашего аккаунта RE:STRIKE.','ACCOUNT ACTIVE':'АККАУНТ АКТИВЕН','MEMBER':'УЧАСТНИК','SERVER LEADER':'РУКОВОДИТЕЛЬ СЕРВЕРА','MODERATOR':'МОДЕРАТОР','STAFF':'ПЕРСОНАЛ','SUPPORT':'ПОДДЕРЖКА',
+      'COMPETE TOGETHER':'СОРЕВНУЙТЕСЬ ВМЕСТЕ','COMMUNITY TOURNAMENTS':'ТУРНИРЫ СООБЩЕСТВА','TOURNAMENTS COMING SOON':'ТУРНИРЫ СКОРО ПОЯВЯТСЯ','Upcoming brackets and registrations will appear here.':'Здесь появятся будущие сетки турниров и регистрация.',
+      'YOUR MILESTONES':'ВАШИ ДОСТИЖЕНИЯ','ACHIEVEMENTS & ':'ДОСТИЖЕНИЯ И ','MEDALS':'МЕДАЛИ','NO MEDALS YET':'ПОКА НЕТ МЕДАЛЕЙ','Achievements unlock as verified matches are recorded.':'Награды открываются после подтверждения матчей.',
+      'GLOBAL CHAT':'ОБЩИЙ ЧАТ','CHAT SERVICE NOT CONNECTED':'ЧАТ НЕ ПОДКЛЮЧЕН','Global, party and private match chat will be permission-protected.':'Общий чат, чат группы и приватный чат матча будут защищены правами доступа.',
+      'YOUR COMPETITIVE RECORD':'ВАША ИГРОВАЯ СТАТИСТИКА','MATCH ':'МАТЧИ ','Review your previous games and performance.':'Просматривайте предыдущие игры и результаты.',
+      'TEAM LINEUP':'СОСТАВ КОМАНД','COUNTER-TERRORISTS':'КОНТРТЕРРОРИСТЫ','TERRORISTS':'ТЕРРОРИСТЫ','5 players · CT side':'5 игроков · сторона КТ','5 players · T side':'5 игроков · сторона Т','READY':'ГОТОВ',
+      'SCREENSHOT SUBMISSION':'ОТПРАВКА СКРИНШОТА','POST-MATCH':'ПОСЛЕ МАТЧА','RESULT & ELO':'РЕЗУЛЬТАТ И ELO','＋ UPLOAD SCOREBOARD SCREENSHOT':'＋ ЗАГРУЗИТЬ СКРИНШОТ ТАБЛИЦЫ','No screenshots submitted. Automated verification service is not connected yet.':'Скриншоты не отправлены. Автоматическая проверка пока не подключена.'
 ,
 
-      'PROVE YOUR SKILL.':'Ð”ÐžÐšÐÐ–Ð˜ Ð¡Ð’ÐžÐ ÐœÐÐ¡Ð¢Ð•Ð Ð¡Ð¢Ð’Ðž.','Queue up. Face the best. Climb the ranks. Every match is a chance to make your mark.':'Ð’ÑÑ‚Ð°Ð²Ð°Ð¹ Ð² Ð¾Ñ‡ÐµÑ€ÐµÐ´ÑŒ, ÑÑ€Ð°Ð¶Ð°Ð¹ÑÑ Ñ Ð»ÑƒÑ‡ÑˆÐ¸Ð¼Ð¸ Ð¸ Ð¿Ð¾Ð´Ð½Ð¸Ð¼Ð°Ð¹ÑÑ Ð² Ñ€ÐµÐ¹Ñ‚Ð¸Ð½Ð³Ðµ. ÐšÐ°Ð¶Ð´Ñ‹Ð¹ Ð¼Ð°Ñ‚Ñ‡ â€” Ñ‚Ð²Ð¾Ð¹ ÑˆÐ°Ð½Ñ Ð·Ð°ÑÐ²Ð¸Ñ‚ÑŒ Ð¾ ÑÐµÐ±Ðµ.','START PLAYING â†—':'ÐÐÐ§ÐÐ¢Ð¬ Ð˜Ð“Ð ÐÐ¢Ð¬ â†—','VIEW RANKINGS â†’':'ÐŸÐžÐ¡ÐœÐžÐ¢Ð Ð•Ð¢Ð¬ Ð Ð•Ð™Ð¢Ð˜ÐÐ“ â†’','COMPETITIVE':'Ð¡ÐžÐ Ð•Ð’ÐÐžÐ’ÐÐ¢Ð•Ð›Ð¬ÐÐ«Ð™ Ð Ð•Ð–Ð˜Ðœ','QUEUE ACCESS':'Ð”ÐžÐ¡Ð¢Ð£ÐŸ Ðš ÐžÐ§Ð•Ð Ð•Ð”Ð˜','RANKED SYSTEM':'Ð Ð•Ð™Ð¢Ð˜ÐÐ“ÐžÐ’ÐÐ¯ Ð¡Ð˜Ð¡Ð¢Ð•ÐœÐ','TOP PLAYERS':'Ð›Ð£Ð§Ð¨Ð˜Ð• Ð˜Ð“Ð ÐžÐšÐ˜','FULL LEADERBOARD â†—':'ÐŸÐžÐ›ÐÐ«Ð™ Ð Ð•Ð™Ð¢Ð˜ÐÐ“ â†—','RANK':'Ð ÐÐÐ“','PLAYER':'Ð˜Ð“Ð ÐžÐš','WINS':'ÐŸÐžÐ‘Ð•Ð”Ð«','WIN RATE':'Ð’Ð˜ÐÐ Ð•Ð™Ð¢','DEMO DATA â€” live player rankings will appear when real match data is available.':'Ð”Ð•ÐœÐž-Ð”ÐÐÐÐ«Ð• â€” Ñ€ÐµÐ¹Ñ‚Ð¸Ð½Ð³ Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Ð¿Ð¾ÑÐ²Ð¸Ñ‚ÑÑ Ð¿Ð¾ÑÐ»Ðµ Ð¿Ð¾Ð´ÐºÐ»ÑŽÑ‡ÐµÐ½Ð¸Ñ Ñ€ÐµÐ°Ð»ÑŒÐ½Ñ‹Ñ… Ð´Ð°Ð½Ð½Ñ‹Ñ… Ð¼Ð°Ñ‚Ñ‡ÐµÐ¹.','THREE STEPS. ONE GOAL.':'Ð¢Ð Ð˜ Ð¨ÐÐ“Ð. ÐžÐ”ÐÐ Ð¦Ð•Ð›Ð¬.','CREATE ACCOUNT':'Ð¡ÐžÐ—Ð”ÐÐ¢Ð¬ ÐÐšÐšÐÐ£ÐÐ¢','Set up your player identity and get ready to compete.':'Ð¡Ð¾Ð·Ð´Ð°Ð¹ Ð¿Ñ€Ð¾Ñ„Ð¸Ð»ÑŒ Ð¸Ð³Ñ€Ð¾ÐºÐ° Ð¸ Ð¿Ñ€Ð¸Ð³Ð¾Ñ‚Ð¾Ð²ÑŒÑÑ Ðº ÑÐ¾Ñ€ÐµÐ²Ð½Ð¾Ð²Ð°Ð½Ð¸ÑÐ¼.','FIND YOUR MATCH':'ÐÐÐ™Ð¢Ð˜ ÐœÐÐ¢Ð§','Join the queue and get matched with players at your level.':'Ð’ÑÑ‚Ð°Ð½ÑŒ Ð² Ð¾Ñ‡ÐµÑ€ÐµÐ´ÑŒ Ð¸ Ð¸Ð³Ñ€Ð°Ð¹ Ñ ÑÐ¾Ð¿ÐµÑ€Ð½Ð¸ÐºÐ°Ð¼Ð¸ ÑÐ²Ð¾ÐµÐ³Ð¾ ÑƒÑ€Ð¾Ð²Ð½Ñ.','CLIMB THE RANKS':'ÐŸÐžÐ”ÐÐ˜ÐœÐÐ™Ð¡Ð¯ Ð’ Ð Ð•Ð™Ð¢Ð˜ÐÐ“Ð•','Win matches, earn ELO and make your name known.':'ÐŸÐ¾Ð±ÐµÐ¶Ð´Ð°Ð¹, Ð·Ð°Ñ€Ð°Ð±Ð°Ñ‚Ñ‹Ð²Ð°Ð¹ ELO Ð¸ Ð·Ð°ÑÐ²Ð»ÑÐ¹ Ð¾ ÑÐµÐ±Ðµ.','PLAYER OVERVIEW':'ÐžÐ‘Ð—ÐžÐ  Ð˜Ð“Ð ÐžÐšÐ','SIGNED IN':'Ð’Ð« Ð’ÐžÐ¨Ð›Ð˜','WELCOME TO THE ARENA':'Ð”ÐžÐ‘Ð Ðž ÐŸÐžÐ–ÐÐ›ÐžÐ’ÐÐ¢Ð¬ ÐÐ ÐÐ Ð•ÐÐ£','READY TO COMPETE?':'Ð“ÐžÐ¢ÐžÐ’ Ðš Ð¡ÐžÐ Ð•Ð’ÐÐžÐ’ÐÐÐ˜Ð®?','Your next match starts with one click. Build your team, enter the queue and climb the ladder.':'Ð¢Ð²Ð¾Ð¹ ÑÐ»ÐµÐ´ÑƒÑŽÑ‰Ð¸Ð¹ Ð¼Ð°Ñ‚Ñ‡ Ð½Ð°Ñ‡Ð¸Ð½Ð°ÐµÑ‚ÑÑ Ð¾Ð´Ð½Ð¸Ð¼ Ð½Ð°Ð¶Ð°Ñ‚Ð¸ÐµÐ¼. Ð¡Ð¾Ð±ÐµÑ€Ð¸ ÐºÐ¾Ð¼Ð°Ð½Ð´Ñƒ, Ð²ÑÑ‚Ð°Ð½ÑŒ Ð² Ð¾Ñ‡ÐµÑ€ÐµÐ´ÑŒ Ð¸ Ð¿Ð¾Ð´Ð½Ð¸Ð¼Ð°Ð¹ÑÑ Ð² Ñ€ÐµÐ¹Ñ‚Ð¸Ð½Ð³Ðµ.','FIND A MATCH â†—':'ÐÐÐ™Ð¢Ð˜ ÐœÐÐ¢Ð§ â†—','YOUR CURRENT RANK':'Ð¢Ð’ÐžÐ™ Ð¢Ð•ÐšÐ£Ð©Ð˜Ð™ Ð ÐÐÐ“','UNRANKED':'Ð‘Ð•Ð— Ð ÐÐÐ“Ð','Play placement matches to earn your first ELO.':'Ð¡Ñ‹Ð³Ñ€Ð°Ð¹ ÐºÐ²Ð°Ð»Ð¸Ñ„Ð¸ÐºÐ°Ñ†Ð¸Ð¾Ð½Ð½Ñ‹Ðµ Ð¼Ð°Ñ‚Ñ‡Ð¸, Ñ‡Ñ‚Ð¾Ð±Ñ‹ Ð¿Ð¾Ð»ÑƒÑ‡Ð¸Ñ‚ÑŒ Ð¿ÐµÑ€Ð²Ñ‹Ðµ Ð¾Ñ‡ÐºÐ¸ ELO.','0 / 10 placement matches':'0 / 10 ÐºÐ²Ð°Ð»Ð¸Ñ„Ð¸ÐºÐ°Ñ†Ð¸Ð¾Ð½Ð½Ñ‹Ñ… Ð¼Ð°Ñ‚Ñ‡ÐµÐ¹','RATING':'Ð Ð•Ð™Ð¢Ð˜ÐÐ“','ELO points':'ÐžÑ‡ÐºÐ¸ ELO','After first match':'ÐŸÐ¾ÑÐ»Ðµ Ð¿ÐµÑ€Ð²Ð¾Ð³Ð¾ Ð¼Ð°Ñ‚Ñ‡Ð°','MATCHES':'ÐœÐÐ¢Ð§Ð˜','Played':'Ð¡Ð«Ð“Ð ÐÐÐž','W / L':'ÐŸÐžÐ‘Ð•Ð”Ð« / ÐŸÐžÐ ÐÐ–Ð•ÐÐ˜Ð¯','Win / Loss':'ÐŸÐ¾Ð±ÐµÐ´Ñ‹ / Ð¿Ð¾Ñ€Ð°Ð¶ÐµÐ½Ð¸Ñ','QUICK PLAY':'Ð‘Ð«Ð¡Ð¢Ð ÐÐ¯ Ð˜Ð“Ð Ð','Join the competitive queue and get matched with players.':'Ð’ÑÑ‚Ð°Ð½ÑŒ Ð² ÑÐ¾Ñ€ÐµÐ²Ð½Ð¾Ð²Ð°Ñ‚ÐµÐ»ÑŒÐ½ÑƒÑŽ Ð¾Ñ‡ÐµÑ€ÐµÐ´ÑŒ Ð¸ Ð½Ð°Ð¹Ð´Ð¸ ÑÐ¾Ð¿ÐµÑ€Ð½Ð¸ÐºÐ¾Ð².','OPEN MATCHMAKING â†—':'ÐžÐ¢ÐšÐ Ð«Ð¢Ð¬ ÐŸÐžÐ”Ð‘ÐžÐ  â†—','YOUR PARTY':'Ð¢Ð’ÐžÐ¯ Ð“Ð Ð£ÐŸÐŸÐ','NOT IN PARTY':'ÐÐ• Ð’ Ð“Ð Ð£ÐŸÐŸÐ•','Invite friends and build your five-player squad.':'ÐŸÑ€Ð¸Ð³Ð»Ð°ÑˆÐ°Ð¹ Ð´Ñ€ÑƒÐ·ÐµÐ¹ Ð¸ ÑÐ¾Ð±ÐµÑ€Ð¸ ÐºÐ¾Ð¼Ð°Ð½Ð´Ñƒ Ð¸Ð· Ð¿ÑÑ‚Ð¸ Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð².','OPEN PARTY':'ÐžÐ¢ÐšÐ Ð«Ð¢Ð¬ Ð“Ð Ð£ÐŸÐŸÐ£','Your account is connected. Competitive stats will populate when match and player-result services are connected.':'ÐÐºÐºÐ°ÑƒÐ½Ñ‚ Ð¿Ð¾Ð´ÐºÐ»ÑŽÑ‡Ñ‘Ð½. Ð¡Ð¾Ñ€ÐµÐ²Ð½Ð¾Ð²Ð°Ñ‚ÐµÐ»ÑŒÐ½Ð°Ñ ÑÑ‚Ð°Ñ‚Ð¸ÑÑ‚Ð¸ÐºÐ° Ð¿Ð¾ÑÐ²Ð¸Ñ‚ÑÑ Ð¿Ð¾ÑÐ»Ðµ Ð¿Ð¾Ð´ÐºÐ»ÑŽÑ‡ÐµÐ½Ð¸Ñ ÑÐµÑ€Ð²Ð¸ÑÐ¾Ð² Ð¼Ð°Ñ‚Ñ‡ÐµÐ¹ Ð¸ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ð¾Ð² Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð².','FIND YOUR NEXT GAME':'ÐÐÐ™Ð”Ð˜ Ð¡Ð›Ð•Ð”Ð£Ð®Ð©Ð£Ð® Ð˜Ð“Ð Ð£','MATCHMAKING':'ÐŸÐžÐ”Ð‘ÐžÐ  Ð˜Ð“Ð ÐžÐšÐžÐ’','Choose your queue and prepare to compete.':'Ð’Ñ‹Ð±ÐµÑ€Ð¸ Ð¾Ñ‡ÐµÑ€ÐµÐ´ÑŒ Ð¸ Ð¿Ñ€Ð¸Ð³Ð¾Ñ‚Ð¾Ð²ÑŒÑÑ Ðº ÑÐ¾Ñ€ÐµÐ²Ð½Ð¾Ð²Ð°Ð½Ð¸ÑŽ.','COMPETITIVE MODE':'Ð¡ÐžÐ Ð•Ð’ÐÐžÐ’ÐÐ¢Ð•Ð›Ð¬ÐÐ«Ð™ Ð Ð•Ð–Ð˜Ðœ','QUEUE AVAILABLE':'ÐžÐ§Ð•Ð Ð•Ð”Ð¬ Ð”ÐžÐ¡Ð¢Ð£ÐŸÐÐ','STANDARD 5V5':'Ð¡Ð¢ÐÐÐ”ÐÐ Ð¢ÐÐ«Ð™ 5 ÐÐ 5','Two teams. Five players each. Play to win and earn your place on the leaderboard.':'Ð”Ð²Ðµ ÐºÐ¾Ð¼Ð°Ð½Ð´Ñ‹ Ð¿Ð¾ Ð¿ÑÑ‚ÑŒ Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð². ÐŸÐ¾Ð±ÐµÐ¶Ð´Ð°Ð¹ Ð¸ Ð·Ð°Ð½Ð¸Ð¼Ð°Ð¹ Ð¼ÐµÑÑ‚Ð¾ Ð² Ñ€ÐµÐ¹Ñ‚Ð¸Ð½Ð³Ðµ.','MODE':'Ð Ð•Ð–Ð˜Ðœ','REGION':'Ð Ð•Ð“Ð˜ÐžÐ','EUROPE':'Ð•Ð’Ð ÐžÐŸÐ','MAPS':'ÐšÐÐ Ð¢Ð«','4 MAP POOL':'ÐŸÐ£Ð› Ð˜Ð— 4 ÐšÐÐ Ð¢','JOIN QUEUE â†—':'Ð’ÐžÐ™Ð¢Ð˜ Ð’ ÐžÐ§Ð•Ð Ð•Ð”Ð¬ â†—','Live matchmaking requires the server-side queue service.':'Ð”Ð»Ñ Ð¿Ð¾Ð´Ð±Ð¾Ñ€Ð° Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Ð½ÐµÐ¾Ð±Ñ…Ð¾Ð´Ð¸Ð¼Ð¾ Ð¿Ð¾Ð´ÐºÐ»ÑŽÑ‡Ð¸Ñ‚ÑŒ ÑÐµÑ€Ð²ÐµÑ€Ð½ÑƒÑŽ Ð¾Ñ‡ÐµÑ€ÐµÐ´ÑŒ.','MAP VOTE POOL':'ÐŸÐ£Ð› ÐšÐÐ Ð¢ Ð”Ð›Ð¯ Ð“ÐžÐ›ÐžÐ¡ÐžÐ’ÐÐÐ˜Ð¯','4 MAPS':'4 ÐšÐÐ Ð¢Ð«','POPULAR CLASSIC':'ÐŸÐžÐŸÐ£Ð›Ð¯Ð ÐÐÐ¯ ÐšÐ›ÐÐ¡Ð¡Ð˜ÐšÐ','TACTICAL':'Ð¢ÐÐšÐ¢Ð˜Ð§Ð•Ð¡ÐšÐÐ¯','CONTROL':'ÐšÐžÐÐ¢Ð ÐžÐ›Ð¬','Map voting opens after all 10 players accept the match.':'Ð“Ð¾Ð»Ð¾ÑÐ¾Ð²Ð°Ð½Ð¸Ðµ Ð·Ð° ÐºÐ°Ñ€Ñ‚Ñƒ Ð¾Ñ‚ÐºÑ€Ð¾ÐµÑ‚ÑÑ Ð¿Ð¾ÑÐ»Ðµ Ð¿Ð¾Ð´Ñ‚Ð²ÐµÑ€Ð¶Ð´ÐµÐ½Ð¸Ñ Ð¼Ð°Ñ‚Ñ‡Ð° Ð²ÑÐµÐ¼Ð¸ 10 Ð¸Ð³Ñ€Ð¾ÐºÐ°Ð¼Ð¸.','MATCH FLOW':'Ð¥ÐžÐ” ÐœÐÐ¢Ð§Ð','Join queue':'Ð’Ð¾Ð¹Ñ‚Ð¸ Ð² Ð¾Ñ‡ÐµÑ€ÐµÐ´ÑŒ','10 players accept':'10 Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Ð¿Ð¾Ð´Ñ‚Ð²ÐµÑ€Ð¶Ð´Ð°ÑŽÑ‚','Map & side vote':'Ð“Ð¾Ð»Ð¾ÑÐ¾Ð²Ð°Ð½Ð¸Ðµ Ð·Ð° ÐºÐ°Ñ€Ñ‚Ñƒ Ð¸ ÑÑ‚Ð¾Ñ€Ð¾Ð½Ñƒ','Private lobby':'ÐŸÑ€Ð¸Ð²Ð°Ñ‚Ð½Ð¾Ðµ Ð»Ð¾Ð±Ð±Ð¸','HOW MATCHMAKING WORKS':'ÐšÐÐš Ð ÐÐ‘ÐžÐ¢ÐÐ•Ð¢ ÐŸÐžÐ”Ð‘ÐžÐ ','Find 10 players':'ÐÐ°Ð¹Ñ‚Ð¸ 10 Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð²','Confirm match':'ÐŸÐ¾Ð´Ñ‚Ð²ÐµÑ€Ð´Ð¸Ñ‚ÑŒ Ð¼Ð°Ñ‚Ñ‡','Play & earn ELO':'Ð˜Ð³Ñ€Ð°Ñ‚ÑŒ Ð¸ Ð¿Ð¾Ð»ÑƒÑ‡Ð°Ñ‚ÑŒ ELO','PARTY LOBBY':'Ð“Ð Ð£ÐŸÐŸÐžÐ’ÐžÐ• Ð›ÐžÐ‘Ð‘Ð˜','Invite friends and queue together. Party members stay on the same team.':'ÐŸÑ€Ð¸Ð³Ð»Ð°ÑˆÐ°Ð¹ Ð´Ñ€ÑƒÐ·ÐµÐ¹ Ð¸ Ð²ÑÑ‚Ð°Ð²Ð°Ð¹Ñ‚Ðµ Ð² Ð¾Ñ‡ÐµÑ€ÐµÐ´ÑŒ Ð²Ð¼ÐµÑÑ‚Ðµ. Ð£Ñ‡Ð°ÑÑ‚Ð½Ð¸ÐºÐ¸ Ð³Ñ€ÑƒÐ¿Ð¿Ñ‹ Ð¾ÑÑ‚Ð°ÑŽÑ‚ÑÑ Ð² Ð¾Ð´Ð½Ð¾Ð¹ ÐºÐ¾Ð¼Ð°Ð½Ð´Ðµ.','SOLO':'ÐžÐ”Ð˜Ð','Loading your partyâ€¦':'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ° Ð³Ñ€ÑƒÐ¿Ð¿Ñ‹â€¦','CREATE PARTY':'Ð¡ÐžÐ—Ð”ÐÐ¢Ð¬ Ð“Ð Ð£ÐŸÐŸÐ£','LEAVE PARTY':'ÐŸÐžÐšÐ˜ÐÐ£Ð¢Ð¬ Ð“Ð Ð£ÐŸÐŸÐ£','Party size limit: 5 players.':'ÐœÐ°ÐºÑÐ¸Ð¼Ð°Ð»ÑŒÐ½Ñ‹Ð¹ Ñ€Ð°Ð·Ð¼ÐµÑ€ Ð³Ñ€ÑƒÐ¿Ð¿Ñ‹ â€” 5 Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð².','INVITE A FRIEND':'ÐŸÐ Ð˜Ð“Ð›ÐÐ¡Ð˜Ð¢Ð¬ Ð”Ð Ð£Ð“Ð','SEND INVITE':'ÐžÐ¢ÐŸÐ ÐÐ’Ð˜Ð¢Ð¬ ÐŸÐ Ð˜Ð“Ð›ÐÐ¨Ð•ÐÐ˜Ð•','No pending invitations.':'ÐÐµÑ‚ Ð¾Ð¶Ð¸Ð´Ð°ÑŽÑ‰Ð¸Ñ… Ð¿Ñ€Ð¸Ð³Ð»Ð°ÑˆÐµÐ½Ð¸Ð¹.','SEND':'ÐžÐ¢ÐŸÐ ÐÐ’Ð˜Ð¢Ð¬','Join a party to use chat.':'Ð’ÑÑ‚ÑƒÐ¿Ð¸ Ð² Ð³Ñ€ÑƒÐ¿Ð¿Ñƒ, Ñ‡Ñ‚Ð¾Ð±Ñ‹ Ð¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ñ‚ÑŒÑÑ Ñ‡Ð°Ñ‚Ð¾Ð¼.','PLAYER FRIENDS':'Ð”Ð Ð£Ð—Ð¬Ð¯ Ð˜Ð“Ð ÐžÐšÐ','Find players, send requests and build your squad.':'Ð˜Ñ‰Ð¸ Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð², Ð¾Ñ‚Ð¿Ñ€Ð°Ð²Ð»ÑÐ¹ Ð·Ð°Ð¿Ñ€Ð¾ÑÑ‹ Ð² Ð´Ñ€ÑƒÐ·ÑŒÑ Ð¸ ÑÐ¾Ð±Ð¸Ñ€Ð°Ð¹ ÐºÐ¾Ð¼Ð°Ð½Ð´Ñƒ.','FIND PLAYERS':'ÐÐÐ™Ð¢Ð˜ Ð˜Ð“Ð ÐžÐšÐžÐ’','Search by exact or partial nickname.':'ÐŸÐ¾Ð¸ÑÐº Ð¿Ð¾ Ð¿Ð¾Ð»Ð½Ð¾Ð¼Ñƒ Ð¸Ð»Ð¸ Ñ‡Ð°ÑÑ‚Ð¸Ñ‡Ð½Ð¾Ð¼Ñƒ Ð½Ð¸ÐºÑƒ.','FRIEND REQUESTS':'Ð—ÐÐŸÐ ÐžÐ¡Ð« Ð’ Ð”Ð Ð£Ð—Ð¬Ð¯','Loading requestsâ€¦':'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ° Ð·Ð°Ð¿Ñ€Ð¾ÑÐ¾Ð²â€¦','YOUR FRIENDS':'Ð¢Ð’ÐžÐ˜ Ð”Ð Ð£Ð—Ð¬Ð¯','Loading friendsâ€¦':'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ° Ð´Ñ€ÑƒÐ·ÐµÐ¹â€¦','GLOBAL RANKINGS':'Ð“Ð›ÐžÐ‘ÐÐ›Ð¬ÐÐ«Ð™ Ð Ð•Ð™Ð¢Ð˜ÐÐ“','Top RE:STRIKE competitors.':'Ð›ÑƒÑ‡ÑˆÐ¸Ðµ Ð¸Ð³Ñ€Ð¾ÐºÐ¸ RE:STRIKE.','REFRESH â†»':'ÐžÐ‘ÐÐžÐ’Ð˜Ð¢Ð¬ â†»','COUNTRY':'Ð¡Ð¢Ð ÐÐÐ','Loading leaderboardâ€¦':'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ° Ñ€ÐµÐ¹Ñ‚Ð¸Ð½Ð³Ð°â€¦','No ranked players yet.':'ÐŸÐ¾ÐºÐ° Ð½ÐµÑ‚ Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Ñ Ñ€ÐµÐ¹Ñ‚Ð¸Ð½Ð³Ð¾Ð¼.','Rankings update when player ELO is recorded.':'Ð ÐµÐ¹Ñ‚Ð¸Ð½Ð³ Ð¾Ð±Ð½Ð¾Ð²Ð¸Ñ‚ÑÑ Ð¿Ð¾ÑÐ»Ðµ Ð·Ð°Ð¿Ð¸ÑÐ¸ Ð¾Ñ‡ÐºÐ¾Ð² ELO Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð².','YOUR CURRENT GAME':'Ð¢Ð’ÐžÐ¯ Ð¢Ð•ÐšÐ£Ð©ÐÐ¯ Ð˜Ð“Ð Ð','Match room, team details and result verification.':'ÐšÐ¾Ð¼Ð½Ð°Ñ‚Ð° Ð¼Ð°Ñ‚Ñ‡Ð°, ÑÐ¾ÑÑ‚Ð°Ð²Ñ‹ ÐºÐ¾Ð¼Ð°Ð½Ð´ Ð¸ Ð¿Ñ€Ð¾Ð²ÐµÑ€ÐºÐ° Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ð°.','TEAM LINEUP':'Ð¡ÐžÐ¡Ð¢ÐÐ’ ÐšÐžÐœÐÐÐ”','5V5':'5 ÐÐ 5','COUNTER-TERRORISTS':'ÐšÐžÐÐ¢Ð Ð¢Ð•Ð Ð ÐžÐ Ð˜Ð¡Ð¢Ð«','TERRORISTS':'Ð¢Ð•Ð Ð ÐžÐ Ð˜Ð¡Ð¢Ð«','5 players Â· CT side':'5 Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Â· ÑÑ‚Ð¾Ñ€Ð¾Ð½Ð° ÐšÐ¢','5 players Â· T side':'5 Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Â· ÑÑ‚Ð¾Ñ€Ð¾Ð½Ð° Ð¢','SCREENSHOT SUBMISSION':'ÐžÐ¢ÐŸÐ ÐÐ’ÐšÐ Ð¡ÐšÐ Ð˜ÐÐ¨ÐžÐ¢Ð','POST-MATCH':'ÐŸÐžÐ¡Ð›Ð• ÐœÐÐ¢Ð§Ð','After the game, upload the final scoreboard screenshot here. The verification service will compare player names, teams, kills, deaths, ADR and result.':'ÐŸÐ¾ÑÐ»Ðµ Ð¸Ð³Ñ€Ñ‹ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸ ÑÑŽÐ´Ð° Ñ„Ð¸Ð½Ð°Ð»ÑŒÐ½Ñ‹Ð¹ ÑÐºÑ€Ð¸Ð½ÑˆÐ¾Ñ‚ Ñ‚Ð°Ð±Ð»Ð¸Ñ†Ñ‹ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ð¾Ð². Ð¡ÐµÑ€Ð²Ð¸Ñ Ð¿Ñ€Ð¾Ð²ÐµÑ€ÐºÐ¸ ÑÑ€Ð°Ð²Ð½Ð¸Ñ‚ Ð¸Ð¼ÐµÐ½Ð° Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð², ÐºÐ¾Ð¼Ð°Ð½Ð´Ñ‹, ÑƒÐ±Ð¸Ð¹ÑÑ‚Ð²Ð°, ÑÐ¼ÐµÑ€Ñ‚Ð¸, ADR Ð¸ Ð¸Ñ‚Ð¾Ð³ Ð¼Ð°Ñ‚Ñ‡Ð°.','ï¼‹ UPLOAD SCOREBOARD SCREENSHOT':'ï¼‹ Ð—ÐÐ“Ð Ð£Ð—Ð˜Ð¢Ð¬ Ð¡ÐšÐ Ð˜ÐÐ¨ÐžÐ¢ Ð¢ÐÐ‘Ð›Ð˜Ð¦Ð«','PNG, JPG or WEBP Â· Match result verification':'PNG, JPG Ð¸Ð»Ð¸ WEBP Â· ÐŸÑ€Ð¾Ð²ÐµÑ€ÐºÐ° Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ð° Ð¼Ð°Ñ‚Ñ‡Ð°','No screenshots submitted. Automated verification service is not connected yet.':'Ð¡ÐºÑ€Ð¸Ð½ÑˆÐ¾Ñ‚Ñ‹ ÐµÑ‰Ñ‘ Ð½Ðµ Ð¾Ñ‚Ð¿Ñ€Ð°Ð²Ð»ÐµÐ½Ñ‹. ÐÐ²Ñ‚Ð¾Ð¼Ð°Ñ‚Ð¸Ñ‡ÐµÑÐºÐ°Ñ Ð¿Ñ€Ð¾Ð²ÐµÑ€ÐºÐ° Ð¿Ð¾ÐºÐ° Ð½Ðµ Ð¿Ð¾Ð´ÐºÐ»ÑŽÑ‡ÐµÐ½Ð°.','RESULT & ELO':'Ð Ð•Ð—Ð£Ð›Ð¬Ð¢ÐÐ¢ Ð˜ ELO','ELO changes only after the match result is verified and finalized once by the server.':'ELO Ð¸Ð·Ð¼ÐµÐ½Ð¸Ñ‚ÑÑ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ð¿Ð¾ÑÐ»Ðµ Ð¿Ñ€Ð¾Ð²ÐµÑ€ÐºÐ¸ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ð° Ð¸ ÐµÐ³Ð¾ Ð¾Ð´Ð½Ð¾ÐºÑ€Ð°Ñ‚Ð½Ð¾Ð³Ð¾ Ð¿Ð¾Ð´Ñ‚Ð²ÐµÑ€Ð¶Ð´ÐµÐ½Ð¸Ñ ÑÐµÑ€Ð²ÐµÑ€Ð¾Ð¼.','COMMUNITY TOURNAMENTS':'Ð¢Ð£Ð ÐÐ˜Ð Ð« Ð¡ÐžÐžÐ‘Ð©Ð•Ð¡Ð¢Ð’Ð','TOURNAMENTS COMING SOON':'Ð¢Ð£Ð ÐÐ˜Ð Ð« Ð¡ÐšÐžÐ Ðž ÐŸÐžÐ¯Ð’Ð¯Ð¢Ð¡Ð¯','Upcoming brackets and registrations will appear here.':'Ð—Ð´ÐµÑÑŒ Ð¿Ð¾ÑÐ²ÑÑ‚ÑÑ Ð±ÑƒÐ´ÑƒÑ‰Ð¸Ðµ ÑÐµÑ‚ÐºÐ¸ Ñ‚ÑƒÑ€Ð½Ð¸Ñ€Ð¾Ð² Ð¸ Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð°Ñ†Ð¸Ñ.','ACHIEVEMENTS & MEDALS':'Ð”ÐžÐ¡Ð¢Ð˜Ð–Ð•ÐÐ˜Ð¯ Ð˜ ÐœÐ•Ð”ÐÐ›Ð˜','NO MEDALS YET':'ÐŸÐžÐšÐ ÐÐ•Ð¢ ÐœÐ•Ð”ÐÐ›Ð•Ð™','Achievements unlock as verified matches are recorded.':'Ð”Ð¾ÑÑ‚Ð¸Ð¶ÐµÐ½Ð¸Ñ Ð¾Ñ‚ÐºÑ€Ñ‹Ð²Ð°ÑŽÑ‚ÑÑ Ð¿Ð¾ÑÐ»Ðµ Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð°Ñ†Ð¸Ð¸ Ð¿Ð¾Ð´Ñ‚Ð²ÐµÑ€Ð¶Ð´Ñ‘Ð½Ð½Ñ‹Ñ… Ð¼Ð°Ñ‚Ñ‡ÐµÐ¹.','GLOBAL CHAT':'ÐžÐ‘Ð©Ð˜Ð™ Ð§ÐÐ¢','CHAT SERVICE NOT CONNECTED':'Ð§ÐÐ¢ ÐÐ• ÐŸÐžÐ”ÐšÐ›Ð®Ð§ÐÐ','Global, party and private match chat will be permission-protected.':'ÐžÐ±Ñ‰Ð¸Ð¹ Ñ‡Ð°Ñ‚, Ñ‡Ð°Ñ‚ Ð³Ñ€ÑƒÐ¿Ð¿Ñ‹ Ð¸ Ð¿Ñ€Ð¸Ð²Ð°Ñ‚Ð½Ñ‹Ð¹ Ñ‡Ð°Ñ‚ Ð¼Ð°Ñ‚Ñ‡Ð° Ð±ÑƒÐ´ÑƒÑ‚ Ð·Ð°Ñ‰Ð¸Ñ‰ÐµÐ½Ñ‹ Ð¿Ñ€Ð°Ð²Ð°Ð¼Ð¸ Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð°.','PLAYER SETTINGS':'ÐÐÐ¡Ð¢Ð ÐžÐ™ÐšÐ˜ Ð˜Ð“Ð ÐžÐšÐ','English Â· Ð ÑƒÑÑÐºÐ¸Ð¹ Â· TÃ¼rkÃ§e':'ÐÐ½Ð³Ð»Ð¸Ð¹ÑÐºÐ¸Ð¹ Â· Ð ÑƒÑÑÐºÐ¸Ð¹ Â· Ð¢ÑƒÑ€ÐµÑ†ÐºÐ¸Ð¹','Discord authentication and Supabase account security.':'ÐÐ²Ñ‚Ð¾Ñ€Ð¸Ð·Ð°Ñ†Ð¸Ñ Ñ‡ÐµÑ€ÐµÐ· Discord Ð¸ Ð±ÐµÐ·Ð¾Ð¿Ð°ÑÐ½Ð¾ÑÑ‚ÑŒ Ð°ÐºÐºÐ°ÑƒÐ½Ñ‚Ð° Supabase.','ADMIN PANEL':'ÐŸÐÐÐ•Ð›Ð¬ ÐÐ”ÐœÐ˜ÐÐ˜Ð¡Ð¢Ð ÐÐ¢ÐžÐ Ð','RESTRICTED AREA':'Ð”ÐžÐ¡Ð¢Ð£ÐŸ ÐžÐ“Ð ÐÐÐ˜Ð§Ð•Ð','Admin access and role permissions must be enforced by server-side policies before this panel is enabled.':'Ð”Ð¾ÑÑ‚ÑƒÐ¿ Ð°Ð´Ð¼Ð¸Ð½Ð¸ÑÑ‚Ñ€Ð°Ñ‚Ð¾Ñ€Ð° Ð¸ Ð¿Ñ€Ð°Ð²Ð° Ñ€Ð¾Ð»ÐµÐ¹ Ð´Ð¾Ð»Ð¶Ð½Ñ‹ ÐºÐ¾Ð½Ñ‚Ñ€Ð¾Ð»Ð¸Ñ€Ð¾Ð²Ð°Ñ‚ÑŒÑÑ ÑÐµÑ€Ð²ÐµÑ€Ð½Ñ‹Ð¼Ð¸ Ð¿Ð¾Ð»Ð¸Ñ‚Ð¸ÐºÐ°Ð¼Ð¸ Ð´Ð¾ Ð²ÐºÐ»ÑŽÑ‡ÐµÐ½Ð¸Ñ ÑÑ‚Ð¾Ð¹ Ð¿Ð°Ð½ÐµÐ»Ð¸.','MATCH HISTORY':'Ð˜Ð¡Ð¢ÐžÐ Ð˜Ð¯ ÐœÐÐ¢Ð§Ð•Ð™','Review your previous games and performance.':'ÐŸÑ€Ð¾ÑÐ¼Ð°Ñ‚Ñ€Ð¸Ð²Ð°Ð¹ ÑÐ²Ð¾Ð¸ Ð¿Ñ€ÐµÐ´Ñ‹Ð´ÑƒÑ‰Ð¸Ðµ Ð¼Ð°Ñ‚Ñ‡Ð¸ Ð¸ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ñ‹.','NO MATCHES YET':'ÐŸÐžÐšÐ ÐÐ•Ð¢ ÐœÐÐ¢Ð§Ð•Ð™','Your match history will appear here after your first recorded competitive game.':'Ð˜ÑÑ‚Ð¾Ñ€Ð¸Ñ Ð¼Ð°Ñ‚Ñ‡ÐµÐ¹ Ð¿Ð¾ÑÐ²Ð¸Ñ‚ÑÑ Ð·Ð´ÐµÑÑŒ Ð¿Ð¾ÑÐ»Ðµ Ð¿ÐµÑ€Ð²Ð¾Ð¹ Ð·Ð°Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð½Ð¾Ð¹ ÑÐ¾Ñ€ÐµÐ²Ð½Ð¾Ð²Ð°Ñ‚ÐµÐ»ÑŒÐ½Ð¾Ð¹ Ð¸Ð³Ñ€Ñ‹.','YOUR PROFILE':'Ð¢Ð’ÐžÐ™ ÐŸÐ ÐžÐ¤Ð˜Ð›Ð¬','Your RE:STRIKE account information.':'Ð˜Ð½Ñ„Ð¾Ñ€Ð¼Ð°Ñ†Ð¸Ñ Ñ‚Ð²Ð¾ÐµÐ³Ð¾ Ð°ÐºÐºÐ°ÑƒÐ½Ñ‚Ð° RE:STRIKE.','ACCOUNT ACTIVE':'ÐÐšÐšÐÐ£ÐÐ¢ ÐÐšÐ¢Ð˜Ð’Ð•Ð','Discord identity will appear after Discord login.':'Ð”Ð°Ð½Ð½Ñ‹Ðµ Discord Ð¿Ð¾ÑÐ²ÑÑ‚ÑÑ Ð¿Ð¾ÑÐ»Ðµ Ð²Ñ…Ð¾Ð´Ð° Ñ‡ÐµÑ€ÐµÐ· Discord.','Discord username and avatar are loaded from authenticated provider metadata when available.':'Ð˜Ð¼Ñ Ð¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ñ‚ÐµÐ»Ñ Ð¸ Ð°Ð²Ð°Ñ‚Ð°Ñ€ Discord Ð·Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽÑ‚ÑÑ Ð¸Ð· Ð´Ð°Ð½Ð½Ñ‹Ñ… Ð¿Ñ€Ð¾Ð²Ð°Ð¹Ð´ÐµÑ€Ð° Ð¿Ð¾ÑÐ»Ðµ Ð°Ð²Ñ‚Ð¾Ñ€Ð¸Ð·Ð°Ñ†Ð¸Ð¸.','UNOFFICIAL COMMUNITY PROJECT Â· NOT AFFILIATED WITH FACEIT':'ÐÐ•ÐžÐ¤Ð˜Ð¦Ð˜ÐÐ›Ð¬ÐÐ«Ð™ ÐŸÐ ÐžÐ•ÐšÐ¢ Ð¡ÐžÐžÐ‘Ð©Ð•Ð¡Ð¢Ð’Ð Â· ÐÐ• Ð¡Ð’Ð¯Ð—ÐÐ Ð¡ FACEIT','Log in to your RE:STRIKE player account.':'Ð’Ð¾Ð¹Ð´Ð¸ Ð² Ð°ÐºÐºÐ°ÑƒÐ½Ñ‚ Ð¸Ð³Ñ€Ð¾ÐºÐ° RE:STRIKE.','Create your player account to enter the competitive arena.':'Ð¡Ð¾Ð·Ð´Ð°Ð¹ Ð°ÐºÐºÐ°ÑƒÐ½Ñ‚ Ð¸Ð³Ñ€Ð¾ÐºÐ°, Ñ‡Ñ‚Ð¾Ð±Ñ‹ Ð¿Ð¾Ð¿Ð°ÑÑ‚ÑŒ Ð½Ð° ÑÐ¾Ñ€ÐµÐ²Ð½Ð¾Ð²Ð°Ñ‚ÐµÐ»ÑŒÐ½ÑƒÑŽ Ð°Ñ€ÐµÐ½Ñƒ.','CONTINUE WITH DISCORD':'ÐŸÐ ÐžÐ”ÐžÐ›Ð–Ð˜Ð¢Ð¬ Ð§Ð•Ð Ð•Ð— DISCORD','DISCORD ONLY':'Ð¢ÐžÐ›Ð¬ÐšÐž DISCORD','PLAYER NICKNAME':'Ð˜Ð“Ð ÐžÐ’ÐžÐ™ ÐÐ˜Ðš','EMAIL ADDRESS':'Ð­Ð›Ð•ÐšÐ¢Ð ÐžÐÐÐÐ¯ ÐŸÐžÐ§Ð¢Ð','PASSWORD':'ÐŸÐÐ ÐžÐ›Ð¬','At least 8 characters':'ÐÐµ Ð¼ÐµÐ½ÐµÐµ 8 ÑÐ¸Ð¼Ð²Ð¾Ð»Ð¾Ð²','LOG IN':'Ð’ÐžÐ™Ð¢Ð˜','CREATE ACCOUNT':'Ð¡ÐžÐ—Ð”ÐÐ¢Ð¬ ÐÐšÐšÐÐ£ÐÐ¢','Your in-game name':'Ð¢Ð²Ð¾Ñ‘ Ð¸Ð³Ñ€Ð¾Ð²Ð¾Ðµ Ð¸Ð¼Ñ','you@example.com':'you@example.com','Could not load rankings: ':'ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ñ€ÐµÐ¹Ñ‚Ð¸Ð½Ð³: ','Check profiles table access and ELO columns.':'ÐŸÑ€Ð¾Ð²ÐµÑ€ÑŒ Ð´Ð¾ÑÑ‚ÑƒÐ¿ Ðº Ñ‚Ð°Ð±Ð»Ð¸Ñ†Ðµ profiles Ð¸ ÑÑ‚Ð¾Ð»Ð±Ñ†Ð°Ð¼ ELO.','Queue service is not connected yet. Match Lobby will appear only after the server confirms all 10 players have accepted.':'Ð¡ÐµÑ€Ð²Ð¸Ñ Ð¾Ñ‡ÐµÑ€ÐµÐ´Ð¸ ÐµÑ‰Ñ‘ Ð½Ðµ Ð¿Ð¾Ð´ÐºÐ»ÑŽÑ‡Ñ‘Ð½. Ð›Ð¾Ð±Ð±Ð¸ Ð¼Ð°Ñ‚Ñ‡Ð° Ð¿Ð¾ÑÐ²Ð¸Ñ‚ÑÑ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ð¿Ð¾ÑÐ»Ðµ Ð¿Ð¾Ð´Ñ‚Ð²ÐµÑ€Ð¶Ð´ÐµÐ½Ð¸Ñ ÑÐµÑ€Ð²ÐµÑ€Ð¾Ð¼, Ñ‡Ñ‚Ð¾ Ð²ÑÐµ 10 Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð² Ð¿Ñ€Ð¸Ð½ÑÐ»Ð¸ Ð¼Ð°Ñ‚Ñ‡.','No screenshots selected.':'Ð¡ÐºÑ€Ð¸Ð½ÑˆÐ¾Ñ‚Ñ‹ Ð½Ðµ Ð²Ñ‹Ð±Ñ€Ð°Ð½Ñ‹.','Selected scoreboard screenshot':'Ð’Ñ‹Ð±Ñ€Ð°Ð½Ð½Ñ‹Ð¹ ÑÐºÑ€Ð¸Ð½ÑˆÐ¾Ñ‚ Ñ‚Ð°Ð±Ð»Ð¸Ñ†Ñ‹ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ð¾Ð²'
+      'PROVE YOUR SKILL.':'ДОКАЖИ СВОЁ МАСТЕРСТВО.','Queue up. Face the best. Climb the ranks. Every match is a chance to make your mark.':'Вставай в очередь, сражайся с лучшими и поднимайся в рейтинге. Каждый матч — твой шанс заявить о себе.','START PLAYING ↗':'НАЧАТЬ ИГРАТЬ ↗','VIEW RANKINGS →':'ПОСМОТРЕТЬ РЕЙТИНГ →','COMPETITIVE':'СОРЕВНОВАТЕЛЬНЫЙ РЕЖИМ','QUEUE ACCESS':'ДОСТУП К ОЧЕРЕДИ','RANKED SYSTEM':'РЕЙТИНГОВАЯ СИСТЕМА','TOP PLAYERS':'ЛУЧШИЕ ИГРОКИ','FULL LEADERBOARD ↗':'ПОЛНЫЙ РЕЙТИНГ ↗','RANK':'РАНГ','PLAYER':'ИГРОК','WINS':'ПОБЕДЫ','WIN RATE':'ВИНРЕЙТ','DEMO DATA — live player rankings will appear when real match data is available.':'ДЕМО-ДАННЫЕ — рейтинг игроков появится после подключения реальных данных матчей.','THREE STEPS. ONE GOAL.':'ТРИ ШАГА. ОДНА ЦЕЛЬ.','CREATE ACCOUNT':'СОЗДАТЬ АККАУНТ','Set up your player identity and get ready to compete.':'Создай профиль игрока и приготовься к соревнованиям.','FIND YOUR MATCH':'НАЙТИ МАТЧ','Join the queue and get matched with players at your level.':'Встань в очередь и играй с соперниками своего уровня.','CLIMB THE RANKS':'ПОДНИМАЙСЯ В РЕЙТИНГЕ','Win matches, earn ELO and make your name known.':'Побеждай, зарабатывай ELO и заявляй о себе.','PLAYER OVERVIEW':'ОБЗОР ИГРОКА','SIGNED IN':'ВЫ ВОШЛИ','WELCOME TO THE ARENA':'ДОБРО ПОЖАЛОВАТЬ НА АРЕНУ','READY TO COMPETE?':'ГОТОВ К СОРЕВНОВАНИЮ?','Your next match starts with one click. Build your team, enter the queue and climb the ladder.':'Твой следующий матч начинается одним нажатием. Собери команду, встань в очередь и поднимайся в рейтинге.','FIND A MATCH ↗':'НАЙТИ МАТЧ ↗','YOUR CURRENT RANK':'ТВОЙ ТЕКУЩИЙ РАНГ','UNRANKED':'БЕЗ РАНГА','Play placement matches to earn your first ELO.':'Сыграй квалификационные матчи, чтобы получить первые очки ELO.','0 / 10 placement matches':'0 / 10 квалификационных матчей','RATING':'РЕЙТИНГ','ELO points':'Очки ELO','After first match':'После первого матча','MATCHES':'МАТЧИ','Played':'СЫГРАНО','W / L':'ПОБЕДЫ / ПОРАЖЕНИЯ','Win / Loss':'Победы / поражения','QUICK PLAY':'БЫСТРАЯ ИГРА','Join the competitive queue and get matched with players.':'Встань в соревновательную очередь и найди соперников.','OPEN MATCHMAKING ↗':'ОТКРЫТЬ ПОДБОР ↗','YOUR PARTY':'ТВОЯ ГРУППА','NOT IN PARTY':'НЕ В ГРУППЕ','Invite friends and build your five-player squad.':'Приглашай друзей и собери команду из пяти игроков.','OPEN PARTY':'ОТКРЫТЬ ГРУППУ','Your account is connected. Competitive stats will populate when match and player-result services are connected.':'Аккаунт подключён. Соревновательная статистика появится после подключения сервисов матчей и результатов игроков.','FIND YOUR NEXT GAME':'НАЙДИ СЛЕДУЮЩУЮ ИГРУ','MATCHMAKING':'ПОДБОР ИГРОКОВ','Choose your queue and prepare to compete.':'Выбери очередь и приготовься к соревнованию.','COMPETITIVE MODE':'СОРЕВНОВАТЕЛЬНЫЙ РЕЖИМ','QUEUE AVAILABLE':'ОЧЕРЕДЬ ДОСТУПНА','STANDARD 5V5':'СТАНДАРТНЫЙ 5 НА 5','Two teams. Five players each. Play to win and earn your place on the leaderboard.':'Две команды по пять игроков. Побеждай и занимай место в рейтинге.','MODE':'РЕЖИМ','REGION':'РЕГИОН','EUROPE':'ЕВРОПА','MAPS':'КАРТЫ','4 MAP POOL':'ПУЛ ИЗ 4 КАРТ','JOIN QUEUE ↗':'ВОЙТИ В ОЧЕРЕДЬ ↗','Live matchmaking requires the server-side queue service.':'Для подбора игроков необходимо подключить серверную очередь.','MAP VOTE POOL':'ПУЛ КАРТ ДЛЯ ГОЛОСОВАНИЯ','4 MAPS':'4 КАРТЫ','POPULAR CLASSIC':'ПОПУЛЯРНАЯ КЛАССИКА','TACTICAL':'ТАКТИЧЕСКАЯ','CONTROL':'КОНТРОЛЬ','Map voting opens after all 10 players accept the match.':'Голосование за карту откроется после подтверждения матча всеми 10 игроками.','MATCH FLOW':'ХОД МАТЧА','Join queue':'Войти в очередь','10 players accept':'10 игроков подтверждают','Map & side vote':'Голосование за карту и сторону','Private lobby':'Приватное лобби','HOW MATCHMAKING WORKS':'КАК РАБОТАЕТ ПОДБОР','Find 10 players':'Найти 10 игроков','Confirm match':'Подтвердить матч','Play & earn ELO':'Играть и получать ELO','PARTY LOBBY':'ГРУППОВОЕ ЛОББИ','Invite friends and queue together. Party members stay on the same team.':'Приглашай друзей и вставайте в очередь вместе. Участники группы остаются в одной команде.','SOLO':'ОДИН','Loading your party…':'Загрузка группы…','CREATE PARTY':'СОЗДАТЬ ГРУППУ','LEAVE PARTY':'ПОКИНУТЬ ГРУППУ','Party size limit: 5 players.':'Максимальный размер группы — 5 игроков.','INVITE A FRIEND':'ПРИГЛАСИТЬ ДРУГА','SEND INVITE':'ОТПРАВИТЬ ПРИГЛАШЕНИЕ','No pending invitations.':'Нет ожидающих приглашений.','SEND':'ОТПРАВИТЬ','Join a party to use chat.':'Вступи в группу, чтобы пользоваться чатом.','PLAYER FRIENDS':'ДРУЗЬЯ ИГРОКА','Find players, send requests and build your squad.':'Ищи игроков, отправляй запросы в друзья и собирай команду.','FIND PLAYERS':'НАЙТИ ИГРОКОВ','Search by exact or partial nickname.':'Поиск по полному или частичному нику.','FRIEND REQUESTS':'ЗАПРОСЫ В ДРУЗЬЯ','Loading requests…':'Загрузка запросов…','YOUR FRIENDS':'ТВОИ ДРУЗЬЯ','Loading friends…':'Загрузка друзей…','GLOBAL RANKINGS':'ГЛОБАЛЬНЫЙ РЕЙТИНГ','Top RE:STRIKE competitors.':'Лучшие игроки RE:STRIKE.','REFRESH ↻':'ОБНОВИТЬ ↻','COUNTRY':'СТРАНА','Loading leaderboard…':'Загрузка рейтинга…','No ranked players yet.':'Пока нет игроков с рейтингом.','Rankings update when player ELO is recorded.':'Рейтинг обновится после записи очков ELO игроков.','YOUR CURRENT GAME':'ТВОЯ ТЕКУЩАЯ ИГРА','Match room, team details and result verification.':'Комната матча, составы команд и проверка результата.','TEAM LINEUP':'СОСТАВ КОМАНД','5V5':'5 НА 5','COUNTER-TERRORISTS':'КОНТРТЕРРОРИСТЫ','TERRORISTS':'ТЕРРОРИСТЫ','5 players · CT side':'5 игроков · сторона КТ','5 players · T side':'5 игроков · сторона Т','SCREENSHOT SUBMISSION':'ОТПРАВКА СКРИНШОТА','POST-MATCH':'ПОСЛЕ МАТЧА','After the game, upload the final scoreboard screenshot here. The verification service will compare player names, teams, kills, deaths, ADR and result.':'После игры загрузи сюда финальный скриншот таблицы результатов. Сервис проверки сравнит имена игроков, команды, убийства, смерти, ADR и итог матча.','＋ UPLOAD SCOREBOARD SCREENSHOT':'＋ ЗАГРУЗИТЬ СКРИНШОТ ТАБЛИЦЫ','PNG, JPG or WEBP · Match result verification':'PNG, JPG или WEBP · Проверка результата матча','No screenshots submitted. Automated verification service is not connected yet.':'Скриншоты ещё не отправлены. Автоматическая проверка пока не подключена.','RESULT & ELO':'РЕЗУЛЬТАТ И ELO','ELO changes only after the match result is verified and finalized once by the server.':'ELO изменится только после проверки результата и его однократного подтверждения сервером.','COMMUNITY TOURNAMENTS':'ТУРНИРЫ СООБЩЕСТВА','TOURNAMENTS COMING SOON':'ТУРНИРЫ СКОРО ПОЯВЯТСЯ','Upcoming brackets and registrations will appear here.':'Здесь появятся будущие сетки турниров и регистрация.','ACHIEVEMENTS & MEDALS':'ДОСТИЖЕНИЯ И МЕДАЛИ','NO MEDALS YET':'ПОКА НЕТ МЕДАЛЕЙ','Achievements unlock as verified matches are recorded.':'Достижения открываются после регистрации подтверждённых матчей.','GLOBAL CHAT':'ОБЩИЙ ЧАТ','CHAT SERVICE NOT CONNECTED':'ЧАТ НЕ ПОДКЛЮЧЁН','Global, party and private match chat will be permission-protected.':'Общий чат, чат группы и приватный чат матча будут защищены правами доступа.','PLAYER SETTINGS':'НАСТРОЙКИ ИГРОКА','English · Русский · Türkçe':'Английский · Русский · Турецкий','Discord authentication and Supabase account security.':'Авторизация через Discord и безопасность аккаунта Supabase.','ADMIN PANEL':'ПАНЕЛЬ АДМИНИСТРАТОРА','RESTRICTED AREA':'ДОСТУП ОГРАНИЧЕН','Admin access and role permissions must be enforced by server-side policies before this panel is enabled.':'Доступ администратора и права ролей должны контролироваться серверными политиками до включения этой панели.','MATCH HISTORY':'ИСТОРИЯ МАТЧЕЙ','Review your previous games and performance.':'Просматривай свои предыдущие матчи и результаты.','NO MATCHES YET':'ПОКА НЕТ МАТЧЕЙ','Your match history will appear here after your first recorded competitive game.':'История матчей появится здесь после первой зарегистрированной соревновательной игры.','YOUR PROFILE':'ТВОЙ ПРОФИЛЬ','Your RE:STRIKE account information.':'Информация твоего аккаунта RE:STRIKE.','ACCOUNT ACTIVE':'АККАУНТ АКТИВЕН','Discord identity will appear after Discord login.':'Данные Discord появятся после входа через Discord.','Discord username and avatar are loaded from authenticated provider metadata when available.':'Имя пользователя и аватар Discord загружаются из данных провайдера после авторизации.','UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH FACEIT':'НЕОФИЦИАЛЬНЫЙ ПРОЕКТ СООБЩЕСТВА · НЕ СВЯЗАН С FACEIT','Log in to your RE:STRIKE player account.':'Войди в аккаунт игрока RE:STRIKE.','Create your player account to enter the competitive arena.':'Создай аккаунт игрока, чтобы попасть на соревновательную арену.','CONTINUE WITH DISCORD':'ПРОДОЛЖИТЬ ЧЕРЕЗ DISCORD','DISCORD ONLY':'ТОЛЬКО DISCORD','PLAYER NICKNAME':'ИГРОВОЙ НИК','EMAIL ADDRESS':'ЭЛЕКТРОННАЯ ПОЧТА','PASSWORD':'ПАРОЛЬ','At least 8 characters':'Не менее 8 символов','LOG IN':'ВОЙТИ','CREATE ACCOUNT':'СОЗДАТЬ АККАУНТ','Your in-game name':'Твоё игровое имя','you@example.com':'you@example.com','Could not load rankings: ':'Не удалось загрузить рейтинг: ','Check profiles table access and ELO columns.':'Проверь доступ к таблице profiles и столбцам ELO.','Queue service is not connected yet. Match Lobby will appear only after the server confirms all 10 players have accepted.':'Сервис очереди ещё не подключён. Лобби матча появится только после подтверждения сервером, что все 10 игроков приняли матч.','No screenshots selected.':'Скриншоты не выбраны.','Selected scoreboard screenshot':'Выбранный скриншот таблицы результатов'
 
     ,
-      "NOTIFICATIONS":"Ð£Ð’Ð•Ð”ÐžÐœÐ›Ð•ÐÐ˜Ð¯",
-      "YOUR UPDATES":"Ð’ÐÐ¨Ð˜ ÐžÐ‘ÐÐžÐ’Ð›Ð•ÐÐ˜Ð¯",
-      "RECENT NOTIFICATIONS":"ÐŸÐžÐ¡Ð›Ð•Ð”ÐÐ˜Ð• Ð£Ð’Ð•Ð”ÐžÐœÐ›Ð•ÐÐ˜Ð¯",
-      "Friend requests, party invites and ELO changes.":"Ð—Ð°ÑÐ²ÐºÐ¸ Ð² Ð´Ñ€ÑƒÐ·ÑŒÑ, Ð¿Ñ€Ð¸Ð³Ð»Ð°ÑˆÐµÐ½Ð¸Ñ Ð² Ð³Ñ€ÑƒÐ¿Ð¿Ñƒ Ð¸ Ð¸Ð·Ð¼ÐµÐ½ÐµÐ½Ð¸Ñ ELO.",
-      "REFRESH â†»":"ÐžÐ‘ÐÐžÐ’Ð˜Ð¢Ð¬ â†»",
-      "MARK ALL READ":"ÐžÐ¢ÐœÐ•Ð¢Ð˜Ð¢Ð¬ Ð’Ð¡Ð ÐŸÐ ÐžÐ§Ð˜Ð¢ÐÐÐÐ«Ðœ",
-      "MARK READ":"ÐŸÐ ÐžÐ§Ð˜Ð¢ÐÐÐž",
-      "Loading notificationsâ€¦":"Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ° ÑƒÐ²ÐµÐ´Ð¾Ð¼Ð»ÐµÐ½Ð¸Ð¹â€¦",
-      "You have no notifications yet.":"Ð£ Ð²Ð°Ñ Ð¿Ð¾ÐºÐ° Ð½ÐµÑ‚ ÑƒÐ²ÐµÐ´Ð¾Ð¼Ð»ÐµÐ½Ð¸Ð¹.",
-      "A player":"Ð˜Ð³Ñ€Ð¾Ðº",
-      " sent you a friend request.":" Ð¾Ñ‚Ð¿Ñ€Ð°Ð²Ð¸Ð» Ð²Ð°Ð¼ Ð·Ð°ÑÐ²ÐºÑƒ Ð² Ð´Ñ€ÑƒÐ·ÑŒÑ.",
-      " accepted your friend request.":" Ð¿Ñ€Ð¸Ð½ÑÐ» Ð²Ð°ÑˆÑƒ Ð·Ð°ÑÐ²ÐºÑƒ Ð² Ð´Ñ€ÑƒÐ·ÑŒÑ.",
-      " invited you to a party.":" Ð¿Ñ€Ð¸Ð³Ð»Ð°ÑÐ¸Ð» Ð²Ð°Ñ Ð² Ð³Ñ€ÑƒÐ¿Ð¿Ñƒ.",
-      "A match is ready. Open matchmaking to respond.":"ÐœÐ°Ñ‚Ñ‡ Ð³Ð¾Ñ‚Ð¾Ð². ÐžÑ‚ÐºÑ€Ð¾Ð¹Ñ‚Ðµ Ð¿Ð¾Ð´Ð±Ð¾Ñ€ Ð¸Ð³Ñ€Ð¾ÐºÐ¾Ð², Ñ‡Ñ‚Ð¾Ð±Ñ‹ Ð¾Ñ‚Ð²ÐµÑ‚Ð¸Ñ‚ÑŒ.",
-      "Your match result has been confirmed.":"Ð ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚ Ð²Ð°ÑˆÐµÐ³Ð¾ Ð¼Ð°Ñ‚Ñ‡Ð° Ð¿Ð¾Ð´Ñ‚Ð²ÐµÑ€Ð¶Ð´Ñ‘Ð½.",
-      "Your ELO changed by ":"Ð’Ð°Ñˆ ELO Ð¸Ð·Ð¼ÐµÐ½Ð¸Ð»ÑÑ Ð½Ð° ",
-      " total).":", Ð²ÑÐµÐ³Ð¾).",
-      "PLAYER":"Ð˜Ð“Ð ÐžÐš",
-      "OVERVIEW":"ÐžÐ‘Ð—ÐžÐ ",
-      "READY TO COMPETE?":"Ð“ÐžÐ¢ÐžÐ’ Ðš Ð¡ÐžÐ Ð•Ð’ÐÐžÐ’ÐÐÐ˜Ð®?",
-      "QUICK PLAY":"Ð‘Ð«Ð¡Ð¢Ð ÐÐ¯ Ð˜Ð“Ð Ð",
-      "RATING":"Ð Ð•Ð™Ð¢Ð˜ÐÐ“",
-      "WIN RATE":"ÐŸÐ ÐžÐ¦Ð•ÐÐ¢ ÐŸÐžÐ‘Ð•Ð”",
-      "MATCHES":"ÐœÐÐ¢Ð§Ð˜",
-      "ELO points":"ÐžÑ‡ÐºÐ¸ ELO",
-      "YOUR PARTY":"Ð¢Ð’ÐžÐ¯ Ð“Ð Ð£ÐŸÐŸÐ",
-      "ADMIN PANEL":"ÐŸÐÐÐ•Ð›Ð¬ ÐÐ”ÐœÐ˜ÐÐ˜Ð¡Ð¢Ð ÐÐ¢ÐžÐ Ð",
-      "STAFF TOOLS":"Ð˜ÐÐ¡Ð¢Ð Ð£ÐœÐ•ÐÐ¢Ð« ÐŸÐ•Ð Ð¡ÐžÐÐÐ›Ð",
-      "MEMBER LIST":"Ð¡ÐŸÐ˜Ð¡ÐžÐš Ð£Ð§ÐÐ¡Ð¢ÐÐ˜ÐšÐžÐ’",
-      "Search nickname or Player ID":"ÐŸÐ¾Ð¸ÑÐº Ð¿Ð¾ Ð½Ð¸ÐºÑƒ Ð¸Ð»Ð¸ ID Ð¸Ð³Ñ€Ð¾ÐºÐ°"
+      "NOTIFICATIONS":"УВЕДОМЛЕНИЯ",
+      "YOUR UPDATES":"ВАШИ ОБНОВЛЕНИЯ",
+      "RECENT NOTIFICATIONS":"ПОСЛЕДНИЕ УВЕДОМЛЕНИЯ",
+      "Friend requests, party invites and ELO changes.":"Заявки в друзья, приглашения в группу и изменения ELO.",
+      "REFRESH ↻":"ОБНОВИТЬ ↻",
+      "MARK ALL READ":"ОТМЕТИТЬ ВСЁ ПРОЧИТАННЫМ",
+      "MARK READ":"ПРОЧИТАНО",
+      "Loading notifications…":"Загрузка уведомлений…",
+      "You have no notifications yet.":"У вас пока нет уведомлений.",
+      "A player":"Игрок",
+      " sent you a friend request.":" отправил вам заявку в друзья.",
+      " accepted your friend request.":" принял вашу заявку в друзья.",
+      " invited you to a party.":" пригласил вас в группу.",
+      "A match is ready. Open matchmaking to respond.":"Матч готов. Откройте подбор игроков, чтобы ответить.",
+      "Your match result has been confirmed.":"Результат вашего матча подтверждён.",
+      "Your ELO changed by ":"Ваш ELO изменился на ",
+      " total).":", всего).",
+      "PLAYER":"ИГРОК",
+      "OVERVIEW":"ОБЗОР",
+      "READY TO COMPETE?":"ГОТОВ К СОРЕВНОВАНИЮ?",
+      "QUICK PLAY":"БЫСТРАЯ ИГРА",
+      "RATING":"РЕЙТИНГ",
+      "WIN RATE":"ПРОЦЕНТ ПОБЕД",
+      "MATCHES":"МАТЧИ",
+      "ELO points":"Очки ELO",
+      "YOUR PARTY":"ТВОЯ ГРУППА",
+      "ADMIN PANEL":"ПАНЕЛЬ АДМИНИСТРАТОРА",
+      "STAFF TOOLS":"ИНСТРУМЕНТЫ ПЕРСОНАЛА",
+      "MEMBER LIST":"СПИСОК УЧАСТНИКОВ",
+      "Search nickname or Player ID":"Поиск по нику или ID игрока"
     },
     tr:{
-      'HOME':'ANA SAYFA','LEADERBOARD':'SIRALAMA','HOW TO PLAY':'NASIL OYNANIR','LANG':'DÄ°L',
-      'Overview':'Genel BakÄ±ÅŸ','Play 5v5':'5e5 Oyna','Party / Lobby':'TakÄ±m / Lobi','Friends':'ArkadaÅŸlar','Rankings':'SÄ±ralama','Match history':'MaÃ§ GeÃ§miÅŸi','Profile':'Profil','Tournaments':'Turnuvalar','Achievements':'BaÅŸarÄ±mlar','Chat':'Sohbet','Settings':'Ayarlar','Admin Panel':'YÃ¶netici Paneli',
-      'COMPETE':'REKABET ET','YOUR PROGRESS':'Ä°LERLEMEN','COMMUNITY':'TOPLULUK',
-      'PLAYER OVERVIEW':'OYUNCU GENEL BAKIÅž','COMPETITIVE MATCHMAKING':'REKABETÃ‡Ä° EÅžLEÅžTÄ°RME','MATCH LOBBY':'MAÃ‡ LOBÄ°SÄ°','PARTY / LOBBY':'TAKIM / LOBÄ°','PLAYER FRIENDS':'OYUNCU ARKADAÅžLARI','GLOBAL RANKINGS':'GLOBAL SIRALAMA','MATCH HISTORY':'MAÃ‡ GEÃ‡MÄ°ÅžÄ°','PLAYER PROFILE':'OYUNCU PROFÄ°LÄ°','TOURNAMENTS':'TURNUVALAR','ACHIEVEMENTS':'BAÅžARIMLAR','COMMUNITY CHAT':'TOPLULUK SOHBETÄ°','PLAYER SETTINGS':'OYUNCU AYARLARI','ADMIN PANEL':'YÃ–NETÄ°CÄ° PANELÄ°',
-      'STAFF TOOLS':'YÃ–NETÄ°M ARAÃ‡LARI','ADMIN ':'YÃ–NETÄ°CÄ° ',' PANEL':' PANELÄ°','Manage registered members and community roles.':'KayÄ±tlÄ± Ã¼yeleri ve topluluk rollerini yÃ¶netin.',
-      'MEMBER LIST':'ÃœYE LÄ°STESÄ°','â€” MEMBERS':'â€” ÃœYE','Search nickname or Player ID':'Takma ad veya Oyuncu ID ara','SEARCH':'ARA','Loading membersâ€¦':'Ãœyeler yÃ¼kleniyorâ€¦','Role updated.':'Rol gÃ¼ncellendi.','Showing ':'GÃ¶sterilen ',' registered members.':' kayÄ±tlÄ± Ã¼ye.','Could not update role: ':'Rol gÃ¼ncellenemedi: ',
-      'YOUR PARTY':'TAKIMIN','INVITE A FRIEND':'ARKADAÅž DAVET ET','PARTY CHAT':'TAKIM SOHBETÄ°','CREATE PARTY':'TAKIM OLUÅžTUR','SEND INVITE':'DAVET GÃ–NDER','No pending invitations':'Bekleyen davet yok','Join a party to use chat.':'Sohbet iÃ§in bir takÄ±ma katÄ±l.','Loading your partyâ€¦':'TakÄ±mÄ±n yÃ¼kleniyorâ€¦','SOLO':'TEK','PLAY TOGETHER':'BÄ°RLÄ°KTE OYNA',
-      'ACCOUNT':'HESAP','LANGUAGE':'DÄ°L','ACCOUNT SECURITY':'HESAP GÃœVENLÄ°ÄžÄ°','English Â· Ð ÑƒÑÑÐºÐ¸Ð¹ Â· TÃ¼rkÃ§e':'Ä°ngilizce Â· RusÃ§a Â· TÃ¼rkÃ§e','Discord authentication and Supabase account security.':'Discord kimlik doÄŸrulamasÄ± ve Supabase hesap gÃ¼venliÄŸi.',
-      'NO MATCHES YET':'HENÃœZ MAÃ‡ YOK','Your match history will appear here after your first recorded competitive game.':'Ä°lk rekabetÃ§i maÃ§Ä±ndan sonra maÃ§ geÃ§miÅŸin burada gÃ¶rÃ¼necek.',
-      'PLAYER IDENTITY':'OYUNCU KÄ°MLÄ°ÄžÄ°','YOUR ':'SENÄ°N ','PROFILE':'PROFÄ°L','Your RE:STRIKE account information.':'RE:STRIKE hesap bilgilerin.','ACCOUNT ACTIVE':'HESAP AKTÄ°F','MEMBER':'ÃœYE','SERVER LEADER':'SUNUCU LÄ°DERÄ°','MODERATOR':'MODERATÃ–R','STAFF':'EKÄ°P','SUPPORT':'DESTEK',
-      'COMPETE TOGETHER':'BÄ°RLÄ°KTE YARIÅž','COMMUNITY TOURNAMENTS':'TOPLULUK TURNUVALARI','TOURNAMENTS COMING SOON':'TURNUVALAR YAKINDA','Upcoming brackets and registrations will appear here.':'YaklaÅŸan turnuva tablolarÄ± ve kayÄ±tlar burada gÃ¶rÃ¼necek.',
-      'YOUR MILESTONES':'KÄ°LOMETRE TAÅžLARIN','ACHIEVEMENTS & ':'BAÅžARIMLAR VE ','MEDALS':'MADALYALAR','NO MEDALS YET':'HENÃœZ MADALYA YOK','Achievements unlock as verified matches are recorded.':'OnaylanmÄ±ÅŸ maÃ§lar kaydedildikÃ§e baÅŸarÄ±mlar aÃ§Ä±lÄ±r.',
-      'GLOBAL CHAT':'GENEL SOHBET','CHAT SERVICE NOT CONNECTED':'SOHBET HÄ°ZMETÄ° BAÄžLI DEÄžÄ°L','Global, party and private match chat will be permission-protected.':'Genel, takÄ±m ve Ã¶zel maÃ§ sohbetleri izinlerle korunacaktÄ±r.',
-      'YOUR COMPETITIVE RECORD':'REKABETÃ‡Ä° KAYDIN','MATCH ':'MAÃ‡ ','Review your previous games and performance.':'Ã–nceki oyunlarÄ±nÄ± ve performansÄ±nÄ± incele.',
-      'TEAM LINEUP':'TAKIM KADROSU','COUNTER-TERRORISTS':'ANTI-TERÃ–RÄ°STLER','TERRORISTS':'TERÃ–RÄ°STLER','5 players Â· CT side':'5 oyuncu Â· CT tarafÄ±','5 players Â· T side':'5 oyuncu Â· T tarafÄ±','READY':'HAZIR',
-      'SCREENSHOT SUBMISSION':'EKRAN GÃ–RÃœNTÃœSÃœ GÃ–NDER','POST-MATCH':'MAÃ‡ SONRASI','RESULT & ELO':'SONUÃ‡ VE ELO','ï¼‹ UPLOAD SCOREBOARD SCREENSHOT':'ï¼‹ SKOR TABLOSU GÃ–RÃœNTÃœSÃœ YÃœKLE','No screenshots submitted. Automated verification service is not connected yet.':'HenÃ¼z ekran gÃ¶rÃ¼ntÃ¼sÃ¼ gÃ¶nderilmedi. Otomatik doÄŸrulama hizmeti baÄŸlÄ± deÄŸil.'
+      'HOME':'ANA SAYFA','LEADERBOARD':'SIRALAMA','HOW TO PLAY':'NASIL OYNANIR','LANG':'DİL',
+      'Overview':'Genel Bakış','Play 5v5':'5e5 Oyna','Party / Lobby':'Takım / Lobi','Friends':'Arkadaşlar','Rankings':'Sıralama','Match history':'Maç Geçmişi','Profile':'Profil','Tournaments':'Turnuvalar','Achievements':'Başarımlar','Chat':'Sohbet','Settings':'Ayarlar','Admin Panel':'Yönetici Paneli',
+      'COMPETE':'REKABET ET','YOUR PROGRESS':'İLERLEMEN','COMMUNITY':'TOPLULUK',
+      'PLAYER OVERVIEW':'OYUNCU GENEL BAKIŞ','COMPETITIVE MATCHMAKING':'REKABETÇİ EŞLEŞTİRME','MATCH LOBBY':'MAÇ LOBİSİ','PARTY / LOBBY':'TAKIM / LOBİ','PLAYER FRIENDS':'OYUNCU ARKADAŞLARI','GLOBAL RANKINGS':'GLOBAL SIRALAMA','MATCH HISTORY':'MAÇ GEÇMİŞİ','PLAYER PROFILE':'OYUNCU PROFİLİ','TOURNAMENTS':'TURNUVALAR','ACHIEVEMENTS':'BAŞARIMLAR','COMMUNITY CHAT':'TOPLULUK SOHBETİ','PLAYER SETTINGS':'OYUNCU AYARLARI','ADMIN PANEL':'YÖNETİCİ PANELİ',
+      'STAFF TOOLS':'YÖNETİM ARAÇLARI','ADMIN ':'YÖNETİCİ ',' PANEL':' PANELİ','Manage registered members and community roles.':'Kayıtlı üyeleri ve topluluk rollerini yönetin.',
+      'MEMBER LIST':'ÜYE LİSTESİ','— MEMBERS':'— ÜYE','Search nickname or Player ID':'Takma ad veya Oyuncu ID ara','SEARCH':'ARA','Loading members…':'Üyeler yükleniyor…','Role updated.':'Rol güncellendi.','Showing ':'Gösterilen ',' registered members.':' kayıtlı üye.','Could not update role: ':'Rol güncellenemedi: ',
+      'YOUR PARTY':'TAKIMIN','INVITE A FRIEND':'ARKADAŞ DAVET ET','PARTY CHAT':'TAKIM SOHBETİ','CREATE PARTY':'TAKIM OLUŞTUR','SEND INVITE':'DAVET GÖNDER','No pending invitations':'Bekleyen davet yok','Join a party to use chat.':'Sohbet için bir takıma katıl.','Loading your party…':'Takımın yükleniyor…','SOLO':'TEK','PLAY TOGETHER':'BİRLİKTE OYNA',
+      'ACCOUNT':'HESAP','LANGUAGE':'DİL','ACCOUNT SECURITY':'HESAP GÜVENLİĞİ','English · Русский · Türkçe':'İngilizce · Rusça · Türkçe','Discord authentication and Supabase account security.':'Discord kimlik doğrulaması ve Supabase hesap güvenliği.',
+      'NO MATCHES YET':'HENÜZ MAÇ YOK','Your match history will appear here after your first recorded competitive game.':'İlk rekabetçi maçından sonra maç geçmişin burada görünecek.',
+      'PLAYER IDENTITY':'OYUNCU KİMLİĞİ','YOUR ':'SENİN ','PROFILE':'PROFİL','Your RE:STRIKE account information.':'RE:STRIKE hesap bilgilerin.','ACCOUNT ACTIVE':'HESAP AKTİF','MEMBER':'ÜYE','SERVER LEADER':'SUNUCU LİDERİ','MODERATOR':'MODERATÖR','STAFF':'EKİP','SUPPORT':'DESTEK',
+      'COMPETE TOGETHER':'BİRLİKTE YARIŞ','COMMUNITY TOURNAMENTS':'TOPLULUK TURNUVALARI','TOURNAMENTS COMING SOON':'TURNUVALAR YAKINDA','Upcoming brackets and registrations will appear here.':'Yaklaşan turnuva tabloları ve kayıtlar burada görünecek.',
+      'YOUR MILESTONES':'KİLOMETRE TAŞLARIN','ACHIEVEMENTS & ':'BAŞARIMLAR VE ','MEDALS':'MADALYALAR','NO MEDALS YET':'HENÜZ MADALYA YOK','Achievements unlock as verified matches are recorded.':'Onaylanmış maçlar kaydedildikçe başarımlar açılır.',
+      'GLOBAL CHAT':'GENEL SOHBET','CHAT SERVICE NOT CONNECTED':'SOHBET HİZMETİ BAĞLI DEĞİL','Global, party and private match chat will be permission-protected.':'Genel, takım ve özel maç sohbetleri izinlerle korunacaktır.',
+      'YOUR COMPETITIVE RECORD':'REKABETÇİ KAYDIN','MATCH ':'MAÇ ','Review your previous games and performance.':'Önceki oyunlarını ve performansını incele.',
+      'TEAM LINEUP':'TAKIM KADROSU','COUNTER-TERRORISTS':'ANTI-TERÖRİSTLER','TERRORISTS':'TERÖRİSTLER','5 players · CT side':'5 oyuncu · CT tarafı','5 players · T side':'5 oyuncu · T tarafı','READY':'HAZIR',
+      'SCREENSHOT SUBMISSION':'EKRAN GÖRÜNTÜSÜ GÖNDER','POST-MATCH':'MAÇ SONRASI','RESULT & ELO':'SONUÇ VE ELO','＋ UPLOAD SCOREBOARD SCREENSHOT':'＋ SKOR TABLOSU GÖRÜNTÜSÜ YÜKLE','No screenshots submitted. Automated verification service is not connected yet.':'Henüz ekran görüntüsü gönderilmedi. Otomatik doğrulama hizmeti bağlı değil.'
 ,
 
-      'PROVE YOUR SKILL.':'BECERÄ°NÄ° KANITLA.','Queue up. Face the best. Climb the ranks. Every match is a chance to make your mark.':'SÄ±raya gir, en iyilerle karÅŸÄ±laÅŸ ve sÄ±ralamada yÃ¼ksel. Her maÃ§ kendini kanÄ±tlamak iÃ§in bir fÄ±rsat.','START PLAYING â†—':'OYNAMAYA BAÅžLA â†—','VIEW RANKINGS â†’':'SIRALAMAYI GÃ–R â†’','COMPETITIVE':'REKABETÃ‡Ä°','QUEUE ACCESS':'SIRA ERÄ°ÅžÄ°MÄ°','RANKED SYSTEM':'SIRALAMA SÄ°STEMÄ°','TOP PLAYERS':'EN Ä°YÄ° OYUNCULAR','FULL LEADERBOARD â†—':'TÃœM SIRALAMA â†—','RANK':'RÃœTBE','PLAYER':'OYUNCU','WINS':'GALÄ°BÄ°YET','WIN RATE':'KAZANMA ORANI','DEMO DATA â€” live player rankings will appear when real match data is available.':'DEMO VERÄ°SÄ° â€” gerÃ§ek maÃ§ verileri geldiÄŸinde oyuncu sÄ±ralamasÄ± gÃ¶rÃ¼ntÃ¼lenecek.','THREE STEPS. ONE GOAL.':'ÃœÃ‡ ADIM. TEK HEDEF.','CREATE ACCOUNT':'HESAP OLUÅžTUR','Set up your player identity and get ready to compete.':'Oyuncu profilini oluÅŸtur ve rekabete hazÄ±rlan.','FIND YOUR MATCH':'MAÃ‡INI BUL','Join the queue and get matched with players at your level.':'SÄ±raya katÄ±l ve seviyene uygun oyuncularla eÅŸleÅŸ.','CLIMB THE RANKS':'SIRALAMADA YÃœKSEL','Win matches, earn ELO and make your name known.':'MaÃ§larÄ± kazan, ELO kazan ve adÄ±nÄ± duyur.','PLAYER OVERVIEW':'OYUNCU GENEL BAKIÅžI','SIGNED IN':'OTURUM AÃ‡ILDI','WELCOME TO THE ARENA':'ARENAYA HOÅž GELDÄ°N','READY TO COMPETE?':'REKABETE HAZIR MISIN?','Your next match starts with one click. Build your team, enter the queue and climb the ladder.':'Bir sonraki maÃ§Ä±n tek tÄ±kla baÅŸlar. TakÄ±mÄ±nÄ± kur, sÄ±raya gir ve sÄ±ralamada yÃ¼ksel.','FIND A MATCH â†—':'MAÃ‡ BUL â†—','YOUR CURRENT RANK':'MEVCUT RÃœTBEN','UNRANKED':'RÃœTBESÄ°Z','Play placement matches to earn your first ELO.':'Ä°lk ELO puanlarÄ±nÄ± kazanmak iÃ§in yerleÅŸtirme maÃ§larÄ± oyna.','0 / 10 placement matches':'0 / 10 yerleÅŸtirme maÃ§Ä±','RATING':'PUAN','ELO points':'ELO puanÄ±','After first match':'Ä°lk maÃ§tan sonra','MATCHES':'MAÃ‡LAR','Played':'OYNANDI','W / L':'G / M','Win / Loss':'Galibiyet / MaÄŸlubiyet','QUICK PLAY':'HIZLI OYUN','Join the competitive queue and get matched with players.':'RekabetÃ§i sÄ±raya katÄ±l ve oyuncularla eÅŸleÅŸ.','OPEN MATCHMAKING â†—':'EÅžLEÅžTÄ°RMEYÄ° AÃ‡ â†—','YOUR PARTY':'TAKIMIN','NOT IN PARTY':'TAKIMDA DEÄžÄ°L','Invite friends and build your five-player squad.':'ArkadaÅŸlarÄ±nÄ± davet et ve beÅŸ kiÅŸilik takÄ±mÄ±nÄ± kur.','OPEN PARTY':'TAKIMI AÃ‡','Your account is connected. Competitive stats will populate when match and player-result services are connected.':'HesabÄ±n baÄŸlÄ±. Rekabet istatistikleri maÃ§ ve oyuncu sonuÃ§ servisleri baÄŸlandÄ±ÄŸÄ±nda gÃ¶rÃ¼ntÃ¼lenecek.','FIND YOUR NEXT GAME':'SONRAKÄ° OYUNUNU BUL','MATCHMAKING':'EÅžLEÅžTÄ°RME','Choose your queue and prepare to compete.':'SÄ±ranÄ± seÃ§ ve rekabete hazÄ±rlan.','COMPETITIVE MODE':'REKABETÃ‡Ä° MOD','QUEUE AVAILABLE':'SIRA KULLANILABÄ°LÄ°R','STANDARD 5V5':'STANDART 5E5','Two teams. Five players each. Play to win and earn your place on the leaderboard.':'Ä°ki takÄ±m, her takÄ±mda beÅŸ oyuncu. Kazan ve sÄ±ralamada yerini al.','MODE':'MOD','REGION':'BÃ–LGE','EUROPE':'AVRUPA','MAPS':'HARÄ°TALAR','4 MAP POOL':'4 HARÄ°TALIK HAVUZ','JOIN QUEUE â†—':'SIRAYA KATIL â†—','Live matchmaking requires the server-side queue service.':'CanlÄ± eÅŸleÅŸtirme iÃ§in sunucu tarafÄ± sÄ±ra hizmeti gerekir.','MAP VOTE POOL':'HARÄ°TA OYLAMA HAVUZU','4 MAPS':'4 HARÄ°TA','POPULAR CLASSIC':'POPÃœLER KLASÄ°K','TACTICAL':'TAKTÄ°KSEL','CONTROL':'KONTROL','Map voting opens after all 10 players accept the match.':'Harita oylamasÄ± 10 oyuncunun tamamÄ± maÃ§Ä± kabul ettikten sonra aÃ§Ä±lÄ±r.','MATCH FLOW':'MAÃ‡ AKIÅžI','Join queue':'SÄ±raya katÄ±l','10 players accept':'10 oyuncu kabul eder','Map & side vote':'Harita ve taraf oylamasÄ±','Private lobby':'Ã–zel lobi','HOW MATCHMAKING WORKS':'EÅžLEÅžTÄ°RME NASIL Ã‡ALIÅžIR','Find 10 players':'10 oyuncu bul','Confirm match':'MaÃ§Ä± onayla','Play & earn ELO':'Oyna ve ELO kazan','PARTY LOBBY':'TAKIM LOBÄ°SÄ°','Invite friends and queue together. Party members stay on the same team.':'ArkadaÅŸlarÄ±nÄ± davet et ve birlikte sÄ±raya gir. TakÄ±m Ã¼yeleri aynÄ± tarafta kalÄ±r.','SOLO':'TEK','Loading your partyâ€¦':'TakÄ±mÄ±n yÃ¼kleniyorâ€¦','CREATE PARTY':'TAKIM OLUÅžTUR','LEAVE PARTY':'TAKIMDAN AYRIL','Party size limit: 5 players.':'TakÄ±m en fazla 5 oyuncudan oluÅŸabilir.','INVITE A FRIEND':'ARKADAÅž DAVET ET','SEND INVITE':'DAVET GÃ–NDER','No pending invitations.':'Bekleyen davet yok.','SEND':'GÃ–NDER','Join a party to use chat.':'Sohbeti kullanmak iÃ§in bir takÄ±ma katÄ±l.','PLAYER FRIENDS':'OYUNCU ARKADAÅžLARI','Find players, send requests and build your squad.':'OyuncularÄ± bul, arkadaÅŸlÄ±k isteÄŸi gÃ¶nder ve takÄ±mÄ±nÄ± kur.','FIND PLAYERS':'OYUNCU BUL','Search by exact or partial nickname.':'Tam veya kÄ±smi takma adla ara.','FRIEND REQUESTS':'ARKADAÅžLIK Ä°STEKLERÄ°','Loading requestsâ€¦':'Ä°stekler yÃ¼kleniyorâ€¦','YOUR FRIENDS':'ARKADAÅžLARIN','Loading friendsâ€¦':'ArkadaÅŸlar yÃ¼kleniyorâ€¦','GLOBAL RANKINGS':'GENEL SIRALAMA','Top RE:STRIKE competitors.':'En iyi RE:STRIKE oyuncularÄ±.','REFRESH â†»':'YENÄ°LE â†»','COUNTRY':'ÃœLKE','Loading leaderboardâ€¦':'SÄ±ralama yÃ¼kleniyorâ€¦','No ranked players yet.':'HenÃ¼z sÄ±ralanmÄ±ÅŸ oyuncu yok.','Rankings update when player ELO is recorded.':'Oyuncu ELO puanlarÄ± kaydedildiÄŸinde sÄ±ralama gÃ¼ncellenir.','YOUR CURRENT GAME':'MEVCUT MAÃ‡IN','Match room, team details and result verification.':'MaÃ§ odasÄ±, takÄ±m ayrÄ±ntÄ±larÄ± ve sonuÃ§ doÄŸrulamasÄ±.','TEAM LINEUP':'TAKIM KADROSU','5V5':'5E5','COUNTER-TERRORISTS':'ANTI-TERÃ–RÄ°STLER','TERRORISTS':'TERÃ–RÄ°STLER','5 players Â· CT side':'5 oyuncu Â· CT tarafÄ±','5 players Â· T side':'5 oyuncu Â· T tarafÄ±','SCREENSHOT SUBMISSION':'EKRAN GÃ–RÃœNTÃœSÃœ GÃ–NDERÄ°MÄ°','POST-MATCH':'MAÃ‡ SONRASI','After the game, upload the final scoreboard screenshot here. The verification service will compare player names, teams, kills, deaths, ADR and result.':'Oyun bittikten sonra son skor tablosunun ekran gÃ¶rÃ¼ntÃ¼sÃ¼nÃ¼ buraya yÃ¼kle. DoÄŸrulama servisi oyuncu adlarÄ±nÄ±, takÄ±mlarÄ±, Ã¶ldÃ¼rmeleri, Ã¶lÃ¼mleri, ADR ve sonucu karÅŸÄ±laÅŸtÄ±rÄ±r.','ï¼‹ UPLOAD SCOREBOARD SCREENSHOT':'ï¼‹ SKOR TABLOSU EKRAN GÃ–RÃœNTÃœSÃœ YÃœKLE','PNG, JPG or WEBP Â· Match result verification':'PNG, JPG veya WEBP Â· MaÃ§ sonucu doÄŸrulamasÄ±','No screenshots submitted. Automated verification service is not connected yet.':'HenÃ¼z ekran gÃ¶rÃ¼ntÃ¼sÃ¼ gÃ¶nderilmedi. Otomatik doÄŸrulama servisi henÃ¼z baÄŸlÄ± deÄŸil.','RESULT & ELO':'SONUÃ‡ VE ELO','ELO changes only after the match result is verified and finalized once by the server.':'ELO yalnÄ±zca maÃ§ sonucu doÄŸrulanÄ±p sunucu tarafÄ±ndan bir kez kesinleÅŸtirildikten sonra deÄŸiÅŸir.','COMMUNITY TOURNAMENTS':'TOPLULUK TURNUVALARI','TOURNAMENTS COMING SOON':'TURNUVALAR YAKINDA','Upcoming brackets and registrations will appear here.':'YaklaÅŸan turnuva tablolarÄ± ve kayÄ±tlar burada gÃ¶rÃ¼ntÃ¼lenecek.','ACHIEVEMENTS & MEDALS':'BAÅžARIMLAR VE MADALYALAR','NO MEDALS YET':'HENÃœZ MADALYA YOK','Achievements unlock as verified matches are recorded.':'DoÄŸrulanmÄ±ÅŸ maÃ§lar kaydedildikÃ§e baÅŸarÄ±mlar aÃ§Ä±lÄ±r.','GLOBAL CHAT':'GENEL SOHBET','CHAT SERVICE NOT CONNECTED':'SOHBET HÄ°ZMETÄ° BAÄžLI DEÄžÄ°L','Global, party and private match chat will be permission-protected.':'Genel, takÄ±m ve Ã¶zel maÃ§ sohbetleri izinlerle korunacaktÄ±r.','PLAYER SETTINGS':'OYUNCU AYARLARI','English Â· Ð ÑƒÑÑÐºÐ¸Ð¹ Â· TÃ¼rkÃ§e':'Ä°ngilizce Â· RusÃ§a Â· TÃ¼rkÃ§e','Discord authentication and Supabase account security.':'Discord kimlik doÄŸrulamasÄ± ve Supabase hesap gÃ¼venliÄŸi.','ADMIN PANEL':'YÃ–NETÄ°CÄ° PANELÄ°','RESTRICTED AREA':'KISITLI ALAN','Admin access and role permissions must be enforced by server-side policies before this panel is enabled.':'Bu panel etkinleÅŸtirilmeden Ã¶nce yÃ¶netici eriÅŸimi ve rol izinleri sunucu politikalarÄ±yla uygulanmalÄ±dÄ±r.','MATCH HISTORY':'MAÃ‡ GEÃ‡MÄ°ÅžÄ°','Review your previous games and performance.':'Ã–nceki maÃ§larÄ±nÄ± ve performansÄ±nÄ± incele.','NO MATCHES YET':'HENÃœZ MAÃ‡ YOK','Your match history will appear here after your first recorded competitive game.':'Ä°lk rekabetÃ§i maÃ§Ä±n kaydedildikten sonra maÃ§ geÃ§miÅŸin burada gÃ¶rÃ¼necek.','YOUR PROFILE':'PROFÄ°LÄ°N','Your RE:STRIKE account information.':'RE:STRIKE hesap bilgilerin.','ACCOUNT ACTIVE':'HESAP AKTÄ°F','Discord identity will appear after Discord login.':'Discord bilgilerin Discord ile giriÅŸ yaptÄ±ktan sonra gÃ¶rÃ¼ntÃ¼lenir.','Discord username and avatar are loaded from authenticated provider metadata when available.':'Discord kullanÄ±cÄ± adÄ± ve avatarÄ±, mevcut olduÄŸunda doÄŸrulanmÄ±ÅŸ saÄŸlayÄ±cÄ± bilgilerinden yÃ¼klenir.','UNOFFICIAL COMMUNITY PROJECT Â· NOT AFFILIATED WITH FACEIT':'RESMÃŽ OLMAYAN TOPLULUK PROJESÄ° Â· FACEIT Ä°LE BAÄžLANTILI DEÄžÄ°LDÄ°R','Log in to your RE:STRIKE player account.':'RE:STRIKE oyuncu hesabÄ±na giriÅŸ yap.','Create your player account to enter the competitive arena.':'RekabetÃ§i arenaya girmek iÃ§in oyuncu hesabÄ±nÄ± oluÅŸtur.','CONTINUE WITH DISCORD':'DISCORD Ä°LE DEVAM ET','DISCORD ONLY':'YALNIZCA DISCORD','PLAYER NICKNAME':'OYUNCU TAKMA ADI','EMAIL ADDRESS':'E-POSTA ADRESÄ°','PASSWORD':'ÅžÄ°FRE','At least 8 characters':'En az 8 karakter','LOG IN':'GÄ°RÄ°Åž YAP','CREATE ACCOUNT':'HESAP OLUÅžTUR','Your in-game name':'Oyun iÃ§i adÄ±n','you@example.com':'you@example.com','Could not load rankings: ':'SÄ±ralama yÃ¼klenemedi: ','Check profiles table access and ELO columns.':'profiles tablosu eriÅŸimini ve ELO sÃ¼tunlarÄ±nÄ± kontrol et.','Queue service is not connected yet. Match Lobby will appear only after the server confirms all 10 players have accepted.':'SÄ±ra hizmeti henÃ¼z baÄŸlÄ± deÄŸil. MaÃ§ lobisi yalnÄ±zca sunucu 10 oyuncunun tamamÄ±nÄ±n kabul ettiÄŸini doÄŸruladÄ±ÄŸÄ±nda aÃ§Ä±lÄ±r.','No screenshots selected.':'Ekran gÃ¶rÃ¼ntÃ¼sÃ¼ seÃ§ilmedi.','Selected scoreboard screenshot':'SeÃ§ilen skor tablosu ekran gÃ¶rÃ¼ntÃ¼sÃ¼'
+      'PROVE YOUR SKILL.':'BECERİNİ KANITLA.','Queue up. Face the best. Climb the ranks. Every match is a chance to make your mark.':'Sıraya gir, en iyilerle karşılaş ve sıralamada yüksel. Her maç kendini kanıtlamak için bir fırsat.','START PLAYING ↗':'OYNAMAYA BAŞLA ↗','VIEW RANKINGS →':'SIRALAMAYI GÖR →','COMPETITIVE':'REKABETÇİ','QUEUE ACCESS':'SIRA ERİŞİMİ','RANKED SYSTEM':'SIRALAMA SİSTEMİ','TOP PLAYERS':'EN İYİ OYUNCULAR','FULL LEADERBOARD ↗':'TÜM SIRALAMA ↗','RANK':'RÜTBE','PLAYER':'OYUNCU','WINS':'GALİBİYET','WIN RATE':'KAZANMA ORANI','DEMO DATA — live player rankings will appear when real match data is available.':'DEMO VERİSİ — gerçek maç verileri geldiğinde oyuncu sıralaması görüntülenecek.','THREE STEPS. ONE GOAL.':'ÜÇ ADIM. TEK HEDEF.','CREATE ACCOUNT':'HESAP OLUŞTUR','Set up your player identity and get ready to compete.':'Oyuncu profilini oluştur ve rekabete hazırlan.','FIND YOUR MATCH':'MAÇINI BUL','Join the queue and get matched with players at your level.':'Sıraya katıl ve seviyene uygun oyuncularla eşleş.','CLIMB THE RANKS':'SIRALAMADA YÜKSEL','Win matches, earn ELO and make your name known.':'Maçları kazan, ELO kazan ve adını duyur.','PLAYER OVERVIEW':'OYUNCU GENEL BAKIŞI','SIGNED IN':'OTURUM AÇILDI','WELCOME TO THE ARENA':'ARENAYA HOŞ GELDİN','READY TO COMPETE?':'REKABETE HAZIR MISIN?','Your next match starts with one click. Build your team, enter the queue and climb the ladder.':'Bir sonraki maçın tek tıkla başlar. Takımını kur, sıraya gir ve sıralamada yüksel.','FIND A MATCH ↗':'MAÇ BUL ↗','YOUR CURRENT RANK':'MEVCUT RÜTBEN','UNRANKED':'RÜTBESİZ','Play placement matches to earn your first ELO.':'İlk ELO puanlarını kazanmak için yerleştirme maçları oyna.','0 / 10 placement matches':'0 / 10 yerleştirme maçı','RATING':'PUAN','ELO points':'ELO puanı','After first match':'İlk maçtan sonra','MATCHES':'MAÇLAR','Played':'OYNANDI','W / L':'G / M','Win / Loss':'Galibiyet / Mağlubiyet','QUICK PLAY':'HIZLI OYUN','Join the competitive queue and get matched with players.':'Rekabetçi sıraya katıl ve oyuncularla eşleş.','OPEN MATCHMAKING ↗':'EŞLEŞTİRMEYİ AÇ ↗','YOUR PARTY':'TAKIMIN','NOT IN PARTY':'TAKIMDA DEĞİL','Invite friends and build your five-player squad.':'Arkadaşlarını davet et ve beş kişilik takımını kur.','OPEN PARTY':'TAKIMI AÇ','Your account is connected. Competitive stats will populate when match and player-result services are connected.':'Hesabın bağlı. Rekabet istatistikleri maç ve oyuncu sonuç servisleri bağlandığında görüntülenecek.','FIND YOUR NEXT GAME':'SONRAKİ OYUNUNU BUL','MATCHMAKING':'EŞLEŞTİRME','Choose your queue and prepare to compete.':'Sıranı seç ve rekabete hazırlan.','COMPETITIVE MODE':'REKABETÇİ MOD','QUEUE AVAILABLE':'SIRA KULLANILABİLİR','STANDARD 5V5':'STANDART 5E5','Two teams. Five players each. Play to win and earn your place on the leaderboard.':'İki takım, her takımda beş oyuncu. Kazan ve sıralamada yerini al.','MODE':'MOD','REGION':'BÖLGE','EUROPE':'AVRUPA','MAPS':'HARİTALAR','4 MAP POOL':'4 HARİTALIK HAVUZ','JOIN QUEUE ↗':'SIRAYA KATIL ↗','Live matchmaking requires the server-side queue service.':'Canlı eşleştirme için sunucu tarafı sıra hizmeti gerekir.','MAP VOTE POOL':'HARİTA OYLAMA HAVUZU','4 MAPS':'4 HARİTA','POPULAR CLASSIC':'POPÜLER KLASİK','TACTICAL':'TAKTİKSEL','CONTROL':'KONTROL','Map voting opens after all 10 players accept the match.':'Harita oylaması 10 oyuncunun tamamı maçı kabul ettikten sonra açılır.','MATCH FLOW':'MAÇ AKIŞI','Join queue':'Sıraya katıl','10 players accept':'10 oyuncu kabul eder','Map & side vote':'Harita ve taraf oylaması','Private lobby':'Özel lobi','HOW MATCHMAKING WORKS':'EŞLEŞTİRME NASIL ÇALIŞIR','Find 10 players':'10 oyuncu bul','Confirm match':'Maçı onayla','Play & earn ELO':'Oyna ve ELO kazan','PARTY LOBBY':'TAKIM LOBİSİ','Invite friends and queue together. Party members stay on the same team.':'Arkadaşlarını davet et ve birlikte sıraya gir. Takım üyeleri aynı tarafta kalır.','SOLO':'TEK','Loading your party…':'Takımın yükleniyor…','CREATE PARTY':'TAKIM OLUŞTUR','LEAVE PARTY':'TAKIMDAN AYRIL','Party size limit: 5 players.':'Takım en fazla 5 oyuncudan oluşabilir.','INVITE A FRIEND':'ARKADAŞ DAVET ET','SEND INVITE':'DAVET GÖNDER','No pending invitations.':'Bekleyen davet yok.','SEND':'GÖNDER','Join a party to use chat.':'Sohbeti kullanmak için bir takıma katıl.','PLAYER FRIENDS':'OYUNCU ARKADAŞLARI','Find players, send requests and build your squad.':'Oyuncuları bul, arkadaşlık isteği gönder ve takımını kur.','FIND PLAYERS':'OYUNCU BUL','Search by exact or partial nickname.':'Tam veya kısmi takma adla ara.','FRIEND REQUESTS':'ARKADAŞLIK İSTEKLERİ','Loading requests…':'İstekler yükleniyor…','YOUR FRIENDS':'ARKADAŞLARIN','Loading friends…':'Arkadaşlar yükleniyor…','GLOBAL RANKINGS':'GENEL SIRALAMA','Top RE:STRIKE competitors.':'En iyi RE:STRIKE oyuncuları.','REFRESH ↻':'YENİLE ↻','COUNTRY':'ÜLKE','Loading leaderboard…':'Sıralama yükleniyor…','No ranked players yet.':'Henüz sıralanmış oyuncu yok.','Rankings update when player ELO is recorded.':'Oyuncu ELO puanları kaydedildiğinde sıralama güncellenir.','YOUR CURRENT GAME':'MEVCUT MAÇIN','Match room, team details and result verification.':'Maç odası, takım ayrıntıları ve sonuç doğrulaması.','TEAM LINEUP':'TAKIM KADROSU','5V5':'5E5','COUNTER-TERRORISTS':'ANTI-TERÖRİSTLER','TERRORISTS':'TERÖRİSTLER','5 players · CT side':'5 oyuncu · CT tarafı','5 players · T side':'5 oyuncu · T tarafı','SCREENSHOT SUBMISSION':'EKRAN GÖRÜNTÜSÜ GÖNDERİMİ','POST-MATCH':'MAÇ SONRASI','After the game, upload the final scoreboard screenshot here. The verification service will compare player names, teams, kills, deaths, ADR and result.':'Oyun bittikten sonra son skor tablosunun ekran görüntüsünü buraya yükle. Doğrulama servisi oyuncu adlarını, takımları, öldürmeleri, ölümleri, ADR ve sonucu karşılaştırır.','＋ UPLOAD SCOREBOARD SCREENSHOT':'＋ SKOR TABLOSU EKRAN GÖRÜNTÜSÜ YÜKLE','PNG, JPG or WEBP · Match result verification':'PNG, JPG veya WEBP · Maç sonucu doğrulaması','No screenshots submitted. Automated verification service is not connected yet.':'Henüz ekran görüntüsü gönderilmedi. Otomatik doğrulama servisi henüz bağlı değil.','RESULT & ELO':'SONUÇ VE ELO','ELO changes only after the match result is verified and finalized once by the server.':'ELO yalnızca maç sonucu doğrulanıp sunucu tarafından bir kez kesinleştirildikten sonra değişir.','COMMUNITY TOURNAMENTS':'TOPLULUK TURNUVALARI','TOURNAMENTS COMING SOON':'TURNUVALAR YAKINDA','Upcoming brackets and registrations will appear here.':'Yaklaşan turnuva tabloları ve kayıtlar burada görüntülenecek.','ACHIEVEMENTS & MEDALS':'BAŞARIMLAR VE MADALYALAR','NO MEDALS YET':'HENÜZ MADALYA YOK','Achievements unlock as verified matches are recorded.':'Doğrulanmış maçlar kaydedildikçe başarımlar açılır.','GLOBAL CHAT':'GENEL SOHBET','CHAT SERVICE NOT CONNECTED':'SOHBET HİZMETİ BAĞLI DEĞİL','Global, party and private match chat will be permission-protected.':'Genel, takım ve özel maç sohbetleri izinlerle korunacaktır.','PLAYER SETTINGS':'OYUNCU AYARLARI','English · Русский · Türkçe':'İngilizce · Rusça · Türkçe','Discord authentication and Supabase account security.':'Discord kimlik doğrulaması ve Supabase hesap güvenliği.','ADMIN PANEL':'YÖNETİCİ PANELİ','RESTRICTED AREA':'KISITLI ALAN','Admin access and role permissions must be enforced by server-side policies before this panel is enabled.':'Bu panel etkinleştirilmeden önce yönetici erişimi ve rol izinleri sunucu politikalarıyla uygulanmalıdır.','MATCH HISTORY':'MAÇ GEÇMİŞİ','Review your previous games and performance.':'Önceki maçlarını ve performansını incele.','NO MATCHES YET':'HENÜZ MAÇ YOK','Your match history will appear here after your first recorded competitive game.':'İlk rekabetçi maçın kaydedildikten sonra maç geçmişin burada görünecek.','YOUR PROFILE':'PROFİLİN','Your RE:STRIKE account information.':'RE:STRIKE hesap bilgilerin.','ACCOUNT ACTIVE':'HESAP AKTİF','Discord identity will appear after Discord login.':'Discord bilgilerin Discord ile giriş yaptıktan sonra görüntülenir.','Discord username and avatar are loaded from authenticated provider metadata when available.':'Discord kullanıcı adı ve avatarı, mevcut olduğunda doğrulanmış sağlayıcı bilgilerinden yüklenir.','UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH FACEIT':'RESMÎ OLMAYAN TOPLULUK PROJESİ · FACEIT İLE BAĞLANTILI DEĞİLDİR','Log in to your RE:STRIKE player account.':'RE:STRIKE oyuncu hesabına giriş yap.','Create your player account to enter the competitive arena.':'Rekabetçi arenaya girmek için oyuncu hesabını oluştur.','CONTINUE WITH DISCORD':'DISCORD İLE DEVAM ET','DISCORD ONLY':'YALNIZCA DISCORD','PLAYER NICKNAME':'OYUNCU TAKMA ADI','EMAIL ADDRESS':'E-POSTA ADRESİ','PASSWORD':'ŞİFRE','At least 8 characters':'En az 8 karakter','LOG IN':'GİRİŞ YAP','CREATE ACCOUNT':'HESAP OLUŞTUR','Your in-game name':'Oyun içi adın','you@example.com':'you@example.com','Could not load rankings: ':'Sıralama yüklenemedi: ','Check profiles table access and ELO columns.':'profiles tablosu erişimini ve ELO sütunlarını kontrol et.','Queue service is not connected yet. Match Lobby will appear only after the server confirms all 10 players have accepted.':'Sıra hizmeti henüz bağlı değil. Maç lobisi yalnızca sunucu 10 oyuncunun tamamının kabul ettiğini doğruladığında açılır.','No screenshots selected.':'Ekran görüntüsü seçilmedi.','Selected scoreboard screenshot':'Seçilen skor tablosu ekran görüntüsü'
 
     ,
-      "NOTIFICATIONS":"BÄ°LDÄ°RÄ°MLER",
-      "YOUR UPDATES":"GÃœNCELLEMELERÄ°N",
-      "RECENT NOTIFICATIONS":"SON BÄ°LDÄ°RÄ°MLER",
-      "Friend requests, party invites and ELO changes.":"ArkadaÅŸlÄ±k istekleri, takÄ±m davetleri ve ELO deÄŸiÅŸiklikleri.",
-      "REFRESH â†»":"YENÄ°LE â†»",
-      "MARK ALL READ":"TÃœMÃœNÃœ OKUNDU Ä°ÅžARETLE",
-      "MARK READ":"OKUNDU Ä°ÅžARETLE",
-      "Loading notificationsâ€¦":"Bildirimler yÃ¼kleniyorâ€¦",
-      "You have no notifications yet.":"HenÃ¼z bildirimin yok.",
+      "NOTIFICATIONS":"BİLDİRİMLER",
+      "YOUR UPDATES":"GÜNCELLEMELERİN",
+      "RECENT NOTIFICATIONS":"SON BİLDİRİMLER",
+      "Friend requests, party invites and ELO changes.":"Arkadaşlık istekleri, takım davetleri ve ELO değişiklikleri.",
+      "REFRESH ↻":"YENİLE ↻",
+      "MARK ALL READ":"TÜMÜNÜ OKUNDU İŞARETLE",
+      "MARK READ":"OKUNDU İŞARETLE",
+      "Loading notifications…":"Bildirimler yükleniyor…",
+      "You have no notifications yet.":"Henüz bildirimin yok.",
       "A player":"Bir oyuncu",
-      " sent you a friend request.":" sana arkadaÅŸlÄ±k isteÄŸi gÃ¶nderdi.",
-      " accepted your friend request.":" arkadaÅŸlÄ±k isteÄŸini kabul etti.",
-      " invited you to a party.":" seni takÄ±ma davet etti.",
-      "A match is ready. Open matchmaking to respond.":"MaÃ§ hazÄ±r. YanÄ±t vermek iÃ§in eÅŸleÅŸtirmeyi aÃ§.",
-      "Your match result has been confirmed.":"MaÃ§ sonucun onaylandÄ±.",
-      "Your ELO changed by ":"ELO puanÄ±n ÅŸu kadar deÄŸiÅŸti: ",
+      " sent you a friend request.":" sana arkadaşlık isteği gönderdi.",
+      " accepted your friend request.":" arkadaşlık isteğini kabul etti.",
+      " invited you to a party.":" seni takıma davet etti.",
+      "A match is ready. Open matchmaking to respond.":"Maç hazır. Yanıt vermek için eşleştirmeyi aç.",
+      "Your match result has been confirmed.":"Maç sonucun onaylandı.",
+      "Your ELO changed by ":"ELO puanın şu kadar değişti: ",
       " total).":", toplam).",
       "PLAYER":"OYUNCU",
-      "OVERVIEW":"GENEL BAKIÅž",
+      "OVERVIEW":"GENEL BAKIŞ",
       "READY TO COMPETE?":"REKABETE HAZIR MISIN?",
       "QUICK PLAY":"HIZLI OYUN",
       "RATING":"PUAN",
       "WIN RATE":"KAZANMA ORANI",
-      "MATCHES":"MAÃ‡LAR",
-      "ELO points":"ELO puanÄ±",
+      "MATCHES":"MAÇLAR",
+      "ELO points":"ELO puanı",
       "YOUR PARTY":"TAKIMIN",
-      "ADMIN PANEL":"YÃ–NETÄ°CÄ° PANELÄ°",
-      "STAFF TOOLS":"EKÄ°P ARAÃ‡LARI",
-      "MEMBER LIST":"ÃœYE LÄ°STESÄ°",
+      "ADMIN PANEL":"YÖNETİCİ PANELİ",
+      "STAFF TOOLS":"EKİP ARAÇLARI",
+      "MEMBER LIST":"ÜYE LİSTESİ",
       "Search nickname or Player ID":"Takma ad veya Oyuncu ID ara"
     }
   };
+  // Interface text that had no translation yet: [English, Russian, Turkish].
+  // Entries that start or end with a space are matched inside longer dynamic messages.
+  [
+    ['PLAY NOW ↗','ИГРАТЬ ↗','HEMEN OYNA ↗'],['OPEN DASHBOARD','ОТКРЫТЬ КАБИНЕТ','PANELİ AÇ'],['LOG OUT ↗','ВЫЙТИ ↗','ÇIKIŞ YAP ↗'],
+    ['THE COMPETITIVE ARENA FOR RE:STRIKE','СОРЕВНОВАТЕЛЬНАЯ АРЕНА RE:STRIKE','RE:STRIKE REKABET ARENASI'],
+    ['ARENA // ONLINE','АРЕНА // ОНЛАЙН','ARENA // ÇEVRİMİÇİ'],['RE:STRIKE ARENA','АРЕНА RE:STRIKE','RE:STRIKE ARENASI'],
+    ['THE CLIMB STARTS HERE','ВОСХОЖДЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ','TIRMANIŞ BURADA BAŞLIYOR'],['YOUR NEXT MATCH IS WAITING','ТВОЙ СЛЕДУЮЩИЙ МАТЧ ЖДЁТ','SIRADAKİ MAÇIN SENİ BEKLİYOR'],
+    ['ENTER THE ARENA','ВОЙДИ НА АРЕНУ','ARENAYA GİR'],['CREATE YOUR ACCOUNT.','СОЗДАЙ СВОЙ АККАУНТ.','HESABINI OLUŞTUR.'],['WELCOME BACK.','С ВОЗВРАЩЕНИЕМ.','TEKRAR HOŞ GELDİN.'],
+    ['CONNECTING TO DISCORD…','ПОДКЛЮЧЕНИЕ К DISCORD…','DISCORD\'A BAĞLANILIYOR…'],
+    ['RS-FACEIT MEMBER','УЧАСТНИК RS-FACEIT','RS-FACEIT ÜYESİ'],['RS-FACEIT COMPETITIVE','СОРЕВНОВАНИЯ RS-FACEIT','RS-FACEIT REKABET'],
+    ['Match Lobby','Лобби матча','Maç Lobisi'],['Notifications','Уведомления','Bildirimler'],['SYSTEM ONLINE','СИСТЕМА ОНЛАЙН','SİSTEM ÇEVRİMİÇİ'],
+    ['YOUR COMPETITIVE HUB','ТВОЙ ИГРОВОЙ ЦЕНТР','REKABET MERKEZİN'],
+    ['Find your five. Enter the arena. Win your matches. Build your rank and make every round count.','Собери свою пятёрку. Выйди на арену. Побеждай в матчах. Повышай ранг и цени каждый раунд.','Beşlini kur. Arenaya gir. Maçlarını kazan. Rütbeni yükselt ve her raundun hakkını ver.'],
+    ['PLAY 5V5 NOW ↗','ИГРАТЬ 5 НА 5 ↗','ŞİMDİ 5E5 OYNA ↗'],['● QUEUE AVAILABLE','● ОЧЕРЕДЬ ДОСТУПНА','● SIRA AÇIK'],['CLASSIC','КЛАССИКА','KLASİK'],
+    ['YOUR COMMUNITY','ТВОЁ СООБЩЕСТВО','TOPLULUĞUN'],['PENDING PARTY INVITES','ПРИГЛАШЕНИЯ В ГРУППУ','BEKLEYEN TAKIM DAVETLERİ'],
+    ['Waiting for player','Ожидание игрока','Oyuncu bekleniyor'],['EMPTY','ПУСТО','BOŞ'],['LEADER','ЛИДЕР','LİDER'],
+    ['You are not in a party. Create one and invite up to 4 friends.','Вы не в группе. Создайте её и пригласите до 4 друзей.','Bir takımda değilsin. Takım oluştur ve en fazla 4 arkadaşını davet et.'],
+    ['You are the party leader. Invite friends to fill your squad.','Вы лидер группы. Пригласите друзей, чтобы заполнить состав.','Takım liderisin. Kadronu tamamlamak için arkadaşlarını davet et.'],
+    ['You are in this party. Only the leader can invite players.','Вы в этой группе. Приглашать игроков может только лидер.','Bu takımdasın. Yalnızca lider oyuncu davet edebilir.'],
+    ['No messages yet. Say hello to your party.','Сообщений пока нет. Поздоровайтесь с группой.','Henüz mesaj yok. Takımına merhaba de.'],
+    ['No new friend requests.','Новых заявок в друзья нет.','Yeni arkadaşlık isteği yok.'],['No friends yet. Search for players above.','Друзей пока нет. Найдите игроков через поиск.','Henüz arkadaşın yok. Aramayla oyuncu bul.'],
+    ['ADD FRIEND','ДОБАВИТЬ В ДРУЗЬЯ','ARKADAŞ EKLE'],['REQUEST SENT','ЗАЯВКА ОТПРАВЛЕНА','İSTEK GÖNDERİLDİ'],['REQUEST RECEIVED','ЗАЯВКА ПОЛУЧЕНА','İSTEK ALINDI'],['FRIENDS','ДРУЗЬЯ','ARKADAŞLAR'],['ACCEPT','ПРИНЯТЬ','KABUL ET'],['REMOVE','УДАЛИТЬ','KALDIR'],['JOIN','ВСТУПИТЬ','KATIL'],
+    ['No players found.','Игроки не найдены.','Oyuncu bulunamadı.'],['Searching…','Поиск…','Aranıyor…'],
+    ['Loading global rankings…','Загрузка мирового рейтинга…','Global sıralama yükleniyor…'],
+    ['EDIT FACEIT PROFILE','ИЗМЕНИТЬ ПРОФИЛЬ FACEIT','FACEIT PROFİLİNİ DÜZENLE'],['PUBLIC PLAYER NAME','ПУБЛИЧНОЕ ИМЯ ИГРОКА','HERKESE AÇIK OYUNCU ADI'],['FACEIT NAME','ИМЯ FACEIT','FACEIT ADI'],['DISPLAY NAME','ОТОБРАЖАЕМОЕ ИМЯ','GÖRÜNEN AD'],
+    ['SAVE PROFILE','СОХРАНИТЬ ПРОФИЛЬ','PROFİLİ KAYDET'],['SAVING…','СОХРАНЕНИЕ…','KAYDEDİLİYOR…'],
+    ['Your Discord login stays connected. You can change your public FACEIT name here.','Вход через Discord останется подключённым. Здесь можно изменить публичное имя FACEIT.','Discord girişin bağlı kalır. Herkese açık FACEIT adını buradan değiştirebilirsin.'],
+    ['Profile saved successfully. Your Discord account remains linked.','Профиль сохранён. Аккаунт Discord остаётся привязанным.','Profil kaydedildi. Discord hesabın bağlı kalmaya devam ediyor.'],
+    ['Toggle navigation','Открыть или закрыть меню','Menüyü aç veya kapat'],['Language','Язык','Dil'],['Player navigation','Меню игрока','Oyuncu menüsü'],['Open player menu','Открыть меню игрока','Oyuncu menüsünü aç'],['Close player menu','Закрыть меню игрока','Oyuncu menüsünü kapat'],['Close','Закрыть','Kapat'],
+    ['Search by player nickname','Поиск по нику игрока','Oyuncu takma adıyla ara'],['Enter player nickname','Введите ник игрока','Oyuncu takma adını gir'],['Write a message…','Напишите сообщение…','Bir mesaj yaz…'],['Choose a unique name','Выберите уникальное имя','Benzersiz bir ad seç'],['Your display name','Ваше отображаемое имя','Görünen adın'],
+    ['JOINING…','ВХОД В ОЧЕРЕДЬ…','KATILINIYOR…'],['IN QUEUE','В ОЧЕРЕДИ','SIRADA'],['MATCH FOUND','МАТЧ НАЙДЕН','MAÇ BULUNDU'],['MATCH LIVE','МАТЧ ИДЁТ','MAÇ CANLI'],
+    ['CANCEL SEARCH','ОТМЕНИТЬ ПОИСК','ARAMAYI İPTAL ET'],['CANCELLING…','ОТМЕНА…','İPTAL EDİLİYOR…'],['ACCEPT MATCH','ПРИНЯТЬ МАТЧ','MAÇI KABUL ET'],['DECLINE','ОТКЛОНИТЬ','REDDET'],
+    ['SEARCHING FOR 10 PLAYERS • ','ПОИСК 10 ИГРОКОВ • ','10 OYUNCU ARANIYOR • '],
+    ['  |  The first 10 players are matched together; teams are randomized.','  |  Первые 10 игроков попадают в один матч; команды выбираются случайно.','  |  İlk 10 oyuncu eşleşir; takımlar rastgele belirlenir.'],
+    ['MATCH FOUND! Review and accept the match. The lobby opens only after all 10 players accept.','МАТЧ НАЙДЕН! Примите матч. Лобби откроется, когда его примут все 10 игроков.','MAÇ BULUNDU! Maçı kabul et. Lobi, 10 oyuncunun tamamı kabul edince açılır.'],
+    ['You accepted the match. Waiting for the other players to accept…','Вы приняли матч. Ожидаем остальных игроков…','Maçı kabul ettin. Diğer oyuncular bekleniyor…'],
+    ['You declined the match. The other players can return to the queue.','Вы отклонили матч. Остальные игроки могут вернуться в очередь.','Maçı reddettin. Diğer oyuncular sıraya dönebilir.'],
+    ['All 10 players accepted. Match lobby is ready.','Все 10 игроков приняли матч. Лобби готово.','10 oyuncunun tamamı kabul etti. Maç lobisi hazır.'],
+    ['You are no longer in the queue. Press JOIN QUEUE to search again.','Вы больше не в очереди. Нажмите «Войти в очередь», чтобы начать поиск снова.','Artık sırada değilsin. Tekrar aramak için sıraya katıl.'],
+    ['The match was cancelled or you left the queue. Press JOIN QUEUE to search again.','Матч отменён или вы вышли из очереди. Войдите в очередь, чтобы начать поиск снова.','Maç iptal edildi veya sıradan çıktın. Tekrar aramak için sıraya katıl.'],
+    ['This match was cancelled. You can join the queue again.','Матч отменён. Вы можете снова войти в очередь.','Bu maç iptal edildi. Tekrar sıraya katılabilirsin.'],
+    ['This match has ended. You can join the queue again.','Матч завершён. Вы можете снова войти в очередь.','Bu maç sona erdi. Tekrar sıraya katılabilirsin.'],
+    ['Search cancelled. You can join the queue again whenever you are ready.','Поиск отменён. Вы можете войти в очередь снова, когда будете готовы.','Arama iptal edildi. Hazır olduğunda tekrar sıraya katılabilirsin.'],
+    ['Could not join queue: ','Не удалось войти в очередь: ','Sıraya katılınamadı: '],['Could not cancel search: ','Не удалось отменить поиск: ','Arama iptal edilemedi: '],['Could not submit your response: ','Не удалось отправить ответ: ','Yanıtın gönderilemedi: '],['Matchmaking connection error: ','Ошибка соединения при подборе: ','Eşleştirme bağlantı hatası: ']
+  ].forEach(([en,ru,tr])=>{languageDictionaries.ru[en]=ru;languageDictionaries.tr[en]=tr;});
   const originalTextNodes=new WeakMap();
   const originalAttributes=new WeakMap();
-  const originalElementText=new WeakMap();
+  // Text typed by players (names, chat, email) must never be "translated".
+  const USER_TEXT='.chat-line,.social-player strong,.leaderboard-player strong,#dashNickname,#profileNickname,#dashEmail,#profileEmail';
+  const normalizeText=value=>value.replace(/\s+/g,' ').trim();
   function applyLanguage(lang){
     const dict=languageDictionaries[lang]||{};
+    const partialKeys=Object.keys(dict).filter(k=>k.length>=6&&(k.endsWith(' ')||k.startsWith(' '))).sort((a,b)=>b.length-a.length);
     const translateText=(value)=>{
       const raw=value;
       const trimmed=raw.trim();
       if(!trimmed)return raw;
       if(dict[raw])return dict[raw];
-      if(dict[trimmed])return raw.replace(trimmed,dict[trimmed]);
-      // Translate dynamic phrases while preserving player names, counts and error details.
-      let partial=raw;
-      Object.keys(dict).filter(k=>k.length>=6&&(k.endsWith(' ')||k.startsWith(' '))).sort((a,b)=>b.length-a.length).forEach(k=>{if(partial.includes(k))partial=partial.split(k).join(dict[k]);});
-      if(partial!==raw)return partial;
+      if(dict[trimmed])return raw.replace(trimmed,()=>dict[trimmed]);
+      const normalized=normalizeText(raw);
+      if(dict[normalized])return raw.replace(trimmed,()=>dict[normalized]);
       // Translate simple dynamic count/status strings without disturbing numbers.
       if(lang==='ru'&&/^Showing \d+ registered members\.$/.test(trimmed))return trimmed.replace(/^Showing (\d+) registered members\.$/,'Показано $1 зарегистрированных участников.');
       if(lang==='tr'&&/^Showing \d+ registered members\.$/.test(trimmed))return trimmed.replace(/^Showing (\d+) registered members\.$/,'$1 kayıtlı üye gösteriliyor.');
-      return raw;
+      // Translate dynamic phrases while preserving player names, counts and error details.
+      let partial=raw;
+      partialKeys.forEach(k=>{if(partial.includes(k))partial=partial.split(k).join(dict[k]);});
+      return partial;
+    };
+    const translatedAttribute=(el,attr)=>{
+      let attrs=originalAttributes.get(el);
+      if(!attrs){attrs={};originalAttributes.set(el,attrs);}
+      const now=attr==='text'?el.textContent:el.getAttribute(attr);
+      // A value that differs from what we last wrote was set by the app: it is the new original.
+      if(!(attr in attrs)||attrs[attr].shown!==now)attrs[attr]={source:now};
+      attrs[attr].shown=dict[attrs[attr].source]||attrs[attr].source;
+      return attrs[attr].shown;
+    };
+    // Phrases split over <em>/<br>/<span>: translate the whole phrase, then share the
+    // words out so the coloured part and line breaks stay in place.
+    const splitPhrases=()=>{
+      const result=new Map();
+      document.querySelectorAll('h1,h2,h3,p,button,a').forEach(el=>{
+        if(!el.children.length||el.closest(USER_TEXT)||[...el.children].some(c=>!['EM','BR','SPAN','I'].includes(c.tagName)||c.children.length))return;
+        const nodes=[...el.childNodes].map(n=>n.nodeType===3?n:n.firstChild).filter(n=>n&&originalTextNodes.get(n)?.trim());
+        const parts=nodes.map(n=>normalizeText(originalTextNodes.get(n)));
+        const translated=dict[parts.join(' ')];
+        if(nodes.length<2||!translated)return;
+        const words=translated.split(' '),counts=parts.map(p=>p.split(' ').length),total=counts.reduce((a,c)=>a+c,0);
+        let used=0,seen=0;
+        nodes.forEach((node,i)=>{
+          seen+=counts[i];
+          const left=nodes.length-1-i;
+          const end=left?Math.max(used+1,Math.min(words.length-left,Math.round(seen/total*words.length))):words.length;
+          const original=originalTextNodes.get(node);
+          result.set(node,original.match(/^\s*/)[0]+words.slice(used,end).join(' ')+original.match(/\s*$/)[0]);
+          used=end;
+        });
+      });
+      return result;
     };
     const walk=()=>{
-      // Capture the original UI labels before translating text nodes. WeakMap is used
-      // for DOM elements; attributes use Map because their keys are element/attribute pairs.
-      document.querySelectorAll('h1,h2,h3,.eyebrow,button,a,th,label').forEach(el=>{
-        if(!originalElementText.has(el))originalElementText.set(el,el.textContent.replace(/\s+/g,' ').trim());
-      });
       const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-      const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
-      nodes.forEach(node=>{if(!originalTextNodes.has(node))originalTextNodes.set(node,node.nodeValue);const translated=translateText(originalTextNodes.get(node));if(node.nodeValue!==translated)node.nodeValue=translated;});
-      // Headings often split their English phrase across nested <em> tags; translate the full phrase.
-      document.querySelectorAll('h1,h2,h3,.eyebrow,button,a,th,label').forEach(el=>{
-        const source=originalElementText.get(el), translated=dict[source];
-        if(translated && el.children.length===0 && el.textContent.trim()!==translated)el.textContent=translated;
+      const nodes=[];while(walker.nextNode())if(!walker.currentNode.parentElement?.closest('script,style'))nodes.push(walker.currentNode);
+      nodes.forEach(node=>{if(!originalTextNodes.has(node))originalTextNodes.set(node,node.nodeValue);});
+      const phrases=splitPhrases();
+      nodes.forEach(node=>{
+        const source=originalTextNodes.get(node);
+        const translated=phrases.get(node)??(node.parentElement?.closest(USER_TEXT)?source:translateText(source));
+        if(node.nodeValue!==translated)node.nodeValue=translated;
       });
-      document.querySelectorAll('input[placeholder],textarea[placeholder]').forEach(el=>{if(!originalAttributes.has(el))originalAttributes.set(el+'|placeholder',el.getAttribute('placeholder'));const key=originalAttributes.get(el+'|placeholder');if(key)el.setAttribute('placeholder',dict[key]||key);});
-      document.querySelectorAll('[aria-label], [title], img[alt]').forEach(el=>['aria-label','title','alt'].forEach(attr=>{if(!el.hasAttribute(attr))return;let attrs=originalAttributes.get(el);if(!attrs){attrs={};originalAttributes.set(el,attrs);}if(!(attr in attrs))attrs[attr]=el.getAttribute(attr);const key=attrs[attr];if(key)el.setAttribute(attr,dict[key]||key);}));
-      const pageTitle=document.querySelector('title');if(pageTitle){let attrs=originalAttributes.get(pageTitle);if(!attrs){attrs={};originalAttributes.set(pageTitle,attrs);}if(!('text' in attrs))attrs.text=pageTitle.textContent;const key=attrs.text;pageTitle.textContent=dict[key]||key;}
+      document.querySelectorAll('[placeholder],[aria-label],[title],img[alt]').forEach(el=>['placeholder','aria-label','title','alt'].forEach(attr=>{
+        if(!el.hasAttribute(attr))return;
+        const value=translatedAttribute(el,attr);if(el.getAttribute(attr)!==value)el.setAttribute(attr,value);
+      }));
+      const pageTitle=document.querySelector('title');
+      if(pageTitle)pageTitle.textContent=translatedAttribute(pageTitle,'text');
     };
     walk();
   }
   const languageSelect=$('#languageSelect');
   if(languageSelect){
-    const savedLanguage=localStorage.getItem('rs-faceit-language')||'en';
+    let savedLanguage='en';
+    try{savedLanguage=localStorage.getItem('rs-faceit-language')||'en';}catch(_error){/* storage blocked */}
     languageSelect.value=['en','ru','tr'].includes(savedLanguage)?savedLanguage:'en';
     document.documentElement.lang=languageSelect.value;
     applyLanguage(languageSelect.value);
@@ -743,7 +921,7 @@
     languageObserver.observe(document.body,{childList:true,subtree:true});
     languageSelect.addEventListener('change',()=>{
       const lang=['en','ru','tr'].includes(languageSelect.value)?languageSelect.value:'en';
-      localStorage.setItem('rs-faceit-language',lang);
+      try{localStorage.setItem('rs-faceit-language',lang);}catch(_error){/* storage blocked */}
       document.documentElement.lang=lang;
       applyLanguage(lang);
     });
