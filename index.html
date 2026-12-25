@@ -55,6 +55,7 @@
     </form>
 
     <div class="top-actions">
+      <button class="online-chip online-top signed-only" type="button" data-go-view="overview" data-online-chip hidden><i></i><b data-online-count>0</b> <span>online</span></button>
       <button class="queue-chip signed-only" id="queueChip" type="button" data-go-view="play" hidden><i></i><span id="queueChipText"></span></button>
       <label class="language-picker" aria-label="Language"><select id="languageSelect"><option value="en">EN</option><option value="ru">RU</option><option value="tr">TR</option></select></label>
       <button class="icon-button bell-button signed-only" type="button" data-go-view="notifications" aria-label="Notifications"><svg><use href="#i-bell"/></svg><b class="notification-badge" data-notification-count hidden>0</b></button>
@@ -143,13 +144,13 @@
             <img src="dust2.webp" alt="" width="1199" height="805">
             <div><h2>FIND A <em>MATCH</em></h2><p>5v5 competitive. Ten players, random teams.</p>
             <button class="btn btn-primary btn-large" type="button" data-go-view="play">PLAY 5V5 NOW</button></div>
-            <small class="art-credit">Art: @shreyasfineart</small>
           </div>
         </div>
         <div class="stat-strip" id="overviewStats"></div>
         <div class="overview-columns">
           <div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3><button class="link-button" type="button" data-go-view="matches">VIEW ALL</button></div><div id="overviewMatches" class="match-list"></div></div>
           <div class="overview-side">
+            <div class="panel" id="onlinePanel"><div class="panel-head"><h3>ONLINE NOW</h3><span class="online-chip" data-online-chip hidden><i></i><b data-online-count>0</b></span></div><p class="dash-note" id="onlineMessage" aria-live="polite"></p><div id="onlinePlayers" class="mini-board"></div></div>
             <div class="panel"><div class="panel-head"><h3>FRIENDS LEADERBOARD</h3><button class="link-button" type="button" data-go-view="friends">FRIENDS</button></div><div id="friendsLeaderboard" class="mini-board"></div></div>
             <div class="panel"><div class="panel-head"><h3>NOTIFICATIONS</h3><button class="link-button" type="button" data-go-view="notifications">VIEW ALL</button></div><div id="overviewNotifications" class="mini-notes"></div></div>
           </div>
@@ -282,7 +283,7 @@
       <section class="dash-view" data-view="tournaments" hidden><div class="panel empty-page"><svg><use href="#i-cup"/></svg><strong>TOURNAMENTS COMING SOON</strong><p>Upcoming brackets and registrations will appear here.</p></div></section>
       <section class="dash-view" data-view="achievements" hidden><div class="panel empty-page"><svg><use href="#i-medal"/></svg><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
       <section class="dash-view" data-view="chat" hidden><div class="panel empty-page"><svg><use href="#i-chat"/></svg><strong>GLOBAL CHAT IS NOT CONNECTED</strong><p>Party chat and match chat are available in your party and match room.</p></div></section>
-      <section class="dash-view" data-view="settings" hidden><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><p class="dash-note">English · Русский · Türkçe</p><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p></div></section>
+      <section class="dash-view" data-view="settings" hidden><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><p class="dash-note">English · Русский · Türkçe</p><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
       <section class="dash-view" data-view="admin" hidden>
         <div id="staffTools" hidden>
           <p class="dash-note" id="staffMessage" aria-live="polite"></p>
@@ -309,8 +310,17 @@
   <footer>
     <span class="brand-name">RS-FACEIT</span>
     <span>UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH FACEIT</span>
+    <span>Dust 2 artwork: @shreyasfineart</span>
     <span>© 2026 RS-FACEIT</span>
   </footer>
+
+  <section class="invite-popup" id="invitePopup" role="alertdialog" aria-labelledby="invitePopupTitle" hidden>
+    <button class="modal-close" type="button" data-popup="close" aria-label="Close">×</button>
+    <h2 id="invitePopupTitle">PARTY INVITATION</h2>
+    <div class="invite-popup-body" id="invitePopupBody"></div>
+    <p class="dash-note" id="invitePopupMessage" aria-live="polite"></p>
+    <div class="invite-popup-actions"><button class="btn btn-primary btn-large" type="button" data-popup="accept">ACCEPT</button><button class="btn btn-ghost btn-large" type="button" data-popup="decline">DECLINE</button></div>
+  </section>
 
   <div class="modal-backdrop" id="authModal" hidden>
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">

@@ -143,7 +143,7 @@
     if(nextId&&nextId===sessionUserId){currentUser=user;return;}
     if(nextId!==sessionUserId){sessionUserId=nextId;pendingPartyId=null;currentParty=null;resetQueueState();resetMyData();}
     showDashboard(user||null);
-    if(nextId)recoverQueue();
+    if(nextId){recoverQueue();startOnline();}
   }
   async function signOut(){
     if(!supabaseClient)return;
@@ -152,9 +152,24 @@
     applySession(null);
   }
   function closeModal(){modal.hidden=true;}
+  // A sleeping tab can hold an expired login. Renew it once and repeat the request,
+  // so players never see "JWT expired".
+  let sessionRefresh=null;
+  async function apiFetch(input,init={}){
+    const response=await window.fetch(input,init),url=String(input?.url||input);
+    if(response.status!==401||url.includes('/auth/v1/'))return response;
+    const text=await response.clone().text().catch(()=>'');
+    if(!/jwt expired/i.test(text))return response;
+    if(!sessionRefresh)sessionRefresh=supabaseClient.auth.refreshSession().finally(()=>{sessionRefresh=null;});
+    const {data,error}=await sessionRefresh.catch(e=>({error:e}));
+    const token=data?.session?.access_token;
+    if(error||!token){console.error('Login could not be renewed:',error);return response;}
+    const headers=new Headers(init.headers);headers.set('Authorization',`Bearer ${token}`);
+    return window.fetch(input,{...init,headers});
+  }
   if(!window.supabase?.createClient){setMessage('Supabase library did not load. Refresh and try again.',true);}
   else{
-    supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:apiFetch}});
     supabaseClient.auth.getSession().then(({data,error})=>{if(error)console.error(error);applySession(data?.session?.user||null);});
     supabaseClient.auth.onAuthStateChange((_event,session)=>applySession(session?.user||null));
   }
@@ -173,7 +188,7 @@
   modal.addEventListener('click',e=>{if(e.target===modal)closeModal();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal();});
   form.addEventListener('submit',async e=>{
-    e.preventDefault();if(!supabaseClient){setMessage('Supabase холболт ачаалагдсангүй. Refresh хийгээд дахин оролдоно уу.',true);return;}
+    e.preventDefault();if(!supabaseClient){setMessage('Could not connect. Refresh the page and try again.',true);return;}
     const email=emailInput.value.trim(),password=passwordInput.value,nickname=nicknameInput?.value.trim()||'';
     if(authMode==='register'&&nickname.length<3){setMessage('Nickname must be at least 3 characters.',true);nicknameInput?.focus();return;}
     submitButton.disabled=true;submitButton.textContent=authMode==='login'?'LOGGING IN…':'CREATING ACCOUNT…';setMessage('Connecting securely to Supabase…');
@@ -240,14 +255,20 @@
     if(!currentUser)return;
     const {data:membership,error}=await supabaseClient.from('party_members').select('party_id,member_role').eq('user_id',currentUser.id).maybeSingle();
     if(error)throw error;
-    currentParty=null;
+    let next=null,closedByLeader=false;
     if(membership){
       const {data:party,error:partyError}=await supabaseClient.from('parties').select('*').eq('id',membership.party_id).maybeSingle();if(partyError)throw partyError;
-      if(party){const {data:members,error:membersError}=await supabaseClient.from('party_members').select('user_id,member_role,joined_at').eq('party_id',party.id).order('joined_at');if(membersError)throw membersError;const profiles=await getProfiles((members||[]).map(m=>m.user_id));const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));currentParty={...party,members:members||[],profiles:byId};}
+      if(party?.status==='closed'){
+        // The leader has left: free this player so they can join another party.
+        const left=await supabaseClient.from('party_members').delete().eq('party_id',party.id).eq('user_id',currentUser.id);
+        if(left.error)throw left.error;closedByLeader=true;
+      }else if(party){const {data:members,error:membersError}=await supabaseClient.from('party_members').select('user_id,member_role,joined_at').eq('party_id',party.id).order('joined_at');if(membersError)throw membersError;const profiles=await getProfiles((members||[]).map(m=>m.user_id));const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));next={...party,members:members||[],profiles:byId};}
     }
+    currentParty=next;
     const slots=$('#partySlots');
     if(!currentParty){$('#partyStatus').textContent='SOLO';slots.innerHTML=`<div class="party-slot"><span class="avatar avatar-l">${avatarInner(myProfile||{display_name:currentUser.user_metadata?.full_name})}</span><span class="user-text">${escapeHtml(playerLabel(myProfile||{display_name:currentUser.user_metadata?.full_name}))}</span><em>READY</em></div>${[2,3,4,5].map(n=>`<div class="party-slot is-empty"><b>+</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('')}`;$('#createPartyButton').hidden=false;$('#leavePartyButton').hidden=true;setSocialMessage('#partyMessage','You are not in a party. Create one and invite up to 4 friends.');$('#partyChatMessages').innerHTML='<p class="dash-note">Join a party to use chat.</p>';}
     else{const leader=currentParty.leader_id===currentUser.id;$('#partyStatus').textContent=`${currentParty.members.length}/5 PLAYERS`;slots.innerHTML=currentParty.members.map((m,i)=>{const p=currentParty.profiles[m.user_id];return `<div class="party-slot"><span class="avatar avatar-l">${avatarInner(p)}</span>${nameLink(p)}<em>${m.member_role==='leader'?'LEADER':'MEMBER'}</em></div>`;}).join('')+Array.from({length:5-currentParty.members.length},(_,i)=>`<div class="party-slot is-empty"><b>+</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('');$('#createPartyButton').hidden=true;$('#leavePartyButton').hidden=false;setSocialMessage('#partyMessage',leader?'You are the party leader. Invite friends to fill your squad.':'You are in this party. Only the leader can invite players.');await loadPartyChat();}
+    if(closedByLeader)setSocialMessage('#partyMessage','The leader closed the party.');
     await loadPartyInvites();
   }
   async function loadPartyInvites(){
@@ -256,12 +277,13 @@
     if(error)throw error;
     const rows=data||[],profiles=await getProfiles(rows.map(x=>x.inviter_id)),byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
     if(sessionUserId!==userId)return;
+    pendingInvites=rows;renderInvitePopup(byId);
     $$('[data-invite-count]').forEach(b=>{b.textContent=String(rows.length);b.hidden=!rows.length;});
     setHtml('#partyInvitesList',rows.length?rows.map(inv=>{const p=byId[inv.inviter_id];return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p||{id:inv.inviter_id})}</strong><small>PARTY INVITATION</small></div><button class="btn btn-primary social-small" type="button" data-party-accept="${escapeHtml(inv.id)}" data-party-id="${escapeHtml(inv.party_id)}">ACCEPT</button><button class="btn btn-ghost social-small" type="button" data-party-decline="${escapeHtml(inv.id)}">DECLINE</button></div>`;}).join(''):note('No pending invitations.'));
     await loadSentInvites();
   }
   // Invitations this party has already sent and that are still waiting for an answer.
-  let sentInvites=[],inviteResults=null,inviteBusy='';
+  let pendingInvites=[],sentInvites=[],inviteResults=null,inviteBusy='';
   async function loadSentInvites(){
     const party=currentParty;
     if(!party){sentInvites=[];renderInviteResults();setHtml('#sentInvitesList',note('Create a party to invite players.'));return;}
@@ -277,14 +299,16 @@
   }
   // Search results if there are any, otherwise the player's friends.
   function renderInviteResults(){
-    const players=inviteResults||friendProfiles,members=currentParty?.members||[];
+    const suggested=[...onlineProfiles.filter(p=>p.id!==currentUser?.id),...friendProfiles.filter(p=>!onlineIds.has(p.id))],players=inviteResults||suggested,members=currentParty?.members||[];
     setHtml('#partyInviteResults',players.length?players.map(p=>{
       const inParty=members.some(m=>m.user_id===p.id),sent=sentInvites.some(x=>x.invitee_id===p.id);
       return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${p.username?`<span class="user-text">@${escapeHtml(p.username)}</span> · `:''}${Number(p.elo||0).toLocaleString('en-US')} ELO</small></div><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}" ${inParty||sent||inviteBusy?'disabled':''}>${inParty?'IN PARTY':sent?'INVITED':inviteBusy===p.id?'SENDING…':'INVITE'}</button></div>`;
-    }).join(''):note(inviteResults?'No players found.':'Search for a player by nickname. Your friends will also be listed here.'));
+    }).join(''):note(inviteResults?'No players found.':'Search for a player by nickname. Online players and friends are also listed here.'));
   }
   async function invitePlayer(id,messageId='#partyInviteMessage'){
     if(inviteBusy)return;
+    // From other pages, create the party on the way so one click is enough.
+    if(!currentParty&&messageId!=='#partyInviteMessage'&&confirm('Create a party and invite this player?')){$('#createPartyButton').click();for(let i=0;i<40&&!currentParty;i++)await new Promise(r=>setTimeout(r,150));}
     const say=(text,bad=false)=>setSocialMessage(messageId,text,bad);
     if(!currentParty)return say('Create a party first, then send the invitation.',true);
     if(currentParty.leader_id!==currentUser.id)return say('Only the party leader can send invites.',true);
@@ -295,7 +319,7 @@
       const {error}=await supabaseClient.from('party_invites').insert({party_id:partyId,inviter_id:currentUser.id,invitee_id:id});
       if(error&&error.code==='23505')say('This player has already been invited.',true);
       else if(error)throw error;
-      else say('Invitation sent. The player must accept it.');
+      else{say('Invitation sent. The player must accept it.');tellPlayer(id);}
     }catch(error){console.error('Party invite:',error);say(`Could not send the invitation: ${error.message}`,true);}
     finally{inviteBusy='';renderInviteResults();await loadSentInvites().catch(console.error);}
   }
@@ -374,7 +398,7 @@
     if(e.target.closest('[data-notification-delete]')){const {error}=await supabaseClient.from('user_notifications').delete().eq('id',id).eq('user_id',currentUser.id);if(error)alert(error.message);else await loadNotifications();}
   });
   // Refresh while the dashboard is open; RLS restricts every query to the signed-in user.
-  setInterval(()=>{if(currentUser){loadNotifications().catch(()=>{});loadPartyInvites().catch(()=>{});}},30000);
+  setInterval(()=>{if(currentUser)loadNotifications().catch(()=>{});},30000);
   async function loadSocialData(){if(!supabaseClient||!currentUser)return;try{await Promise.all([loadFriends(),loadParty()]);}catch(e){console.error(e);setSocialMessage('#partyMessage',e.message||'Could not load social data.',true);setSocialMessage('#friendsMessage',e.message||'Could not load friends.',true);}}
   $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searching…</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>(r.user_low===p.id||r.user_high===p.id));const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${escapeHtml(rankText(p))} · ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
   $('#friendSearchResults')?.addEventListener('click',async e=>{const b=e.target.closest('[data-add-friend]');if(!b)return;try{const other=b.dataset.addFriend;if(!currentUser||other===currentUser.id)throw new Error('You cannot add yourself.');const low=currentUser.id<other?currentUser.id:other,high=currentUser.id<other?other:currentUser.id;const {data:prior,error:checkError}=await supabaseClient.from('user_friendships').select('id,status').eq('user_low',low).eq('user_high',high).maybeSingle();if(checkError)throw checkError;if(prior)throw new Error(prior.status==='accepted'?'You are already friends.':'A request already exists for this player.');const {error}=await supabaseClient.from('user_friendships').insert({user_low:low,user_high:high,requested_by:currentUser.id,status:'pending'});if(error)throw error;b.disabled=true;b.textContent='REQUEST SENT';await loadFriends();}catch(err){alert(err.message);}});
@@ -420,7 +444,26 @@
       await loadParty();
     }catch(err){alert(err.message);}finally{b.disabled=false;}
   });
-  $('#leavePartyButton')?.addEventListener('click',async()=>{if(!currentParty)return;if(!confirm('Leave this party?'))return;try{const {error}=await supabaseClient.from('party_members').delete().eq('party_id',currentParty.id).eq('user_id',currentUser.id);if(error)throw error;if(currentParty.leader_id===currentUser.id){await supabaseClient.from('parties').update({status:'closed'}).eq('id',currentParty.id);}await loadParty();}catch(err){alert(err.message);}});
+  async function leaveParty(){
+    const party=currentParty;if(!party)return;
+    const now=new Date().toISOString();
+    // Do this first: after leaving, the rules no longer let the leader change the party.
+    if(party.leader_id===currentUser.id){
+      const invites=await supabaseClient.from('party_invites').update({expires_at:now}).eq('party_id',party.id).eq('inviter_id',currentUser.id).eq('status','pending');
+      if(invites.error)console.error('Old invitations:',invites.error);
+      const closing=await supabaseClient.from('parties').update({status:'closed'}).eq('id',party.id);
+      if(closing.error)console.error('Close party:',closing.error);
+    }
+    const {error}=await supabaseClient.from('party_members').delete().eq('party_id',party.id).eq('user_id',currentUser.id);
+    if(error)throw error;
+    currentParty=null;
+  }
+  $('#leavePartyButton')?.addEventListener('click',async()=>{
+    if(!currentParty)return;
+    const others=currentParty.leader_id===currentUser.id&&currentParty.members.length>1;
+    if(!confirm(others?'You are the leader. Leaving closes the party for everyone. Continue?':'Leave this party?'))return;
+    try{await leaveParty();await loadParty();}catch(err){alert(err.message);}
+  });
   $('#partyInviteForm')?.addEventListener('submit',async e=>{
     e.preventDefault();const button=$('button',e.currentTarget);button.disabled=true;setSocialMessage('#partyInviteMessage','Searching…');
     try{inviteResults=await searchProfiles($('#partyInviteName').value);setSocialMessage('#partyInviteMessage','');}
@@ -430,30 +473,107 @@
   $('#partyInviteName')?.addEventListener('input',e=>{if(!e.target.value.trim()){inviteResults=null;setSocialMessage('#partyInviteMessage','');renderInviteResults();}});
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-invite-player]');if(!b||b.disabled)return;
-    invitePlayer(b.dataset.invitePlayer,b.closest('#playerPage')?'#playerInviteMessage':'#partyInviteMessage');
+    invitePlayer(b.dataset.invitePlayer,b.closest('#playerPage')?'#playerInviteMessage':b.closest('#onlinePanel')?'#onlineMessage':'#partyInviteMessage');
   });
-  $('#partyInvitesList')?.addEventListener('click',async e=>{
-    const button=e.target.closest('[data-party-accept],[data-party-decline]');if(!button||button.disabled)return;
-    const accept=Boolean(button.dataset.partyAccept),partyId=button.dataset.partyId,say=(t,bad)=>setSocialMessage('#partyInvitesMessage',t,bad);
-    const buttons=$$('button',e.currentTarget);buttons.forEach(b=>b.disabled=true);say(accept?'Joining party…':'Declining…');
+  let answering=false;
+  async function answerInvite(inviteId,accept,say){
+    if(answering)return false;
+    answering=true;
+    $$('[data-party-accept],[data-party-decline]').forEach(b=>b.disabled=true);
     try{
-      const {error}=await supabaseClient.rpc('respond_to_party_invite',{p_invite_id:button.dataset.partyAccept||button.dataset.partyDecline,p_accept:accept});
+      const invite=pendingInvites.find(x=>x.id===inviteId);if(!invite)throw new Error('This invitation is no longer available.');
+      if(accept&&currentParty){
+        // A player can be in one party only, so leave the current one first.
+        if(currentParty.members.length>1&&!confirm('Leave your current party and join this one?'))return false;
+        await leaveParty();
+      }
+      say(accept?'Joining party…':'Declining…');
+      const {error}=await supabaseClient.rpc('respond_to_party_invite',{p_invite_id:inviteId,p_accept:accept});
       if(error)throw error;
       await loadParty();
-      if(accept&&currentParty?.id!==partyId)throw new Error('The database did not add you to the party.');
+      if(accept&&currentParty?.id!==invite.party_id)throw new Error('The database did not add you to the party.');
+      tellPlayer(invite.inviter_id);
       say(accept?'You joined the party.':'Invitation declined.');
-    }catch(error){console.error('Party invite response:',error);say(`Could not answer the invitation: ${error.message}`,true);}
-    finally{buttons.forEach(b=>b.disabled=false);}
+      return true;
+    }catch(error){
+      console.error('Party invite response:',error);await loadParty().catch(console.error);
+      say(`Could not answer the invitation: ${error.message}`,true);return false;
+    }finally{answering=false;renderInvitePopup();$$('[data-party-accept],[data-party-decline]').forEach(b=>b.disabled=false);}
+  }
+  $('#partyInvitesList')?.addEventListener('click',e=>{
+    const b=e.target.closest('[data-party-accept],[data-party-decline]');if(!b||b.disabled)return;
+    answerInvite(b.dataset.partyAccept||b.dataset.partyDecline,Boolean(b.dataset.partyAccept),(t,bad)=>setSocialMessage('#partyInvitesMessage',t,bad));
   });
-  // While the party page is open, new invitations and answers appear without reloading.
-  setInterval(()=>{if(currentUser&&document.visibilityState==='visible'&&!inviteBusy&&!$('[data-view="party"]').hidden)loadPartyInvites().catch(console.error);},8000);
+  // Glowing invitation window, shown on every page.
+  let popupInvite=null,inviters={};const closedPopups=new Set();
+  function renderInvitePopup(people=inviters){
+    inviters=people;
+    const box=$('#invitePopup');if(!box||answering)return;
+    const invite=pendingInvites.find(x=>!closedPopups.has(x.id))||null;
+    if(!invite){if(popupInvite){popupInvite=null;box.hidden=true;}return;}
+    if(popupInvite===invite.id&&!box.hidden)return;
+    popupInvite=invite.id;const p=people[invite.inviter_id]||{id:invite.inviter_id};
+    setHtml('#invitePopupBody',`<div class="avatar avatar-l">${avatarInner(p)}</div><div><strong class="user-text">${escapeHtml(playerLabel(p))}</strong><span>invited you to a party</span></div>`);
+    setSocialMessage('#invitePopupMessage','');
+    box.hidden=false;
+  }
+  $('#invitePopup')?.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-popup]');if(!b||!popupInvite||answering)return;
+    const id=popupInvite,action=b.dataset.popup;
+    if(action==='close'){closedPopups.add(id);renderInvitePopup();return;}
+    const buttons=$$('button',e.currentTarget);buttons.forEach(x=>x.disabled=true);
+    const ok=await answerInvite(id,action==='accept',(t,bad)=>setSocialMessage('#invitePopupMessage',t,bad));
+    buttons.forEach(x=>x.disabled=false);
+    if(ok){closedPopups.add(id);$('#invitePopup').hidden=true;popupInvite=null;if(action==='accept')goView('party');else renderInvitePopup();}
+  });
+
+  // ---------- Who is online (Supabase Realtime presence, no database changes) ----------
+  let onlineIds=new Set(),onlineProfiles=[],onlineChannel=null,inboxChannel=null,onlineReady=false;
+  function startOnline(){
+    stopOnline();if(!currentUser||!supabaseClient.channel)return;
+    const id=currentUser.id,channel=supabaseClient.channel('online-players',{config:{presence:{key:id}}});
+    onlineChannel=channel;
+    channel.on('presence',{event:'sync'},()=>{if(onlineChannel===channel)updateOnline(Object.keys(channel.presenceState())).catch(console.error);})
+      .subscribe(status=>{
+        if(onlineChannel!==channel)return;
+        if(status==='SUBSCRIBED'){onlineReady=true;channel.track({at:Date.now()});}
+        else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){onlineReady=false;renderOnline();}
+      });
+    // "Look now" signal only. The invitation itself is always read from the database.
+    inboxChannel=supabaseClient.channel(`inbox-${id}`).on('broadcast',{event:'check'},()=>loadPartyInvites().then(()=>loadParty()).catch(console.error));
+    inboxChannel.subscribe();
+  }
+  function stopOnline(){
+    [onlineChannel,inboxChannel].forEach(c=>{if(c)supabaseClient.removeChannel?.(c);});
+    onlineChannel=inboxChannel=null;onlineReady=false;onlineIds=new Set();onlineProfiles=[];
+  }
+  function tellPlayer(id){
+    if(!supabaseClient.channel||!id)return;
+    const c=supabaseClient.channel(`inbox-${id}`);
+    c.subscribe(status=>{if(status==='SUBSCRIBED')Promise.resolve(c.send({type:'broadcast',event:'check',payload:{}})).finally(()=>supabaseClient.removeChannel?.(c));});
+  }
+  async function updateOnline(ids){
+    const mine=currentUser?.id;if(!mine)return;
+    const valid=[...new Set([...ids,mine])].filter(x=>/^[0-9a-f-]{36}$/i.test(x)).slice(0,200);
+    const profiles=await getProfiles(valid);if(sessionUserId!==mine)return;
+    onlineIds=new Set(profiles.map(p=>p.id));onlineProfiles=profiles.sort((a,b)=>Number(b.elo||0)-Number(a.elo||0));
+    renderOnline();renderInviteResults();
+  }
+  function renderOnline(){
+    $$('.name-link[data-open-player]').forEach(b=>b.classList.toggle('is-online',onlineIds.has(b.dataset.openPlayer)));
+    const others=onlineProfiles.filter(p=>p.id!==currentUser?.id);
+    $$('[data-online-count]').forEach(x=>{x.textContent=String(onlineIds.size);x.closest('[data-online-chip]')?.toggleAttribute('hidden',!onlineReady||!onlineIds.size);});
+    setHtml('#onlinePlayers',!onlineReady&&!onlineIds.size?note('Online status is connecting…'):others.length?others.slice(0,30).map(p=>`<div class="mini-row"><span class="avatar avatar-s">${avatarInner(p)}</span>${nameLink(p)}${levelBadge(p.elo)}<button class="btn btn-ghost social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE</button></div>`).join(''):note('No other players are online right now.'));
+  }
+  // Backup check in case the instant signal is missed.
+  setInterval(()=>{if(currentUser&&document.visibilityState==='visible'&&!inviteBusy&&!answering)loadPartyInvites().catch(console.error);},8000);
   $('#partyChatForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty)return;const input=$('#partyChatInput'),body=input.value.trim();if(!body)return;try{const {error}=await supabaseClient.from('party_messages').insert({party_id:currentParty.id,sender_id:currentUser.id,body});if(error)throw error;input.value='';await loadPartyChat();}catch(err){alert(err.message);}});
   // ------------------------------------------------------------------
   // Platform UI: everything below renders real rows from Supabase.
   // Where the database has no data yet, an empty state is shown instead.
   // ------------------------------------------------------------------
   const MAPS=[
-    {key:'dust2',name:'Dust 2',focus:'62% 50%',credit:'Art: @shreyasfineart'},
+    {key:'dust2',name:'Dust 2',focus:'62% 50%'},
     {key:'mirage',name:'Mirage',focus:'40% 50%'},
     {key:'anubis',name:'Anubis',focus:'48% 50%'},
     {key:'cobblestone',name:'Cobblestone',focus:'100% 40%'}
@@ -495,7 +615,7 @@
     const l=levelInfo(profile?.elo);
     return `<div class="elo-block">${levelBadge(l.elo)}<div><strong>${l.elo.toLocaleString('en-US')} <small>ELO</small></strong><div class="bar"><i style="width:${l.progress}%"></i></div><small>${l.next===null?'Highest level reached':`${l.next} ELO to level ${l.level+1}`}</small></div></div>`;
   }
-  const nameLink=p=>`<button type="button" class="name-link user-text" data-open-player="${escapeHtml(p?.id||'')}">${escapeHtml(playerLabel(p))}</button>`;
+  const nameLink=p=>`<button type="button" class="name-link user-text${onlineIds.has(p?.id)?' is-online':''}" data-open-player="${escapeHtml(p?.id||'')}">${escapeHtml(playerLabel(p))}</button>`;
 
   // ---------- Statistics from match_players + matches ----------
   const isFinished=m=>Boolean(m&&(m.completed_at||['completed','finished'].includes(m.status)));
@@ -558,9 +678,9 @@
   let myProfile=null,myStatsAt=0,friendProfiles=[];
   function resetMyData(){
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
-    myProfile=null;myStatsAt=0;friendProfiles=[];sentInvites=[];inviteResults=null;roomId=null;stopRoom();
+    myProfile=null;myStatsAt=0;friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
     ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
-    ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages','#partyInvitesList','#sentInvitesList','#partyInviteResults'].forEach(id=>setHtml(id,''));
+    ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages','#partyInvitesList','#sentInvitesList','#partyInviteResults','#onlinePlayers'].forEach(id=>setHtml(id,''));
   }
   function renderMe(){
     if(!myProfile)return;
@@ -651,7 +771,7 @@
       const v=counts[i],mine=v.some(x=>x.user_id===myId),chosen=picked===m,selected=mode==='room'?mine:previewMap===m.key;
       const cls=['map-card',selected&&'is-selected',chosen&&'is-picked',picked&&!chosen&&'is-out',mode==='room'&&!picked&&top&&v.length===top&&'is-leading'].filter(Boolean).join(' ');
       const tag=chosen?'SELECTED MAP':mode==='room'?(mine?'YOUR VOTE':cls.includes('is-leading')?'LEADING':''):selected?'SELECTED':'';
-      const body=`${mapImage(m)}<span class="map-card-top">${tag?`<b class="map-tag">${tag}</b>`:'<i></i>'}${mode==='room'?`<b class="map-count" aria-label="Votes">${v.length}</b>`:''}</span><span class="map-card-body"><strong>${m.name.toUpperCase()}</strong>${mode==='room'?`<span class="bar"><i style="width:${total?Math.round(v.length/total*100):0}%"></i></span><span class="map-voters">${v.slice(0,10).map(x=>`<span class="avatar avatar-xs" title="${escapeHtml(playerLabel(people[x.user_id]))}">${avatarInner(people[x.user_id])}</span>`).join('')}</span>`:''}${m.credit?`<small class="art-credit">${m.credit}</small>`:''}</span>`;
+      const body=`${mapImage(m)}<span class="map-card-top">${tag?`<b class="map-tag">${tag}</b>`:'<i></i>'}${mode==='room'?`<b class="map-count" aria-label="Votes">${v.length}</b>`:''}</span><span class="map-card-body"><strong>${m.name.toUpperCase()}</strong>${mode==='room'?`<span class="bar"><i style="width:${total?Math.round(v.length/total*100):0}%"></i></span><span class="map-voters">${v.slice(0,10).map(x=>`<span class="avatar avatar-xs" title="${escapeHtml(playerLabel(people[x.user_id]))}">${avatarInner(people[x.user_id])}</span>`).join('')}</span>`:''}</span>`;
       return mode==='public'?`<div class="${cls}">${body}</div>`:`<button type="button" class="${cls}" data-map="${m.name}" aria-pressed="${selected}" ${mode==='room'&&!open?'disabled':''}>${body}</button>`;
     }).join('');
   }
@@ -965,9 +1085,9 @@
     if(displayName.length<2||displayName.length>24){setSocialMessage('#profileEditMessage','Display name must be 2–24 characters.',true);return;}
     const save=$('#saveProfileButton');save.disabled=true;save.textContent='SAVING…';
     try{
-      const {data:duplicate,error:checkError}=await supabaseClient.from('profiles').select('id').ilike('username',username).neq('id',currentUser.id).limit(1);
+      const {data:duplicate,error:checkError}=await supabaseClient.from('profiles').select('id,username').ilike('username',username).neq('id',currentUser.id).limit(50);
       if(checkError)throw checkError;
-      if(duplicate?.length)throw new Error('That FACEIT name is already taken. Choose another one.');
+      if(duplicate?.some(x=>x.username?.toLowerCase()===username.toLowerCase()))throw new Error('That FACEIT name is already taken. Choose another one.');
       const {data:updated,error}=await supabaseClient.from('profiles').update({username,nickname:username,display_name:displayName,updated_at:new Date().toISOString()}).eq('id',currentUser.id).select('id,username,display_name').maybeSingle();
       if(error)throw error;
       if(!updated)throw new Error('Profile was not updated. Check the profiles table UPDATE policy for the signed-in user.');
@@ -1502,6 +1622,16 @@
     ["Until", "До", "Bitiş"],
     ["Saved.", "Сохранено.", "Kaydedildi."],
     ["Could not save: ", "Не удалось сохранить: ", "Kaydedilemedi: "]
+    ,["invited you to a party", "приглашает вас в группу", "seni takıma davet etti"],
+    ["PARTY INVITATION", "ПРИГЛАШЕНИЕ В ГРУППУ", "TAKIM DAVETİ"],
+    ["ONLINE NOW", "СЕЙЧАС ОНЛАЙН", "ŞU AN ÇEVRİMİÇİ"],
+    ["online", "онлайн", "çevrimiçi"],
+    ["No other players are online right now.", "Других игроков онлайн сейчас нет.", "Şu anda çevrimiçi başka oyuncu yok."],
+    ["Online status is connecting…", "Подключение статуса онлайн…", "Çevrimiçi durumu bağlanıyor…"],
+    ["The leader closed the party.", "Лидер закрыл группу.", "Lider takımı kapattı."],
+    ["Search for a player by nickname. Online players and friends are also listed here.", "Найдите игрока по нику. Здесь также видны игроки онлайн и друзья.", "Takma adla oyuncu ara. Çevrimiçi oyuncular ve arkadaşların da burada listelenir."],
+    ["IMAGE CREDITS", "АВТОРЫ ИЗОБРАЖЕНИЙ", "GÖRSEL KAYNAKLARI"],
+    ["Dust 2 artwork: @shreyasfineart", "Иллюстрация Dust 2: @shreyasfineart", "Dust 2 çizimi: @shreyasfineart"]
   ].forEach(([en,ru,tr])=>{languageDictionaries.ru[en]=ru;languageDictionaries.tr[en]=tr;});
   const originalTextNodes=new WeakMap();
   const originalAttributes=new WeakMap();
