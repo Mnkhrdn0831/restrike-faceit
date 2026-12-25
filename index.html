@@ -17,7 +17,7 @@
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></symbol>
-    <symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
+    <symbol id="i-duel" viewBox="0 0 24 24"><path d="M4 4l11 11M20 4L9 15M13 18l5-5M6 13l5 5M16 16l4 4M8 16l-4 4"/></symbol><symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
     <symbol id="i-party" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M15.500 5a3.500 3.500 0 010 6.500M18 14.500c2.300.8 3.500 2.700 3.500 5.500"/></symbol>
     <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 1.500 0 2.800.3 4 .9M18 14v6M15 17h6"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4"/></symbol>
@@ -117,6 +117,7 @@
       </div>
       <button class="dash-nav active" data-dash-view="overview"><svg><use href="#i-home"/></svg><span>Overview</span></button>
       <button class="dash-nav" data-dash-view="play"><svg><use href="#i-play"/></svg><span>Play 5v5</span></button>
+      <button class="dash-nav" data-dash-view="duel" id="duelNav"><svg><use href="#i-duel"/></svg><span>1v1 Duel</span></button>
       <button class="dash-nav nav-live" data-dash-view="lobby" id="matchLobbyNav" hidden><svg><use href="#i-room"/></svg><span>Match Room</span></button>
       <button class="dash-nav" data-dash-view="party"><svg><use href="#i-party"/></svg><span>Party / Lobby</span><b class="notification-badge" data-invite-count hidden>0</b></button>
       <button class="dash-nav" data-dash-view="friends"><svg><use href="#i-friends"/></svg><span>Friends</span></button>
@@ -166,7 +167,7 @@
             <p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p>
             <dl class="queue-meta"><div><dt>MODE</dt><dd>5 vs 5</dd></div><div><dt>REGION</dt><dd>EUROPE</dd></div><div><dt>MAPS</dt><dd>4</dd></div></dl>
             <strong class="queue-timer" id="queueTimer" hidden>00:00</strong>
-            <div class="queue-buttons"><button id="queueButton" class="btn btn-primary btn-large" type="button">JOIN QUEUE</button></div>
+            <div class="queue-buttons"><button id="queueButton" class="btn btn-primary btn-large" type="button">JOIN QUEUE</button><button class="btn btn-ghost btn-large" type="button" data-go-view="duel">1V1 DUEL</button></div>
             <p id="queueMessage" class="queue-message" aria-live="polite">Press JOIN QUEUE to search for a match.</p>
           </div>
         </div>
@@ -178,7 +179,7 @@
       <section class="dash-view" data-view="lobby" hidden>
         <div class="room-head" id="roomHead"><p class="dash-note">Loading match…</p></div>
         <section class="panel code-panel" id="roomCode" hidden>
-          <h2>LOBBY CODE</h2><div id="roomCodeValue"></div>
+          <h2>LOBBY CODE</h2><div class="code-value" id="roomCodeValue"></div>
           <form id="roomCodeForm" class="social-form" hidden><input id="roomCodeInput" maxlength="32" placeholder="Lobby code" aria-label="Lobby code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn btn-ghost" type="submit">SEND CODE</button></form>
           <p class="dash-note" id="roomCodeMessage" aria-live="polite"></p>
         </section>
@@ -207,6 +208,43 @@
           <div class="panel"><div class="panel-head"><h3>MATCH CHAT</h3></div><div id="matchChatMessages" class="social-chat"></div>
             <form id="matchChatForm" class="social-form"><input id="matchChatInput" maxlength="500" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form></div>
           <div class="panel"><div class="panel-head"><h3>LOBBY INFORMATION</h3></div><dl class="info-list" id="roomInfo"></dl></div>
+        </div>
+      </section>
+
+      <section class="dash-view" data-view="duel" hidden>
+        <p class="ban-notice" id="duelMissing" hidden>1v1 duels are not installed yet. The site owner needs to run duel.sql.</p>
+        <div id="duelRoom" hidden>
+          <div class="room-head duel-head" id="duelHead"></div>
+          <p class="dash-note" id="duelRoomMessage" aria-live="polite"></p>
+          <section class="panel code-panel" id="duelCode" hidden>
+            <h2>LOBBY CODE</h2><div class="code-value" id="duelCodeValue"></div>
+            <form id="duelCodeForm" class="social-form"><input id="duelCodeInput" maxlength="32" placeholder="Lobby code" aria-label="Lobby code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn btn-ghost" type="submit">SEND CODE</button></form>
+          </section>
+          <section class="panel duel-gap" id="duelVeto"><div class="panel-head"><h3>MAP VETO</h3><span class="tag" id="duelVetoTimer" hidden></span></div><p class="dash-note" id="duelVetoText" aria-live="polite"></p><div class="map-grid" id="duelMaps"></div></section>
+          <section class="panel result-panel duel-gap" id="duelResult" hidden>
+            <div class="panel-head"><h2>DUEL RESULT</h2><span class="tag" id="duelResultTimer" hidden></span></div>
+            <div id="duelOutcome"></div><p id="duelResultText" aria-live="polite"></p>
+            <form id="duelResultForm" hidden>
+              <div class="claim-choice"><button type="button" data-duel-claim="win" aria-pressed="false">I WON</button><button type="button" data-duel-claim="lose" aria-pressed="false">I LOST</button></div>
+              <label class="upload-drop" for="duelUpload"><strong>CHOOSE SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="duelUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+              <div id="duelPreview" class="screenshot-preview"></div>
+              <button class="btn btn-primary btn-large" id="submitDuel" type="submit" disabled>SUBMIT RESULT</button>
+            </form>
+            <p class="dash-note">If both answers match, ELO changes automatically. If they do not match, staff decide.</p>
+          </section>
+          <p class="dash-note duel-gap" id="duelCancelNote" hidden>Your opponent wants to cancel this duel.</p>
+          <div class="social-actions duel-gap"><button class="btn btn-ghost" type="button" id="cancelDuel">CANCEL DUEL</button></div>
+        </div>
+        <div class="panel duel-home" id="duelHome">
+          <div><h2>1V1 DUEL</h2><p>Fight one player. Duel ELO is separate from your 5v5 ELO.</p>
+            <div class="party-queue"><button class="btn btn-primary btn-large" type="button" id="findDuel">FIND DUEL</button><strong id="duelTimer" hidden>00:00</strong></div>
+            <p class="dash-note" id="duelMessage" aria-live="polite"></p></div>
+          <div id="duelRating"></div>
+        </div>
+        <div class="social-grid duel-gap">
+          <div class="panel"><div class="panel-head"><h3>CHALLENGE A PLAYER</h3></div><div id="duelPlayers" class="mini-board"></div></div>
+          <div class="panel"><div class="panel-head"><h3>DUEL RANKING</h3></div><div id="duelRanking" class="mini-board"></div></div>
+          <div class="panel span-all"><div class="panel-head"><h3>MY DUELS</h3></div><div id="duelHistory" class="mini-board"></div></div>
         </div>
       </section>
 
@@ -294,6 +332,7 @@
         <div id="staffTools" hidden>
           <p class="dash-note" id="staffMessage" aria-live="polite"></p>
           <div class="panel"><div class="panel-head"><h3>MATCHES TO DECIDE</h3></div><div id="staffMatches"></div></div>
+          <div class="panel"><div class="panel-head"><h3>DUELS TO DECIDE</h3></div><div id="staffDuels"></div></div>
           <div class="panel"><div class="panel-head"><h3>REPORTS</h3></div><div id="staffReports"></div></div>
           <div class="panel"><div class="panel-head"><h3>ACTIVE BANS</h3></div><div id="staffBans" class="social-list"></div></div>
         </div>
@@ -328,6 +367,17 @@
       <div id="matchAcceptActions" class="match-accept-actions" hidden><button type="button" class="btn btn-primary" data-match-response="accept">ACCEPT MATCH</button><button type="button" class="btn btn-ghost" data-match-response="decline">DECLINE</button></div>
       <p class="dash-note" id="acceptNote" hidden>Declining or not answering gives a matchmaking ban.</p>
       <p class="accept-status" id="acceptStatus" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="accept-window" id="duelWindow" role="alertdialog" aria-modal="true" aria-labelledby="duelWindowTitle" hidden>
+    <div class="accept-box">
+      <h2 id="duelWindowTitle">DUEL FOUND</h2>
+      <div class="duel-rival" id="duelRival"></div>
+      <div class="accept-ring" id="duelRing"><strong id="duelSeconds">30</strong><span>SECONDS</span></div>
+      <p id="duelWaiting" hidden>Waiting for your opponent to answer…</p>
+      <div class="match-accept-actions"><button type="button" class="btn btn-primary" id="acceptDuel">ACCEPT DUEL</button><button type="button" class="btn btn-ghost" id="declineDuel">DECLINE</button></div>
+      <p class="accept-status" id="duelWindowMessage" aria-live="polite"></p>
     </div>
   </section>
 

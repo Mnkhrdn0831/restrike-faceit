@@ -131,7 +131,7 @@
     $$('.dash-view').forEach(v=>v.hidden=v.dataset.view!==name);
     $$('.dash-nav').forEach(b=>b.classList.toggle('active',b.dataset.dashView===name));
     $$('.tabbar [data-go-view]').forEach(b=>b.classList.toggle('active',b.dataset.goView===name));
-    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
+    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
     window.scrollTo(0,0);
     if(name==='lobby')startRoom();else stopRoom();
@@ -143,7 +143,7 @@
     if(nextId&&nextId===sessionUserId){currentUser=user;return;}
     if(nextId!==sessionUserId){sessionUserId=nextId;pendingPartyId=null;currentParty=null;resetQueueState();resetMyData();}
     showDashboard(user||null);
-    if(nextId){recoverQueue();startOnline();}
+    if(nextId){recoverQueue();startOnline();loadDuel();}
   }
   async function signOut(){
     if(!supabaseClient)return;
@@ -581,7 +581,7 @@
   // ---------- Who is online (Supabase Realtime presence, no database changes) ----------
   let onlineIds=new Set(),onlineProfiles=[],onlineChannel=null,inboxChannel=null,onlineReady=false;
   // The same signal also means "your match changed", so a hidden tab reacts at once.
-  function matchSignal(){if(queueActive&&!queueBusy&&!matchResponseBusy)pollNow();if(room)loadRoom();}
+  function matchSignal(){if(queueActive&&!queueBusy&&!matchResponseBusy)pollNow();if(room)loadRoom();loadDuel();}
   function startOnline(){
     stopOnline();if(!currentUser||!supabaseClient.channel)return;
     const id=currentUser.id,channel=supabaseClient.channel('online-players',{config:{presence:{key:id}}});
@@ -610,7 +610,7 @@
     const valid=[...new Set([...ids,mine])].filter(x=>/^[0-9a-f-]{36}$/i.test(x)).slice(0,200);
     const profiles=await getProfiles(valid);if(sessionUserId!==mine)return;
     onlineIds=new Set(profiles.map(p=>p.id));onlineProfiles=profiles.sort((a,b)=>Number(b.elo||0)-Number(a.elo||0));
-    renderOnline();renderInviteResults();
+    renderOnline();renderInviteResults();renderDuelPlayers();
   }
   function renderOnline(){
     $$('.name-link[data-open-player]').forEach(b=>b.classList.toggle('is-online',onlineIds.has(b.dataset.openPlayer)));
@@ -730,6 +730,7 @@
   // ---------- My dashboard and profile ----------
   let myProfile=null,myStatsAt=0,friendProfiles=[];
   function resetMyData(){
+    resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
     myProfile=null;myStatsAt=0;friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
     ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
@@ -739,7 +740,7 @@
     if(!myProfile)return;
     const p=myProfile;
     setHtml('#overviewCard',`<div class="avatar avatar-l">${avatarInner(p)}</div><div class="player-card-copy"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(currentRole)}<span class="tag">${escapeHtml(rankText(p))}</span></div></div>${eloBlock(p)}`);
-    setHtml('#profileElo',eloBlock(p)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(rankText(p))}</b></p>`);
+    setHtml('#profileElo',eloBlock(p)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(rankText(p))}</b></p>${duelLine(duel?.me)}`);
     setHtml('#chipAvatar',avatarInner(p));
     $('#chipName').textContent=playerLabel(p);
     setHtml('#chipElo',`${levelBadge(p.elo)}${Number(p.elo||0).toLocaleString('en-US')} ELO`);
@@ -788,10 +789,10 @@
     const run=++playerRun;
     setHtml('#playerPage',note('Loading player…'));showView('player');
     try{
-      const [profiles,role,s]=await Promise.all([getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
+      const [duelElo,profiles,role,s]=await Promise.all([loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero"><div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero"><div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
   const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
@@ -850,12 +851,11 @@
   function openRoom(id){roomId=id;showView('lobby');}
   // ELO each side can win or lose: the same formula the database uses when the match ends.
   const stake=(mine,other)=>Math.max(1,Math.round(50*(1-1/(1+10**((other-mine)/400)))));
-  function vetoHtml(v,people){
-    const captain=v.turn?(v.turn===1?v.captain1:v.captain2):null,mine=captain===currentUser.id&&room.match.status==='live';
+  function vetoHtml(v,mine,by=ban=>`TEAM ${ban.team}`){
     return MAPS.map(m=>{
       const ban=v.bans.find(b=>mapInfo(b.map)===m),picked=mapInfo(v.map)===m;
       const tag=picked?'SELECTED MAP':ban?'BANNED':mine?'BAN':'';
-      return `<button type="button" class="map-card ${ban?'is-out is-banned':''} ${picked?'is-picked':''}" data-map="${m.name}" ${!mine||ban||picked?'disabled':''}>${mapImage(m)}<span class="map-card-top">${tag?`<b class="map-tag">${tag}</b>`:'<i></i>'}</span><span class="map-card-body"><strong>${m.name.toUpperCase()}</strong>${ban?`<span class="ban-by">TEAM ${ban.team}${ban.auto?' · <span>TIME RAN OUT</span>':''}</span>`:''}</span></button>`;
+      return `<button type="button" class="map-card ${ban?'is-out is-banned':''} ${picked?'is-picked':''}" data-map="${m.name}" ${!mine||ban||picked?'disabled':''}>${mapImage(m)}<span class="map-card-top">${tag?`<b class="map-tag">${tag}</b>`:'<i></i>'}</span><span class="map-card-body"><strong>${m.name.toUpperCase()}</strong>${ban?`<span class="ban-by">${by(ban)}${ban.auto?' · <span>TIME RAN OUT</span>':''}</span>`:''}</span></button>`;
     }).join('');
   }
   function renderCode(){
@@ -865,8 +865,8 @@
     setHtml('#roomCodeValue',v.code?`<code class="user-text">${escapeHtml(v.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyCode">COPY</button>`:`<p>${captain?'Create a lobby in Standoff 2, then enter its code here for everyone.':'Waiting for a captain to enter the lobby code…'}</p>`);
     $('#roomCodeForm').hidden=!captain;const label=v.code?'CHANGE':'SEND CODE',b=$('#roomCodeForm button');if(b.dataset.source!==label){b.dataset.source=label;b.textContent=label;}
   }
-  $('#roomCode')?.addEventListener('click',async e=>{
-    const b=e.target.closest('#copyCode');if(!b)return;const el=$('#roomCodeValue code');
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest('#copyCode,#copyDuelCode');if(!b)return;const el=$('code',b.parentElement);
     try{await navigator.clipboard.writeText(el.textContent);b.textContent='COPIED';}
     catch(_error){getSelection().selectAllChildren(el);b.textContent=document.execCommand?.('copy')?'COPIED':'SELECTED';}
     setTimeout(()=>{if(b.isConnected)b.textContent='COPY';},1800);
@@ -958,7 +958,7 @@
     });
     const s=voteState();
     const v=room.veto,turnCaptain=v?.turn?(v.turn===1?v.captain1:v.captain2):null,myTurn=turnCaptain===currentUser.id;
-    setHtml('[data-map-pool="room"]',v?vetoHtml(v,people):mapCardsHtml({mode:'room',votes:room.votes,people,myId:currentUser.id,picked:map,open:s.open&&!voteBusy}));
+    setHtml('[data-map-pool="room"]',v?vetoHtml(v,myTurn&&live):mapCardsHtml({mode:'room',votes:room.votes,people,myId:currentUser.id,picked:map,open:s.open&&!voteBusy}));
     $('#voteTitle').textContent=v?'MAP VETO':'MAP VOTE';$('.room-centre>.panel').classList.toggle('is-my-turn',Boolean(myTurn));
     $('#voteMessage').classList.toggle('is-error',Boolean(voteError||(!room.veto&&room.voteLoadError)));
     const text=voteError||(v?'':room.voteLoadError)||(v?.turn?(myTurn?'YOUR TURN: choose a map to BAN.':v.turn===1?'Team 1 captain is banning a map…':'Team 2 captain is banning a map…'):m.map_name?'The map has been selected.':finished||m.status==='cancelled'?'No map was recorded for this match.':!votesInstalled?'Map voting is not installed yet. The site owner needs to add the votes table to the database.':!live?'Voting opens after all 10 players accept.':!room.isPlayer?'Only players in this match can vote.':s.open?(s.mine?'Your vote is in. You can change it until the timer ends.':'Choose a map. A 60-second timer starts with the first vote.'):'Voting is closed. Confirming the result…');
@@ -1140,6 +1140,7 @@
     if(paths.length){const r=await supabaseClient.storage.from('match-screenshots').createSignedUrls(paths,3600);if(r.error)console.error('Screenshots:',r.error);(r.data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl;});}
     if(sessionUserId!==id)return;
     setHtml('#staffMatches',data.matches.length?data.matches.map(m=>`<article class="review"><div class="panel-head"><strong>MATCH <code>${escapeHtml(m.match_id.slice(0,8))}</code></strong><button type="button" class="link-button" data-open-match="${escapeHtml(m.match_id)}">OPEN ROOM</button></div><div class="review-teams">${[1,2].map(t=>`<div><h4>TEAM ${t}</h4>${(m.players||[]).filter(p=>p.team===t).map(p=>`<div class="review-player">${urls[p.path]?`<a href="${escapeHtml(urls[p.path])}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(urls[p.path])}" alt="Screenshot" loading="lazy"></a>`:'<span class="no-shot">—</span>'}<span>${who(p.user_id)}<small>${p.won===null?'NO SCREENSHOT':p.won?'WIN':'LOSE'}</small></span></div>`).join('')}</div>`).join('')}</div><div class="social-actions"><button type="button" class="btn btn-primary social-small" data-decide="1" data-match="${escapeHtml(m.match_id)}">TEAM 1 WON</button><button type="button" class="btn btn-primary social-small" data-decide="2" data-match="${escapeHtml(m.match_id)}">TEAM 2 WON</button><button type="button" class="btn btn-ghost social-small" data-decide="0" data-match="${escapeHtml(m.match_id)}">CANCEL MATCH</button></div></article>`).join(''):note('No matches are waiting for a decision.'));
+    loadStaffDuels(id).catch(console.error);
     const reasons={cheating:'Cheating',abuse:'Abusive behaviour',other:'Other'};
     setHtml('#staffReports',data.reports.length?data.reports.map(r=>`<article class="review"><div class="panel-head"><span>${who(r.reported_user_id)} <span class="tag">${escapeHtml(reasons[r.reason]||r.reason)}</span></span><small>${when(r.created_at)}</small></div><p class="user-text">${escapeHtml(r.details||'')}</p><small class="reported-by"><span>Reported by</span> ${who(r.reporter_id)}</small><div class="social-actions"><button type="button" class="btn btn-danger social-small" data-ban="${escapeHtml(r.reported_user_id)}" data-report="${escapeHtml(r.id)}">PERMANENT BAN</button><button type="button" class="btn btn-ghost social-small" data-dismiss="${escapeHtml(r.id)}">DISMISS</button></div></article>`).join(''):note('No open reports.'));
     setHtml('#staffBans',data.bans.length?data.bans.map(b=>`<div class="social-row"><div class="avatar">${avatarInner(people[b.user_id])}</div><div class="social-player"><strong>${who(b.user_id)}</strong><small class="${b.kind==='cheating'?'user-text':''}">${escapeHtml(b.reason)}</small><small>${b.ends_at?`<span>Until</span> ${when(b.ends_at)}`:'<b>PERMANENT</b>'}</small></div>${currentRole==='server_leader'?`<button type="button" class="btn btn-ghost social-small" data-lift="${escapeHtml(b.id)}">REMOVE BAN</button>`:''}</div>`).join(''):note('No active bans.'));
@@ -1158,6 +1159,195 @@
     else if(confirm('Remove this ban?'))staffAction(b,'lift_ban',{p_penalty_id:b.dataset.lift});
   });
 
+  // ---------- 1v1 duels (duel.sql). Duel ELO is separate from 5v5 ELO. ----------
+  // Pairing, veto, results and ELO are decided in the database.
+  let duel=null,duelsInstalled=true,duelTimer=null,duelRun=0,duelSeq=0,duelLoading=false,duelBusy=false,duelPeople={},duelOpened=null,duelPrompted=null,duelRated=null,duelClaim=null,duelFile=null,duelError='',duelRanking=[];
+  const DUEL_SQL_MISSING='1v1 duels are not installed yet. The site owner needs to run duel.sql.';
+  const duelLine=r=>duelsInstalled&&r?`<p class="rank-line"><span>1V1 ELO</span> <b>${Number(r.elo).toLocaleString('en-US')}</b> <span>${r.wins}W ${r.losses}L</span></p>`:'';
+  async function loadDuelRating(id){
+    if(!duelsInstalled)return null;
+    const {data,error}=await supabaseClient.from('duel_ratings').select('elo,wins,losses').eq('user_id',id).maybeSingle();
+    return error?null:data||{elo:1000,wins:0,losses:0};
+  }
+  function resetDuel(){
+    duelRun++;clearTimeout(duelTimer);duel=null;duelsInstalled=true;duelLoading=duelBusy=false;duelPeople={};duelOpened=duelPrompted=duelRated=null;duelRanking=[];resetDuelClaim();
+    if($('#duelWindow'))$('#duelWindow').hidden=true;['#duelHead','#duelMaps','#duelHistory','#duelPlayers','#duelRanking','#staffDuels'].forEach(x=>setHtml(x,''));
+  }
+  const duelActive=()=>['accepting','live'].includes(duel?.duel?.status);
+  async function loadDuel(){
+    if(!currentUser||!duelsInstalled||duelLoading)return;
+    clearTimeout(duelTimer);duelLoading=true;const run=duelRun,seq=++duelSeq,at=Date.now();
+    try{await readDuel(run,seq,at);}
+    catch(error){console.error('Duel:',error);}
+    if(run!==duelRun||seq!==duelSeq)return;
+    duelLoading=false;if(!duelsInstalled)return;
+    const open=!$('[data-view="duel"]').hidden;
+    clearTimeout(duelTimer);duelTimer=setTimeout(loadDuel,duelActive()||duel?.since?2000:open?5000:document.visibilityState==='visible'?10000:30000);
+  }
+  async function readDuel(run,seq,at){
+    const {data,error}=await supabaseClient.rpc('duel_state');
+    if(run!==duelRun||seq!==duelSeq)return;
+    if(votesMissing(error)){duelsInstalled=false;renderDuel();return;}
+    if(error)console.error('Duel:',error);
+    else if(data?.me){
+      (data.notify||[]).forEach(id=>{if(id!==currentUser.id)tellPlayer(id);});
+      const d=data.duel,now=Date.now(),until=x=>x==null?null:now+Number(x)*1000;
+      if(d)Object.assign(d,{acceptUntil:until(d.accept_left),turnUntil:until(d.turn_left),opensAt:until(d.result_open),resultUntil:until(d.result_left)});
+      const newRating=JSON.stringify(data.me)!==JSON.stringify(duel?.me);
+      duel={...data,since:data.searching==null?null:at-Number(data.searching)*1000};
+      const need=[d?.player1,d?.player2,...(data.history||[]).map(h=>h.opponent)].filter(x=>x&&!duelPeople[x]);
+      if(need.length){const p=await getProfiles(need);if(run!==duelRun||seq!==duelSeq)return;p.forEach(x=>{duelPeople[x.id]=x;});}
+      if(d?.status==='live'&&duelOpened!==d.id){duelOpened=d.id;resetDuelClaim();goView('duel');}
+      if(d?.status==='completed'&&duelRated!==d.id){duelRated=d.id;loadDuelRanking().catch(console.error);}
+      if(newRating)renderMe();
+      renderDuel();
+    }
+  }
+  async function duelCall(name,args={}){
+    if(duelBusy)return false;
+    if(!duelsInstalled){duelSay(DUEL_SQL_MISSING,true);return false;}
+    duelBusy=true;duelSay('');renderDuel();const run=duelRun;
+    const {data,error}=await supabaseClient.rpc(name,args);
+    if(run!==duelRun)return false;
+    duelBusy=false;
+    if(error){if(votesMissing(error))duelsInstalled=false;duelSay(votesMissing(error)?DUEL_SQL_MISSING:error.message,true);renderDuel();return false;}
+    const rival=duel?.duel&&(duel.duel.player1===currentUser.id?duel.duel.player2:duel.duel.player1);
+    [...new Set([...(data?.notify||[]),...(duelActive()?[rival]:[])])].forEach(id=>{if(id&&id!==currentUser.id)tellPlayer(id);});
+    duelLoading=false;await loadDuel();return true;
+  }
+  function duelSay(text,bad=false){['#duelMessage','#duelWindowMessage','#duelRoomMessage'].forEach(x=>setSocialMessage(x,text,bad));}
+  const duelName=id=>escapeHtml(playerLabel(duelPeople[id]||{id}));
+  function renderDuel(){
+    const button=$('#findDuel');if(!button)return;
+    const d=duel?.duel,me=currentUser?.id,active=duelActive(),searching=Boolean(duel?.since)&&!active;
+    $('#duelMissing').hidden=duelsInstalled;button.disabled=duelBusy||active||!duelsInstalled;
+    const label=searching?'CANCEL SEARCH':'FIND DUEL';if(button.dataset.source!==label){button.dataset.source=label;button.textContent=label;}
+    button.classList.toggle('btn-primary',!searching);button.classList.toggle('btn-ghost',searching);
+    const r=duel?.me;setHtml('#duelRating',r?`<div class="elo-block">${levelBadge(r.elo)}<div><strong>${Number(r.elo).toLocaleString('en-US')} <small>1V1 ELO</small></strong><small>${r.wins}W ${r.losses}L</small></div></div>`:'');
+    $('#duelNav').classList.toggle('nav-live',active);
+    setHtml('#duelHistory',duel?.history?.length?duel.history.map(h=>`<div class="mini-row"><strong class="${h.won?'is-up':'is-down'}">${h.won?'WIN':'LOSS'}</strong>${nameLink(duelPeople[h.opponent]||{id:h.opponent})}<span class="duel-map">${escapeHtml(h.map_name||'')}</span><strong>${h.elo_change?signedNumber(h.won?h.elo_change:-h.elo_change):'0'}</strong></div>`).join(''):note('No duels yet.'));
+    // Accept window
+    const wait=d?.status==='accepting',answered=wait&&d.accepted.includes(me),box=$('#duelWindow');box.hidden=!wait;
+    if(wait){
+      const rival=d.player1===me?d.player2:d.player1,challenge=d.kind==='challenge';
+      const title=challenge&&!answered?'DUEL CHALLENGE':challenge?'CHALLENGE SENT':'DUEL FOUND';if($('#duelWindowTitle').dataset.source!==title){$('#duelWindowTitle').dataset.source=title;$('#duelWindowTitle').textContent=title;}
+      setHtml('#duelRival',`<div class="avatar avatar-l">${avatarInner(duelPeople[rival])}</div><strong class="user-text">${duelName(rival)}</strong>${levelBadge(d.player1===rival?d.elo1:d.elo2)}<span>${d.player1===rival?d.elo1:d.elo2} ELO</span>`);
+      $('#acceptDuel').hidden=answered;$('#acceptDuel').disabled=$('#declineDuel').disabled=duelBusy;
+      const no=answered?'CANCEL':'DECLINE';if($('#declineDuel').dataset.source!==no){$('#declineDuel').dataset.source=no;$('#declineDuel').textContent=no;}
+      $('#duelWaiting').hidden=!answered;
+      if(duelPrompted!==d.id){duelPrompted=d.id;if(!answered)announceMatch();}
+    }else if(document.title.startsWith('●')&&$('#acceptWindow').hidden)document.title=pageTitleText;
+    // Duel room
+    const show=d&&d.status!=='accepting'&&d.status!=='cancelled';$('#duelRoom').hidden=!show;$('#duelHome').classList.toggle('is-compact',Boolean(show&&active));
+    if(show){
+      const live=d.status==='live',map=mapInfo(d.map),turnId=d.turn?(d.turn===1?d.player1:d.player2):null,mine=live&&turnId===me;
+      const side=(id,elo,other)=>`<div class="room-side"><span class="avatar avatar-l">${avatarInner(duelPeople[id])}</span>${nameLink(duelPeople[id]||{id})}<small>${elo} <span class="inline">1V1 ELO</span></small>${live?d.rated?`<small class="stakes"><b class="is-up">+${stake(elo,other)}</b> <b class="is-down">−${stake(other,elo)}</b> <span>ELO</span></small>`:'<small>NO ELO</small>':''}</div>`;
+      const status=live?(d.map?'DUEL LIVE':'MAP VETO'):d.status==='review'?'STAFF REVIEW':'DUEL FINISHED';
+      setHtml('#duelHead',`${map?mapImage(map):''}${side(d.player1,d.elo1,d.elo2)}<div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'1 VS 1'}</h2></div>${side(d.player2,d.elo2,d.elo1)}`);
+      $('#duelVeto').hidden=!live;$('#duelVeto').classList.toggle('is-my-turn',mine);
+      setHtml('#duelMaps',vetoHtml({bans:d.bans,map:d.map},mine&&!duelBusy,b=>`<span class="user-text">${duelName(b.team===1?d.player1:d.player2)}</span>`));
+      const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'The map has been selected.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
+      $('#duelCode').hidden=!(live&&d.map);
+      setHtml('#duelCodeValue',d.code?`<code class="user-text">${escapeHtml(d.code)}</code><button class="btn btn-primary btn-large" type="button" id="copyDuelCode">COPY</button>`:'<p>One player creates a lobby in Standoff 2 and enters its code here.</p>');
+      const send=d.code?'CHANGE':'SEND CODE',cb=$('#duelCodeForm button');if(cb.dataset.source!==send){cb.dataset.source=send;cb.textContent=send;}
+      renderDuelResult();
+    }
+    renderDuelPlayers();tickDuel();
+  }
+  function renderDuelResult(){
+    const d=duel.duel,me=currentUser.id,live=d.status==='live',mine=d.claims.some(c=>c.user_id===me),open=d.opensAt!==null&&d.opensAt<=Date.now(),won=d.winner?d.winner===me:null;
+    $('#duelResult').hidden=!d.map&&live;
+    setHtml('#duelOutcome',won===null?'':`<strong class="result-big ${won?'is-win':'is-loss'}">${won?'VICTORY':'DEFEAT'} <span>${d.elo_change?signedNumber(won?d.elo_change:-d.elo_change):'0'} ELO</span></strong>`);
+    const text=duelError||(won!==null?(d.elo_change?'The result is confirmed. Your 1v1 ELO has been updated.':'The result is confirmed. ELO did not change: only 3 duels a day against the same player are rated.'):d.status==='review'?'The answers did not match or were not complete. Staff will check the screenshots.':mine?'Your screenshot is saved. Waiting for your opponent.':!open?'Screenshots open 3 minutes after the duel starts.':d.claims.length?'Your opponent sent a result. Now send yours.':'When the duel is over, choose WIN or LOSE and upload your scoreboard screenshot.');
+    const msg=$('#duelResultText');if(msg.dataset.source!==text){msg.dataset.source=text;msg.textContent=text;}msg.classList.toggle('is-error',Boolean(duelError));
+    $('#duelResultForm').hidden=!(live&&d.map&&open&&!mine);
+    $$('[data-duel-claim]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.duelClaim===duelClaim));b.disabled=duelBusy;});
+    const send=$('#submitDuel'),label=duelBusy?'UPLOADING…':'SUBMIT RESULT';send.disabled=duelBusy||!duelClaim||!duelFile;if(send.dataset.source!==label){send.dataset.source=label;send.textContent=label;}
+    const cancel=$('#cancelDuel'),asked=d.cancel_votes.includes(me),other=d.cancel_votes.some(x=>x!==me);cancel.hidden=!live||d.claims.length>0;cancel.disabled=duelBusy||asked;
+    const ct=asked?'WAITING FOR OPPONENT':other?'AGREE TO CANCEL':'CANCEL DUEL';if(cancel.dataset.source!==ct){cancel.dataset.source=ct;cancel.textContent=ct;}
+    $('#duelCancelNote').hidden=!(live&&other&&!asked);
+  }
+  let duelAsked=0;
+  function tickDuel(){
+    const d=duel?.duel,now=Date.now(),t=$('#duelTimer');if(!t)return;
+    t.hidden=!duel?.since||duelActive();if(!t.hidden)t.textContent=clock(now-duel.since);
+    if(d?.status==='accepting'){
+      const left=Math.max(0,d.acceptUntil-now),ring=$('#duelRing');ring.style.setProperty('--left',String(Math.min(1,left/(d.kind==='challenge'?60000:30000))));ring.classList.toggle('is-low',left<10000);$('#duelSeconds').textContent=String(Math.ceil(left/1000));
+      if(!d.accepted.includes(currentUser?.id)&&now-lastBeep>4000){lastBeep=now;announceMatch(true);}
+    }
+    if(d?.status==='live'){
+      const v=$('#duelVetoTimer'),r=$('#duelResultTimer');v.hidden=!d.turnUntil;if(d.turnUntil)v.textContent=clock(d.turnUntil-now+999);
+      const until=d.opensAt>now?d.opensAt:d.resultUntil>now?d.resultUntil:null;r.hidden=until===null;if(until!==null)r.textContent=clock(until-now+999);
+      if(d.opensAt<=now&&d.map&&!d.opened){d.opened=true;renderDuelResult();}
+    }else if($('#duelResultTimer'))$('#duelResultTimer').hidden=true;
+    const due=d?.status==='accepting'?d.acceptUntil:d?.status==='live'?d.turnUntil:null;
+    if(due&&due<=now&&now-duelAsked>1500){duelAsked=now;loadDuel();}
+  }
+  setInterval(()=>{if(currentUser&&duel)tickDuel();},500);
+  function renderDuelPlayers(){
+    const list=$('#duelPlayers');if(!list||!currentUser)return;
+    const others=onlineProfiles.filter(p=>p.id!==currentUser.id),off=duelBusy||duelActive()||!duelsInstalled;
+    setHtml(list,others.length?others.slice(0,30).map(p=>`<div class="mini-row"><span class="avatar avatar-s">${avatarInner(p)}</span>${nameLink(p)}<button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}" ${off?'disabled':''}>CHALLENGE</button></div>`).join(''):note('No other players are online right now.'));
+  }
+  async function loadDuelRanking(){
+    if(!duelsInstalled)return;const run=duelRun;
+    const {data,error}=await supabaseClient.from('duel_ratings').select('user_id,elo,wins,losses').order('elo',{ascending:false}).limit(20);
+    if(run!==duelRun||error)return;
+    const people=Object.fromEntries((await getProfiles((data||[]).map(x=>x.user_id))).map(p=>[p.id,p]));if(run!==duelRun)return;
+    setHtml('#duelRanking',data?.length?data.map((x,i)=>`<div class="mini-row ${x.user_id===currentUser?.id?'is-me':''}"><b>${i+1}</b><span class="avatar avatar-s">${avatarInner(people[x.user_id])}</span>${nameLink(people[x.user_id]||{id:x.user_id})}<span class="duel-map">${x.wins}W ${x.losses}L</span>${levelBadge(x.elo)}<strong>${Number(x.elo).toLocaleString('en-US')}</strong></div>`).join(''):note('No ranked duels yet. Be the first.'));
+  }
+  function resetDuelClaim(){
+    duelClaim=duelFile=null;duelError='';const input=$('#duelUpload');if(input)input.value='';
+    $$('#duelPreview img').forEach(i=>URL.revokeObjectURL(i.src));if($('#duelPreview'))$('#duelPreview').innerHTML='';
+  }
+  $('#findDuel')?.addEventListener('click',()=>{
+    try{if(window.Notification?.permission==='default')Promise.resolve(Notification.requestPermission()).catch(()=>{});}catch(_error){/* notifications are optional */}
+    duelCall(duel?.since?'stop_duel_search':'find_duel');
+  });
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-challenge]');if(!b||b.disabled||!currentUser)return;
+    const onProfile=Boolean(b.closest('#playerPage')),ok=await duelCall('challenge_duel',{p_user_id:b.dataset.challenge});
+    if(!ok&&onProfile)setSocialMessage('#playerInviteMessage',$('#duelMessage').textContent,true);
+  });
+  $('#acceptDuel')?.addEventListener('click',()=>duelCall('answer_duel',{p_duel_id:duel.duel.id,p_accept:true}));
+  $('#declineDuel')?.addEventListener('click',()=>duelCall('answer_duel',{p_duel_id:duel.duel.id,p_accept:false}));
+  $('#duelMaps')?.addEventListener('click',e=>{const c=e.target.closest('[data-map]');if(c&&!c.disabled&&duel?.duel)duelCall('ban_duel_map',{p_duel_id:duel.duel.id,p_map_name:c.dataset.map});});
+  $('#duelCodeForm')?.addEventListener('submit',async e=>{e.preventDefault();const i=$('#duelCodeInput');if(i.value.trim()&&duel?.duel&&await duelCall('set_duel_code',{p_duel_id:duel.duel.id,p_code:i.value.trim()}))i.value='';});
+  $('#cancelDuel')?.addEventListener('click',()=>{if(duel?.duel&&confirm('Cancel this duel? Your opponent must agree too.'))duelCall('cancel_duel',{p_duel_id:duel.duel.id});});
+  $('#duelResultForm')?.addEventListener('click',e=>{const b=e.target.closest('[data-duel-claim]');if(!b||duelBusy)return;duelClaim=b.dataset.duelClaim;duelError='';renderDuelResult();});
+  $('#duelUpload')?.addEventListener('change',e=>{
+    const file=e.target.files?.[0],box=$('#duelPreview');box.innerHTML='';duelFile=null;duelError='';
+    if(file){
+      if(!['image/png','image/jpeg','image/webp'].includes(file.type))duelError='Use a PNG, JPG or WEBP picture.';
+      else if(file.size>8*1024*1024)duelError='The picture is too large. The limit is 8 MB.';
+      else{duelFile=file;const img=document.createElement('img');img.src=URL.createObjectURL(file);img.alt='Selected scoreboard screenshot';box.append(img);}
+    }
+    renderDuelResult();
+  });
+  $('#duelResultForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();if(duelBusy||!duelClaim||!duelFile||!duel?.duel)return;
+    const id=duel.duel.id,run=duelRun,file=duelFile,won=duelClaim==='win',ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file.type],path=`${id}/${currentUser.id}-${Date.now()}.${ext}`;
+    duelBusy=true;duelError='';renderDuelResult();
+    const up=await supabaseClient.storage.from('match-screenshots').upload(path,file,{contentType:file.type,upsert:false}).catch(error=>({error}));
+    if(run!==duelRun)return;
+    duelBusy=false;
+    if(up.error){duelError=`Could not submit: ${up.error.message}`;renderDuelResult();return;}
+    if(await duelCall('submit_duel_result',{p_duel_id:id,p_won:won,p_storage_path:path}))resetDuelClaim();
+  });
+  async function loadStaffDuels(id){
+    if(!duelsInstalled)return;
+    const {data,error}=await supabaseClient.rpc('staff_duels');if(sessionUserId!==id)return;
+    if(error){setHtml('#staffDuels',note(votesMissing(error)?DUEL_SQL_MISSING:`Could not load: ${error.message}`));return;}
+    const list=data||[],all=list.flatMap(d=>d.players),people=Object.fromEntries((await getProfiles(all.map(p=>p.user_id))).map(p=>[p.id,p])),paths=all.map(p=>p.path).filter(Boolean),urls={};
+    if(paths.length){const r=await supabaseClient.storage.from('match-screenshots').createSignedUrls(paths,3600);(r.data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl;});}
+    if(sessionUserId!==id)return;
+    setHtml('#staffDuels',list.length?list.map(d=>`<article class="review"><div class="review-teams">${d.players.map(p=>`<div class="review-player">${urls[p.path]?`<a href="${escapeHtml(urls[p.path])}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(urls[p.path])}" alt="Screenshot" loading="lazy"></a>`:'<span class="no-shot">—</span>'}<span>${nameLink(people[p.user_id]||{id:p.user_id})}<small>${p.won===null?'NO SCREENSHOT':p.won?'WIN':'LOSE'}</small></span><button type="button" class="btn btn-primary social-small" data-duel-decide="${escapeHtml(d.id)}" data-winner="${escapeHtml(p.user_id)}">WINNER</button></div>`).join('')}</div><div class="social-actions"><button type="button" class="btn btn-ghost social-small" data-duel-decide="${escapeHtml(d.id)}">CANCEL DUEL</button></div></article>`).join(''):note('No duels are waiting for a decision.'));
+  }
+  $('#staffDuels')?.addEventListener('click',e=>{
+    const b=e.target.closest('[data-duel-decide]');if(!b||b.disabled||!canModerate())return;
+    if(confirm(b.dataset.winner?'Make this player the winner? 1v1 ELO will change.':'Cancel this duel without changing ELO?'))staffAction(b,'decide_duel',{p_duel_id:b.dataset.duelDecide,p_winner:b.dataset.winner||null});
+  });
+
   // ---------- Public leaderboard (real players) ----------
   async function loadPublicLeaderboard(){
     if(!supabaseClient||!$('#publicLeaderboardRows'))return;
@@ -1173,6 +1363,7 @@
     if(name==='ranking')loadLeaderboard();
     if(name==='notifications')loadNotifications().catch(log);
     if(name==='play')loadMyBan().catch(log);
+    if(name==='duel'){loadDuel();loadDuelRanking().catch(log);}
     if(name==='admin'){$('#memberPanel').hidden=currentRole!=='server_leader';loadStaffTools().catch(e=>setSocialMessage('#staffMessage',e.message,true));}
     if(name==='admin'&&currentRole==='server_leader')loadMemberList().catch(err=>setSocialMessage('#memberListMessage',err.message,true));
     if(['overview','profile','matches'].includes(name)){refreshMe().catch(log);loadMyStats();}
@@ -1815,6 +2006,54 @@
     ["You did not accept a match.", "Вы не приняли матч.", "Bir maçı kabul etmedin."],
     ["Not everyone accepted. You are back in the queue and keep your place.", "Приняли не все. Вы снова в очереди и сохранили своё место.", "Herkes kabul etmedi. Sıraya geri döndün ve yerini korudun."],
     ["SECONDS", "СЕКУНД", "SANİYE"],
+    ["1V1 DUEL", "ДУЭЛЬ 1 НА 1", "1V1 DÜELLO"],
+    ["1v1 Duel", "Дуэль 1 на 1", "1v1 Düello"],
+    ["1V1 ELO", "ELO 1 НА 1", "1V1 ELO"],
+    ["Fight one player. Duel ELO is separate from your 5v5 ELO.", "Сразись с одним игроком. ELO дуэлей не связан с ELO 5 на 5.", "Tek bir oyuncuyla savaş. Düello ELO'su 5v5 ELO'ndan ayrıdır."],
+    ["FIND DUEL", "НАЙТИ ДУЭЛЬ", "DÜELLO BUL"],
+    ["CHALLENGE", "ВЫЗВАТЬ", "MEYDAN OKU"],
+    ["CHALLENGE A PLAYER", "ВЫЗОВ ИГРОКА", "OYUNCUYA MEYDAN OKU"],
+    ["DUEL RANKING", "РЕЙТИНГ ДУЭЛЕЙ", "DÜELLO SIRALAMASI"],
+    ["MY DUELS", "МОИ ДУЭЛИ", "DÜELLOLARIM"],
+    ["No duels yet.", "Дуэлей пока нет.", "Henüz düello yok."],
+    ["No ranked duels yet. Be the first.", "Рейтинговых дуэлей пока нет. Будьте первым.", "Henüz dereceli düello yok. İlk sen ol."],
+    ["DUEL CHALLENGE", "ВЫЗОВ НА ДУЭЛЬ", "DÜELLO DAVETİ"],
+    ["CHALLENGE SENT", "ВЫЗОВ ОТПРАВЛЕН", "DAVET GÖNDERİLDİ"],
+    ["DUEL FOUND", "ДУЭЛЬ НАЙДЕНА", "DÜELLO BULUNDU"],
+    ["ACCEPT DUEL", "ПРИНЯТЬ ДУЭЛЬ", "DÜELLOYU KABUL ET"],
+    ["CANCEL", "ОТМЕНА", "İPTAL"],
+    ["Waiting for your opponent to answer…", "Ждём ответа соперника…", "Rakibin yanıtı bekleniyor…"],
+    ["DUEL LIVE", "ДУЭЛЬ ИДЁТ", "DÜELLO CANLI"],
+    ["STAFF REVIEW", "ПРОВЕРКА", "EKİP İNCELEMESİ"],
+    ["DUEL FINISHED", "ДУЭЛЬ ЗАВЕРШЕНА", "DÜELLO BİTTİ"],
+    ["1 VS 1", "1 НА 1", "1'E 1"],
+    ["NO ELO", "БЕЗ ELO", "ELO YOK"],
+    ["Your opponent is banning a map…", "Соперник банит карту…", "Rakibin harita yasaklıyor…"],
+    ["One player creates a lobby in Standoff 2 and enters its code here.", "Один игрок создаёт лобби в Standoff 2 и вводит здесь его код.", "Bir oyuncu Standoff 2'de lobi kurar ve kodunu buraya yazar."],
+    ["DUEL RESULT", "РЕЗУЛЬТАТ ДУЭЛИ", "DÜELLO SONUCU"],
+    ["The result is confirmed. Your 1v1 ELO has been updated.", "Результат подтверждён. Ваш ELO 1 на 1 обновлён.", "Sonuç onaylandı. 1v1 ELO puanın güncellendi."],
+    ["The result is confirmed. ELO did not change: only 3 duels a day against the same player are rated.", "Результат подтверждён. ELO не изменился: рейтинговыми считаются только 3 дуэли в день с одним игроком.", "Sonuç onaylandı. ELO değişmedi: aynı oyuncuyla günde yalnızca 3 düello derecelidir."],
+    ["Your screenshot is saved. Waiting for your opponent.", "Ваш скриншот сохранён. Ждём соперника.", "Görselin kaydedildi. Rakibin bekleniyor."],
+    ["Screenshots open 3 minutes after the duel starts.", "Скриншоты можно отправить через 3 минуты после начала дуэли.", "Görseller düello başladıktan 3 dakika sonra açılır."],
+    ["Your opponent sent a result. Now send yours.", "Соперник отправил результат. Теперь отправьте свой.", "Rakibin sonucu gönderdi. Şimdi sen gönder."],
+    ["When the duel is over, choose WIN or LOSE and upload your scoreboard screenshot.", "После дуэли выберите победу или поражение и загрузите скриншот таблицы.", "Düello bitince kazandın mı kaybettin mi seç ve skor tablosu görselini yükle."],
+    ["If both answers match, ELO changes automatically. If they do not match, staff decide.", "Если ответы совпадут, ELO изменится автоматически. Если нет, решит персонал.", "Yanıtlar uyuşursa ELO otomatik değişir. Uyuşmazsa ekip karar verir."],
+    ["CANCEL DUEL", "ОТМЕНИТЬ ДУЭЛЬ", "DÜELLOYU İPTAL ET"],
+    ["AGREE TO CANCEL", "СОГЛАСИТЬСЯ НА ОТМЕНУ", "İPTALİ KABUL ET"],
+    ["WAITING FOR OPPONENT", "ЖДЁМ СОПЕРНИКА", "RAKİP BEKLENİYOR"],
+    ["Your opponent wants to cancel this duel.", "Соперник хочет отменить дуэль.", "Rakibin bu düelloyu iptal etmek istiyor."],
+    ["DUELS TO DECIDE", "ДУЭЛИ НА РЕШЕНИЕ", "KARAR BEKLEYEN DÜELLOLAR"],
+    ["WINNER", "ПОБЕДИТЕЛЬ", "KAZANAN"],
+    ["No duels are waiting for a decision.", "Нет дуэлей на проверке.", "Karar bekleyen düello yok."],
+    ["1v1 duels are not installed yet. The site owner needs to run duel.sql.", "Дуэли ещё не установлены. Владельцу сайта нужно запустить duel.sql.", "Düellolar henüz kurulmadı. Site sahibinin duel.sql dosyasını çalıştırması gerekiyor."],
+    ["You are already in a duel.", "Вы уже в дуэли.", "Zaten bir düellodasın."],
+    ["This player is already in a duel.", "Этот игрок уже в дуэли.", "Bu oyuncu zaten bir düelloda."],
+    ["You are banned from matchmaking.", "Вы забанены в подборе.", "Eşleştirmeden yasaklısın."],
+    ["This player is banned from matchmaking.", "Этот игрок забанен в подборе.", "Bu oyuncu eşleştirmeden yasaklı."],
+    ["Finish or cancel your 5v5 search or match first.", "Сначала завершите или отмените поиск или матч 5 на 5.", "Önce 5v5 aramanı veya maçını bitir ya da iptal et."],
+    ["This player is busy with a 5v5 match.", "Этот игрок занят матчем 5 на 5.", "Bu oyuncu bir 5v5 maçıyla meşgul."],
+    ["You challenged this player too often. Try again later.", "Вы слишком часто вызывали этого игрока. Попробуйте позже.", "Bu oyuncuya çok sık meydan okudun. Sonra tekrar dene."],
+    ["This duel was cancelled.", "Эта дуэль отменена.", "Bu düello iptal edildi."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
