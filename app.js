@@ -25,15 +25,10 @@
     submitButton.innerHTML=login?'LOG IN <span>↗</span>':'CREATE ACCOUNT <span>↗</span>';
     setMessage('');form.reset();(login?emailInput:nicknameInput||emailInput).focus();
   }
-  function showAuthButtons(session){
-    const signed=Boolean(session?.user);
-    $$('[data-open-auth="login"]').forEach(b=>{b.textContent=signed?'ACCOUNT':'LOG IN';b.dataset.openAuth=signed?'account':'login';});
-    $$('[data-open-auth="register"]').forEach(b=>{b.textContent=signed?'OPEN DASHBOARD':'PLAY NOW ↗';b.dataset.openAuth=signed?'dashboard':'register';});
-  }
   function roleBadgeMarkup(role){
     const config={server_leader:{label:'SERVER LEADER',icon:'♛',cls:'role-leader'},staff:{label:'STAFF',icon:'⬟',cls:'role-staff'},moderator:{label:'MODERATOR',icon:'⬟',cls:'role-staff'},support:{label:'SUPPORT',icon:'⬟',cls:'role-staff'},member:{label:'MEMBER',icon:'✓',cls:'role-member'}};
     const item=config[role]||config.member;
-    return `<span class="role-badge ${item.cls}"><span class="role-badge-icon">${item.icon}</span><span>${item.label}</span></span>`;
+    return `<span class="role-badge ${item.cls}"><span class="role-badge-icon" aria-hidden="true">${item.icon}</span><span>${item.label}</span></span>`;
   }
   const profileBootstrapByUser=new Map();
   async function syncAuthenticatedProfile(user){
@@ -69,9 +64,7 @@
     if(badge)badge.outerHTML=roleBadgeMarkup(currentRole).replace('<span class="role-badge ', '<span id="profileRoleBadge" class="role-badge ');
     const adminNav=$$('.dash-nav').find(b=>b.dataset.dashView==='admin');
     if(adminNav)adminNav.hidden=!['server_leader','staff','moderator','support'].includes(currentRole);
-    const adminView=$('[data-view="admin"]');
-    if(adminView){adminView.hidden=currentRole!=='server_leader';}
-    if(currentRole==='server_leader') loadMemberList().catch(err=>setSocialMessage('#memberListMessage',err.message,true));
+    renderMe();
   }
   function showDashboard(user){
     currentUser=user||null;
@@ -95,14 +88,16 @@
       $('#profileEmail').textContent=user.email||'Email not shared by Discord';
       const discordId=discordData.sub||discordData.id||discordIdentity?.id||meta.provider_id||'';
       const discordLabel=$('#discordIdentity'); if(discordLabel)discordLabel.textContent=discordIdentity?`DISCORD CONNECTED${discordId?' · ID '+discordId:''}`:'Signed-in account';
-      const rankCard=$('.dash-rank-card strong'); if(rankCard) rankCard.textContent=meta.rank||'UNRANKED';
+      $('#profileVerified').hidden=!discordIdentity;
       const partyOwner=$('#partyOwner'); if(partyOwner) partyOwner.textContent=nick+' · Party leader';
       document.body.classList.add('is-authenticated');
       showView('overview');
       syncAuthenticatedProfile(user).then(async()=>{
-        const {data:p,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url').eq('id',user.id).maybeSingle();
+        const {data:p,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country').eq('id',user.id).maybeSingle();
+        if(sessionUserId!==user.id)return;
         if(error)throw error;
         if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
+        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();
         const publicName=p.display_name||p.username||nick;
         $('#dashNickname').textContent=publicName.toUpperCase();
         $('#profileNickname').textContent=publicName;
@@ -112,26 +107,30 @@
         if(p.avatar_url){const image=`<img src="${escapeHtml(p.avatar_url)}" alt="${escapeHtml(publicName)} avatar" referrerpolicy="no-referrer">`;$('#dashAvatar').innerHTML=image;$('#profileAvatar').innerHTML=image;}
       }).catch(err=>{console.error('Profile sync:',err);setSocialMessage('#profileEditMessage',`Profile load failed: ${err.message}`,true);});
       loadMyRole(user);
+      loadMyStats(true);
       loadSocialData().catch(err=>console.error('Social data load:',err));
       loadNotifications().catch(err=>console.error('Notification load:',err));
     }else{
       currentRole='member';
       document.body.classList.remove('is-authenticated');
+      resetMyData();loadPublicLeaderboard();
     }
-    showAuthButtons(signed?{user}:null);
-  }
+      }
   function showView(name){
     $$('.dash-view').forEach(v=>v.hidden=v.dataset.view!==name);
     $$('.dash-nav').forEach(b=>b.classList.toggle('active',b.dataset.dashView===name));
-    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH LOBBY',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
+    $$('.tabbar [data-go-view]').forEach(b=>b.classList.toggle('active',b.dataset.goView===name));
+    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
+    window.scrollTo(0,0);
+    if(name==='lobby')startRoom();else stopRoom();
   }
   // Supabase re-announces the same session (token refresh, returning to the tab).
   // Only rebuild the dashboard when the signed-in user really changes.
   function applySession(user){
     const nextId=user?.id||null;
     if(nextId&&nextId===sessionUserId){currentUser=user;return;}
-    if(nextId!==sessionUserId){sessionUserId=nextId;pendingPartyId=null;currentParty=null;resetQueueState();}
+    if(nextId!==sessionUserId){sessionUserId=nextId;pendingPartyId=null;currentParty=null;resetQueueState();resetMyData();}
     showDashboard(user||null);
     if(nextId)recoverQueue();
   }
@@ -139,7 +138,7 @@
     if(!supabaseClient)return;
     const {error}=await supabaseClient.auth.signOut();
     if(error){alert(error.message);return;}
-    applySession(null);showAuthButtons(null);
+    applySession(null);
   }
   function closeModal(){modal.hidden=true;}
   if(!window.supabase?.createClient){setMessage('Supabase library did not load. Refresh and try again.',true);}
@@ -189,7 +188,7 @@
   function playerLabel(profile){return profile?.display_name||profile?.username||'PLAYER';}
   async function loadMemberList(search=''){
     const list=$('#memberList'); if(!list||!supabaseClient||!currentUser)return;
-    if(currentRole!=='server_leader'){list.innerHTML='';return;}
+    if(currentRole!=='server_leader'){list.innerHTML='';$('#memberCount').textContent='';setSocialMessage('#memberListMessage','Only the Server Leader can manage member roles.');return;}
     setSocialMessage('#memberListMessage','Loading members…');
     let query=supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country').order('display_name',{ascending:true}).limit(200);
     const term=search.trim(); if(term) query=query.or(`username.ilike.%${term}%,display_name.ilike.%${term}%`);
@@ -198,7 +197,7 @@
     if(ids.length){const r=await supabaseClient.from('user_roles').select('user_id,role').in('user_id',ids);if(r.error)throw r.error;roles=r.data||[];}
     const roleById=Object.fromEntries(roles.map(r=>[r.user_id,r.role]));
     $('#memberCount').textContent=`${members.length} MEMBERS`;
-    list.innerHTML=members.length?members.map(m=>{const role=roleById[m.id]||'member';return `<div class="social-row member-row"><div class="social-avatar">${escapeHtml(playerLabel(m).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(m))}</strong><small>${escapeHtml(m.id)} · ${Number(m.elo||0)} ELO</small>${roleBadgeMarkup(role)}</div><select class="member-role-select" data-member-role="${m.id}" aria-label="Change role for ${escapeHtml(playerLabel(m))}"><option value="member" ${role==='member'?'selected':''}>Member</option><option value="support" ${role==='support'?'selected':''}>Support</option><option value="moderator" ${role==='moderator'?'selected':''}>Moderator</option><option value="staff" ${role==='staff'?'selected':''}>Staff</option></select></div>`;}).join(''):'<p class="dash-note">No members found.</p>';
+    list.innerHTML=members.length?members.map(m=>{const role=roleById[m.id]||'member';return `<div class="social-row member-row"><div class="avatar">${avatarInner(m)}</div><div class="social-player"><strong>${escapeHtml(playerLabel(m))}</strong><small>${escapeHtml(m.id)} · ${Number(m.elo||0)} ELO</small>${roleBadgeMarkup(role)}</div>${role==='server_leader'?'':`<select class="member-role-select" data-member-role="${m.id}" aria-label="Change role for ${escapeHtml(playerLabel(m))}"><option value="member" ${role==='member'?'selected':''}>Member</option><option value="support" ${role==='support'?'selected':''}>Support</option><option value="moderator" ${role==='moderator'?'selected':''}>Moderator</option><option value="staff" ${role==='staff'?'selected':''}>Staff</option></select>`}</div>`;}).join(''):'<p class="dash-note">No members found.</p>';
     setSocialMessage('#memberListMessage',`Showing ${members.length} registered members.`);
   }
   $('#memberSearchForm')?.addEventListener('submit',e=>{e.preventDefault();loadMemberList($('#memberSearchInput').value).catch(err=>setSocialMessage('#memberListMessage',err.message,true));});
@@ -210,9 +209,10 @@
     if(error)throw error;
     const rows=data||[], ids=rows.map(r=>r.user_low===currentUser.id?r.user_high:r.user_low), profiles=await getProfiles(ids), byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
     const accepted=rows.filter(r=>r.status==='accepted');
-    $('#friendsList').innerHTML=accepted.length?accepted.map(r=>{const id=r.user_low===currentUser.id?r.user_high:r.user_low,p=byId[id];return `<div class="social-row"><div class="social-avatar">${p?.avatar_url?`<img src="${escapeHtml(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p?.rank||'UNRANKED')} · ${Number(p?.elo||0)} ELO</small></div><button class="btn btn-ghost social-small" data-remove-friend="${id}">REMOVE</button></div>`;}).join(''):'<p class="dash-note">No friends yet. Search for players above.</p>';
+    friendProfiles=accepted.map(r=>byId[r.user_low===currentUser.id?r.user_high:r.user_low]).filter(Boolean);renderFriendsLeaderboard();setSocialMessage('#friendsMessage','');
+    $('#friendsList').innerHTML=accepted.length?accepted.map(r=>{const id=r.user_low===currentUser.id?r.user_high:r.user_low,p=byId[id];return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${escapeHtml(p?.rank||'UNRANKED')} · ${Number(p?.elo||0)} ELO</small></div><button class="btn btn-ghost social-small" data-remove-friend="${id}">REMOVE</button></div>`;}).join(''):'<p class="dash-note">No friends yet. Search for players above.</p>';
     const incoming=rows.filter(r=>r.status==='pending'&&r.requested_by!==currentUser.id);
-    $('#friendRequestsList').innerHTML=incoming.length?incoming.map(r=>{const p=byId[r.requested_by];return `<div class="social-row"><div class="social-avatar">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>WANTS TO BE YOUR FRIEND</small></div><button class="btn btn-primary social-small" data-accept-friend="${r.id}">ACCEPT</button><button class="btn btn-ghost social-small" data-decline-friend="${r.id}">DECLINE</button></div>`;}).join(''):'<p class="dash-note">No new friend requests.</p>';
+    $('#friendRequestsList').innerHTML=incoming.length?incoming.map(r=>{const p=byId[r.requested_by];return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>WANTS TO BE YOUR FRIEND</small></div><button class="btn btn-primary social-small" data-accept-friend="${r.id}">ACCEPT</button><button class="btn btn-ghost social-small" data-decline-friend="${r.id}">DECLINE</button></div>`;}).join(''):'<p class="dash-note">No new friend requests.</p>';
   }
   function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   async function searchProfiles(term){
@@ -230,8 +230,8 @@
       if(party){const {data:members,error:membersError}=await supabaseClient.from('party_members').select('user_id,member_role,joined_at').eq('party_id',party.id).order('joined_at');if(membersError)throw membersError;const profiles=await getProfiles((members||[]).map(m=>m.user_id));const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));currentParty={...party,members:members||[],profiles:byId};}
     }
     const slots=$('#partySlots');
-    if(!currentParty){$('#partyStatus').textContent='SOLO';slots.innerHTML=`<div class="party-slot"><b>01</b><span>${escapeHtml(currentUser.user_metadata?.nickname||currentUser.email||'You')} · You</span><em>READY</em></div>${[2,3,4,5].map(n=>`<div class="party-slot"><b>0${n}</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('')}`;$('#createPartyButton').hidden=false;$('#leavePartyButton').hidden=true;setSocialMessage('#partyMessage','You are not in a party. Create one and invite up to 4 friends.');$('#partyChatMessages').innerHTML='<p class="dash-note">Join a party to use chat.</p>';}
-    else{const leader=currentParty.leader_id===currentUser.id;$('#partyStatus').textContent=`${currentParty.members.length}/5 PLAYERS`;slots.innerHTML=currentParty.members.map((m,i)=>{const p=currentParty.profiles[m.user_id];return `<div class="party-slot"><b>0${i+1}</b><span>${escapeHtml(playerLabel(p))}${m.user_id===currentUser.id?' · You':''}</span><em>${m.member_role==='leader'?'LEADER':'MEMBER'}</em></div>`;}).join('')+Array.from({length:5-currentParty.members.length},(_,i)=>`<div class="party-slot"><b>0${currentParty.members.length+i+1}</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('');$('#createPartyButton').hidden=true;$('#leavePartyButton').hidden=false;setSocialMessage('#partyMessage',leader?'You are the party leader. Invite friends to fill your squad.':'You are in this party. Only the leader can invite players.');await loadPartyChat();}
+    if(!currentParty){$('#partyStatus').textContent='SOLO';slots.innerHTML=`<div class="party-slot"><span class="avatar avatar-l">${avatarInner(myProfile||{display_name:currentUser.user_metadata?.full_name})}</span><span class="user-text">${escapeHtml(playerLabel(myProfile||{display_name:currentUser.user_metadata?.full_name}))}</span><em>READY</em></div>${[2,3,4,5].map(n=>`<div class="party-slot is-empty"><b>+</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('')}`;$('#createPartyButton').hidden=false;$('#leavePartyButton').hidden=true;setSocialMessage('#partyMessage','You are not in a party. Create one and invite up to 4 friends.');$('#partyChatMessages').innerHTML='<p class="dash-note">Join a party to use chat.</p>';}
+    else{const leader=currentParty.leader_id===currentUser.id;$('#partyStatus').textContent=`${currentParty.members.length}/5 PLAYERS`;slots.innerHTML=currentParty.members.map((m,i)=>{const p=currentParty.profiles[m.user_id];return `<div class="party-slot"><span class="avatar avatar-l">${avatarInner(p)}</span>${nameLink(p)}<em>${m.member_role==='leader'?'LEADER':'MEMBER'}</em></div>`;}).join('')+Array.from({length:5-currentParty.members.length},(_,i)=>`<div class="party-slot is-empty"><b>+</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('');$('#createPartyButton').hidden=true;$('#leavePartyButton').hidden=false;setSocialMessage('#partyMessage',leader?'You are the party leader. Invite friends to fill your squad.':'You are in this party. Only the leader can invite players.');await loadPartyChat();}
     await loadPartyInvites();
   }
   async function loadPartyInvites(){
@@ -247,7 +247,7 @@
     const body=$('#leaderboardRows'), status=$('#leaderboardMessage');
     if(!body||!supabaseClient)return;
     if(status)status.textContent='Loading global rankings…';
-    body.innerHTML='<tr><td colspan="5">Loading leaderboard…</td></tr>';
+    body.innerHTML='<tr><td colspan="6">Loading leaderboard…</td></tr>';
     try{
       const {data,error}=await supabaseClient.from('profiles')
         .select('id,username,display_name,avatar_url,elo,rank,country')
@@ -255,7 +255,7 @@
       if(error)throw error;
       const players=data||[];
       if(!players.length){
-        body.innerHTML='<tr><td colspan="5">No ranked players yet.</td></tr>';
+        body.innerHTML='<tr><td colspan="6">No ranked players yet.</td></tr>';
         if(status)status.textContent='Rankings update when player ELO is recorded.';
         return;
       }
@@ -264,14 +264,14 @@
         const rank=p.rank|| (elo>0?'RANKED':'UNRANKED');
         return `<tr class="${currentUser&&p.id===currentUser.id?'is-current-player':''}">
           <td class="leaderboard-position">${i+1}</td>
-          <td><span class="leaderboard-player"><span class="leaderboard-avatar">${escapeHtml(name.slice(0,1).toUpperCase())}</span><strong>${escapeHtml(name)}${currentUser&&p.id===currentUser.id?' (YOU)':''}</strong></span></td>
-          <td>${escapeHtml(rank)}</td><td class="leaderboard-elo">${elo.toLocaleString()}</td><td>${escapeHtml(p.country||'—')}</td>
+          <td><span class="leaderboard-player"><span class="avatar avatar-s">${avatarInner(p)}</span><strong>${nameLink(p)}</strong></span></td><td>${levelBadge(elo)}</td>
+          <td class="col-extra">${escapeHtml(rank)}</td><td class="leaderboard-elo">${elo.toLocaleString('en-US')}</td><td class="col-extra">${escapeHtml(p.country||'—')}</td>
         </tr>`;
       }).join('');
       if(status)status.textContent=`Showing ${players.length} players · sorted by ELO`;
     }catch(err){
       console.error('Leaderboard load:',err);
-      body.innerHTML=`<tr><td colspan="5">Could not load rankings: ${escapeHtml(err.message||'Unknown error')}</td></tr>`;
+      body.innerHTML=`<tr><td colspan="6">Could not load rankings: ${escapeHtml(err.message||'Unknown error')}</td></tr>`;
       if(status)status.textContent='Check profiles table access and ELO columns.';
     }
   }
@@ -298,11 +298,12 @@
     const actors=await getProfiles(rows.map(x=>x.actor_id).filter(Boolean)).catch(()=>[]);
     const actorById=Object.fromEntries(actors.map(x=>[x.id,x.display_name||x.username||'A player']));
     rows.forEach(x=>{x.actor_name=actorById[x.actor_id]||'A player';});
-    const unread=rows.filter(x=>!x.read_at).length,badge=$('#notificationBadge');
-    if(badge){badge.textContent=unread>99?'99+':String(unread);badge.hidden=unread===0;}
+    const unread=rows.filter(x=>!x.read_at).length;
+    $$('[data-notification-count]').forEach(badge=>{badge.textContent=unread>99?'99+':String(unread);badge.hidden=unread===0;});
+    setHtml('#overviewNotifications',rows.length?rows.slice(0,4).map(x=>`<div class="mini-note ${x.read_at?'':'is-unread'}"><p>${escapeHtml(notificationText(x))}</p><small>${escapeHtml(new Date(x.created_at).toLocaleDateString(document.documentElement.lang||'en',{day:'numeric',month:'short'}))}</small></div>`).join(''):note('You have no notifications yet.'));
     if(message)message.textContent=rows.length?`${unread} unread · ${rows.length} recent`:'You have no notifications yet.';
     if(!list)return;
-    list.innerHTML=rows.length?rows.map(row=>`<article class="notification-row ${row.read_at?'is-read':'is-unread'}" data-notification-id="${escapeHtml(row.id)}"><div class="notification-icon">${row.notification_type==='elo_change'?'ELO':row.notification_type.startsWith('friend')?'♧':row.notification_type==='party_invite'?'♟':'✦'}</div><div class="notification-copy"><strong>${escapeHtml(row.title||'RE:STRIKE update')}</strong><p>${escapeHtml(notificationText(row))}</p><small>${new Date(row.created_at).toLocaleString()}</small></div><div class="notification-row-actions">${row.read_at?'':'<button class="btn btn-ghost social-small" data-notification-read>MARK READ</button>'}<button class="btn btn-ghost social-small" data-notification-delete aria-label="Delete notification">×</button></div></article>`).join(''):'<p class="dash-note">You have no notifications yet.</p>';
+    list.innerHTML=rows.length?rows.map(row=>`<article class="notification-row ${row.read_at?'is-read':'is-unread'}" data-notification-id="${escapeHtml(row.id)}"><div class="notification-icon"><svg><use href="#i-${row.notification_type==='elo_change'?'rank':String(row.notification_type).startsWith('friend')?'friends':row.notification_type==='party_invite'?'party':'bell'}"/></svg></div><div class="notification-copy"><strong>${escapeHtml(row.title||'RE:STRIKE update')}</strong><p>${escapeHtml(notificationText(row))}</p><small>${new Date(row.created_at).toLocaleString()}</small></div><div class="notification-row-actions">${row.read_at?'':'<button class="btn btn-ghost social-small" data-notification-read>MARK READ</button>'}<button class="btn btn-ghost social-small" data-notification-delete aria-label="Delete notification">×</button></div></article>`).join(''):'<p class="dash-note">You have no notifications yet.</p>';
   }
   $('#refreshNotifications')?.addEventListener('click',()=>loadNotifications().catch(console.error));
   $('#markAllNotificationsRead')?.addEventListener('click',async()=>{if(!currentUser)return;const {error}=await supabaseClient.from('user_notifications').update({read_at:new Date().toISOString()}).eq('user_id',currentUser.id).is('read_at',null);if(error){alert(error.message);return;}await loadNotifications();});
@@ -315,7 +316,7 @@
   // Refresh while the dashboard is open; RLS restricts every query to the signed-in user.
   setInterval(()=>{if(currentUser)loadNotifications().catch(()=>{});},30000);
   async function loadSocialData(){if(!supabaseClient||!currentUser)return;try{await Promise.all([loadFriends(),loadParty()]);}catch(e){console.error(e);setSocialMessage('#partyMessage',e.message||'Could not load social data.',true);setSocialMessage('#friendsMessage',e.message||'Could not load friends.',true);}}
-  $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searching…</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>(r.user_low===p.id||r.user_high===p.id));const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="social-avatar">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</div><div class="social-player"><strong>${escapeHtml(playerLabel(p))}</strong><small>${escapeHtml(p.rank||'UNRANKED')} · ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
+  $('#friendSearchForm')?.addEventListener('submit',async e=>{e.preventDefault();const out=$('#friendSearchResults');out.innerHTML='<p class="dash-note">Searching…</p>';try{const players=await searchProfiles($('#friendSearchInput').value);if(!players.length){out.innerHTML='<p class="dash-note">No players found.</p>';return;}const {data:existing,error}=await supabaseClient.from('user_friendships').select('user_low,user_high,status,requested_by').or(`user_low.eq.${currentUser.id},user_high.eq.${currentUser.id}`);if(error)throw error;out.innerHTML=players.map(p=>{const row=(existing||[]).find(r=>(r.user_low===p.id||r.user_high===p.id));const label=row?(row.status==='accepted'?'FRIENDS':row.requested_by===currentUser.id?'REQUEST SENT':'REQUEST RECEIVED'):'ADD FRIEND';return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>${escapeHtml(p.rank||'UNRANKED')} · ${Number(p.elo||0)} ELO</small></div><button class="btn btn-primary social-small" data-add-friend="${p.id}" ${row?'disabled':''}>${label}</button></div>`;}).join('');}catch(err){out.innerHTML=`<p class="dash-note is-error">${escapeHtml(err.message)}</p>`;}});
   $('#friendSearchResults')?.addEventListener('click',async e=>{const b=e.target.closest('[data-add-friend]');if(!b)return;try{const other=b.dataset.addFriend;if(!currentUser||other===currentUser.id)throw new Error('You cannot add yourself.');const low=currentUser.id<other?currentUser.id:other,high=currentUser.id<other?other:currentUser.id;const {data:prior,error:checkError}=await supabaseClient.from('user_friendships').select('id,status').eq('user_low',low).eq('user_high',high).maybeSingle();if(checkError)throw checkError;if(prior)throw new Error(prior.status==='accepted'?'You are already friends.':'A request already exists for this player.');const {error}=await supabaseClient.from('user_friendships').insert({user_low:low,user_high:high,requested_by:currentUser.id,status:'pending'});if(error)throw error;b.disabled=true;b.textContent='REQUEST SENT';await loadFriends();}catch(err){alert(err.message);}});
   $('#friendRequestsList')?.addEventListener('click',async e=>{
     const accept=e.target.closest('[data-accept-friend]');
@@ -363,6 +364,336 @@
   $('#partyInviteForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty){setSocialMessage('#partyMessage','Create or join a party first.',true);return;}if(currentParty.leader_id!==currentUser.id){setSocialMessage('#partyMessage','Only the party leader can send invites.',true);return;}if(currentParty.members.length>=5){setSocialMessage('#partyMessage','Your party is full.',true);return;}try{const players=await searchProfiles($('#partyInviteName').value);const target=players[0];if(!target)throw new Error('Player not found.');const {error}=await supabaseClient.from('party_invites').insert({party_id:currentParty.id,inviter_id:currentUser.id,invitee_id:target.id});if(error)throw error;setSocialMessage('#partyMessage',`Invitation sent to ${playerLabel(target)}.`);$('#partyInviteName').value='';}catch(err){setSocialMessage('#partyMessage',err.message,true);}});
   $('#partyInvitesList')?.addEventListener('click',async e=>{const yes=e.target.closest('[data-party-accept]'),no=e.target.closest('[data-party-decline]');if(!yes&&!no)return;try{const {error}=await supabaseClient.rpc('respond_to_party_invite',{p_invite_id:(yes||no).dataset.partyAccept||(yes||no).dataset.partyDecline,p_accept:Boolean(yes)});if(error)throw error;await loadParty();}catch(err){alert(err.message);}});
   $('#partyChatForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!currentParty)return;const input=$('#partyChatInput'),body=input.value.trim();if(!body)return;try{const {error}=await supabaseClient.from('party_messages').insert({party_id:currentParty.id,sender_id:currentUser.id,body});if(error)throw error;input.value='';await loadPartyChat();}catch(err){alert(err.message);}});
+  // ------------------------------------------------------------------
+  // Platform UI: everything below renders real rows from Supabase.
+  // Where the database has no data yet, an empty state is shown instead.
+  // ------------------------------------------------------------------
+  const MAPS=[
+    {key:'dust2',name:'Dust 2',focus:'62% 50%',credit:'Art: @shreyasfineart'},
+    {key:'mirage',name:'Mirage',focus:'40% 50%'},
+    {key:'anubis',name:'Anubis',focus:'48% 50%'},
+    {key:'cobblestone',name:'Cobblestone',focus:'100% 40%'}
+  ];
+  // ELO needed for levels 1-10. Display only: change these numbers to rebalance the levels.
+  const LEVELS=[0,800,950,1100,1250,1400,1550,1700,1850,2000];
+  const VOTE_WINDOW_MS=60000, ROOM_POLL_MS=4000, STATS_MAX_AGE_MS=30000;
+  const lastHtml=new WeakMap();
+  // Skips identical re-renders, so polling never restarts hover effects or loses focus.
+  function setHtml(target,html){const el=typeof target==='string'?$(target):target;if(el&&lastHtml.get(el)!==html){lastHtml.set(el,html);el.innerHTML=html;}}
+  const note=text=>`<p class="dash-note">${escapeHtml(text)}</p>`;
+  const signedNumber=n=>`${n>0?'+':''}${n}`;
+  function mapInfo(name){
+    const key=String(name||'').toLowerCase().replace(/^de_/,'').replace(/[^a-z0-9]/g,'');
+    return MAPS.find(m=>m.key===key||(m.key==='cobblestone'&&['cobble','cbble'].includes(key)))||null;
+  }
+  const mapImage=m=>`<img src="assets/maps/${m.key}.webp" alt="" loading="lazy" style="object-position:${m.focus}">`;
+  function avatarInner(p){
+    return p?.avatar_url?`<img src="${escapeHtml(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:`<span class="user-text">${escapeHtml(playerLabel(p).slice(0,1).toUpperCase())}</span>`;
+  }
+  function levelInfo(value){
+    const elo=Math.max(0,Number(value)||0);
+    let level=1;LEVELS.forEach((min,i)=>{if(elo>=min)level=i+1;});
+    const from=LEVELS[level-1],to=LEVELS[level];
+    return {elo,level,next:to===undefined?null:to-elo,progress:to===undefined?100:Math.round((elo-from)/(to-from)*100)};
+  }
+  function levelBadge(elo){const {level}=levelInfo(elo);return `<span class="level level-${level<4?'a':level<8?'b':level<10?'c':'d'}" title="Level ${level}">${level}</span>`;}
+  function eloBlock(profile){
+    const l=levelInfo(profile?.elo);
+    return `<div class="elo-block">${levelBadge(l.elo)}<div><strong>${l.elo.toLocaleString('en-US')} <small>ELO</small></strong><div class="bar"><i style="width:${l.progress}%"></i></div><small>${l.next===null?'Highest level reached':`${l.next} ELO to level ${l.level+1}`}</small></div></div>`;
+  }
+  const nameLink=p=>`<button type="button" class="name-link user-text" data-open-player="${escapeHtml(p?.id||'')}">${escapeHtml(playerLabel(p))}</button>`;
+
+  // ---------- Statistics from match_players + matches ----------
+  const isFinished=m=>Boolean(m&&(m.completed_at||['completed','finished'].includes(m.status)));
+  function matchResult(row,match){
+    if(!isFinished(match))return null;
+    const first=Number(row.team_number)===1;
+    if(match.team1_score!=null&&match.team2_score!=null){
+      if(match.team1_score===match.team2_score)return 'draw';
+      return (match.team1_score>match.team2_score)===first?'win':'loss';
+    }
+    const mine=first?match.team1_id:match.team2_id;
+    return match.winner_team_id&&mine?(match.winner_team_id===mine?'win':'loss'):null;
+  }
+  const MATCH_COLUMNS='id,status,map_name,region,created_at,completed_at,team1_id,team2_id,winner_team_id,team1_score,team2_score';
+  async function loadPlayerStats(userId){
+    const {data,error}=await supabaseClient.from('match_players').select('match_id,team_number,kills,deaths,assists,elo_before,elo_after').eq('user_id',userId).limit(1000);
+    if(error)throw error;
+    const rows=data||[],matches={};
+    for(let i=0;i<rows.length;i+=100){
+      const r=await supabaseClient.from('matches').select(MATCH_COLUMNS).in('id',rows.slice(i,i+100).map(x=>x.match_id));
+      if(r.error)throw r.error;
+      (r.data||[]).forEach(m=>{matches[m.id]=m;});
+    }
+    const list=rows.map(row=>({...row,match:matches[row.match_id],result:matchResult(row,matches[row.match_id])})).filter(x=>x.match&&x.match.status!=='cancelled')
+      .sort((a,b)=>new Date(b.match.created_at)-new Date(a.match.created_at));
+    const done=list.filter(x=>isFinished(x.match)),wins=done.filter(x=>x.result==='win').length,losses=done.filter(x=>x.result==='loss').length;
+    const scored=done.filter(x=>x.kills!=null&&x.deaths!=null),kills=scored.reduce((n,x)=>n+x.kills,0),deaths=scored.reduce((n,x)=>n+x.deaths,0);
+    return {list,total:done.length,wins,losses,winRate:wins+losses?Math.round(wins/(wins+losses)*100):null,
+      kd:scored.length?(kills/Math.max(1,deaths)).toFixed(2):null,avgKills:scored.length?(kills/scored.length).toFixed(1):null};
+  }
+  function statsHtml(s){
+    const item=(label,value,cls='')=>`<div class="${cls}"><span>${label}</span><strong>${value??'—'}</strong></div>`;
+    return item('MATCHES',s.total)+item('WINS',s.wins,'is-win')+item('LOSSES',s.losses,'is-loss')+item('WIN RATE',s.winRate===null?null:s.winRate+'%')+item('K/D RATIO',s.kd)+item('AVG KILLS',s.avgKills);
+  }
+  function matchListHtml(list){
+    if(!list.length)return '<div class="empty"><strong>NO MATCHES YET</strong><p>Your match history will appear here after your first recorded competitive game.</p></div>';
+    return list.map(x=>{
+      const m=x.match,map=mapInfo(m.map_name),live=!isFinished(m);
+      const label=live?(m.status==='live'?'LIVE':'PENDING'):{win:'WIN',loss:'LOSS',draw:'DRAW'}[x.result]||'NO RESULT';
+      const mine=Number(x.team_number)===1,score=m.team1_score!=null&&m.team2_score!=null?(mine?`${m.team1_score} : ${m.team2_score}`:`${m.team2_score} : ${m.team1_score}`):'—';
+      const change=x.elo_before!=null&&x.elo_after!=null?x.elo_after-x.elo_before:null;
+      const date=new Date(m.completed_at||m.created_at).toLocaleDateString(document.documentElement.lang||'en',{day:'numeric',month:'short'});
+      return `<button type="button" class="match-row is-${live?'live':x.result||'none'}" data-open-match="${escapeHtml(m.id)}"><span class="match-thumb">${map?mapImage(map):''}</span><span class="match-main"><strong>${map?escapeHtml(map.name):escapeHtml(m.map_name||'—')}</strong><small>${escapeHtml(date)}</small></span><span class="match-result">${label}</span><span class="match-score">${score}</span><span class="match-kda">${x.kills==null?'—':`${x.kills} / ${x.deaths??0} / ${x.assists??0}`}</span><span class="match-elo ${change>0?'up':change<0?'down':''}">${change===null?'—':signedNumber(change)}</span></button>`;
+    }).join('');
+  }
+  function mapStatsHtml(list){
+    const rows=MAPS.map(m=>{const x=list.filter(r=>r.result&&mapInfo(r.match.map_name)===m),w=x.filter(r=>r.result==='win').length;return {m,n:x.length,w,pct:x.length?Math.round(w/x.length*100):0};}).filter(r=>r.n);
+    return rows.length?rows.map(r=>`<div class="map-stat"><span class="match-thumb">${mapImage(r.m)}</span><div><strong>${escapeHtml(r.m.name)}</strong><div class="bar"><i style="width:${r.pct}%"></i></div></div><b>${r.pct}%</b><small>${r.w} / ${r.n}</small></div>`).join(''):note('Map results appear after your first finished match.');
+  }
+  function trendHtml(points){
+    if(points.length<2)return note('Your ELO graph appears after two rated matches.');
+    const min=Math.min(...points),max=Math.max(...points),span=Math.max(1,max-min);
+    const xy=points.map((v,i)=>`${(i/(points.length-1)*300).toFixed(1)},${(80-(v-min)/span*70).toFixed(1)}`).join(' ');
+    return `<div class="trend"><svg viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="ELO TREND"><polyline points="${xy}"/></svg><div><span>${min}</span><span>${max}</span></div></div>`;
+  }
+
+  // ---------- My dashboard and profile ----------
+  let myProfile=null,myStatsAt=0,friendProfiles=[];
+  function resetMyData(){
+    myProfile=null;myStatsAt=0;friendProfiles=[];roomId=null;stopRoom();
+    ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages'].forEach(id=>setHtml(id,''));
+  }
+  function renderMe(){
+    if(!myProfile)return;
+    const p=myProfile;
+    setHtml('#overviewCard',`<div class="avatar avatar-l">${avatarInner(p)}</div><div class="player-card-copy"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(currentRole)}<span class="tag">${escapeHtml(p.rank||'UNRANKED')}</span></div></div>${eloBlock(p)}`);
+    setHtml('#profileElo',eloBlock(p)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(p.rank||'UNRANKED')}</b></p>`);
+    setHtml('#chipAvatar',avatarInner(p));
+    $('#chipName').textContent=playerLabel(p);
+    setHtml('#chipElo',`${levelBadge(p.elo)}${Number(p.elo||0).toLocaleString('en-US')} ELO`);
+    $('#profileHandle').textContent=p.username?'@'+p.username:'';
+    renderFriendsLeaderboard();
+  }
+  async function loadMyStats(force=false){
+    if(!currentUser||(!force&&Date.now()-myStatsAt<STATS_MAX_AGE_MS))return;
+    const id=currentUser.id;myStatsAt=Date.now();
+    try{
+      const [s,history]=await Promise.all([loadPlayerStats(id),
+        supabaseClient.from('elo_history').select('old_elo,new_elo,created_at').eq('user_id',id).order('created_at',{ascending:false}).limit(20)]);
+      if(sessionUserId!==id)return;
+      ['#overviewStats','#profileStats','#historyStats'].forEach(el=>setHtml(el,statsHtml(s)));
+      setHtml('#overviewMatches',matchListHtml(s.list.slice(0,6)));
+      setHtml('#profileMatches',matchListHtml(s.list.slice(0,8)));
+      setHtml('#matchHistoryList',matchListHtml(s.list.slice(0,50)));
+      setHtml('#profileMaps',mapStatsHtml(s.list));
+      const h=(history.data||[]).reverse();
+      setHtml('#eloTrend',history.error?note(`Could not load ELO history: ${history.error.message}`):trendHtml(h.length?[h[0].old_elo,...h.map(x=>x.new_elo)]:[]));
+    }catch(error){
+      if(sessionUserId!==id)return;
+      myStatsAt=0;console.error('Statistics load:',error);
+      ['#overviewMatches','#profileMatches','#matchHistoryList'].forEach(el=>setHtml(el,note(`Could not load statistics: ${error.message}`)));
+    }
+  }
+  async function refreshMe(){
+    if(!currentUser)return;const id=currentUser.id;
+    const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country').eq('id',id).maybeSingle();
+    if(error||!data||sessionUserId!==id)return;
+    myProfile={...data,avatar_url:data.avatar_url||myProfile?.avatar_url};renderMe();
+  }
+  function renderFriendsLeaderboard(){
+    if(!myProfile)return;
+    const rows=[myProfile,...friendProfiles].sort((a,b)=>Number(b.elo||0)-Number(a.elo||0)).slice(0,8);
+    setHtml('#friendsLeaderboard',rows.map((p,i)=>`<div class="mini-row ${p.id===myProfile.id?'is-me':''}"><b>${i+1}</b><span class="avatar avatar-s">${avatarInner(p)}</span>${nameLink(p)}${levelBadge(p.elo)}<strong>${Number(p.elo||0).toLocaleString('en-US')}</strong></div>`).join('')+(friendProfiles.length?'':note('Add friends to compare your ELO with them.')));
+  }
+
+  // ---------- Any player's public profile + global search ----------
+  let playerRun=0;
+  async function openPlayer(id){
+    if(!currentUser||!id)return;
+    if(id===currentUser.id){goView('profile');return;}
+    const run=++playerRun;
+    setHtml('#playerPage',note('Loading player…'));showView('player');
+    try{
+      const [profiles,role,s]=await Promise.all([getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
+      if(run!==playerRun)return;
+      const p=profiles[0];if(!p)throw new Error('Player not found.');
+      setHtml('#playerPage',`<div class="panel profile-hero"><div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(p.rank||'UNRANKED')}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div></div><div class="profile-elo">${eloBlock(p)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+    }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
+  }
+  const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
+  let searchTimer=null,searchRun=0;
+  function closeSearch(){searchRun++;clearTimeout(searchTimer);if(searchBox)searchBox.hidden=true;}
+  async function runSearch(){
+    const term=searchInput.value.trim(),run=++searchRun;
+    if(term.length<2||!currentUser){searchBox.hidden=true;return;}
+    try{
+      const players=await searchProfiles(term);if(run!==searchRun)return;
+      setHtml(searchBox,players.length?players.map(p=>`<button type="button" class="search-row" data-open-player="${escapeHtml(p.id)}"><span class="avatar avatar-s">${avatarInner(p)}</span><span class="user-text">${escapeHtml(playerLabel(p))}<small>@${escapeHtml(p.username||'')}</small></span>${levelBadge(p.elo)}<b>${Number(p.elo||0).toLocaleString('en-US')}</b></button>`).join(''):note('No players found.'));
+    }catch(error){if(run!==searchRun)return;setHtml(searchBox,note(error.message));}
+    searchBox.hidden=false;
+  }
+  searchInput?.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(runSearch,250);});
+  $('#globalSearchForm')?.addEventListener('submit',e=>{e.preventDefault();clearTimeout(searchTimer);runSearch();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSearch();});
+  document.addEventListener('click',e=>{
+    if(!e.target.closest('#globalSearchForm'))closeSearch();
+    const player=e.target.closest('[data-open-player]'),match=e.target.closest('[data-open-match]');
+    if(player){closeSearch();if(searchInput)searchInput.value='';openPlayer(player.dataset.openPlayer);}
+    else if(match)openRoom(match.dataset.openMatch);
+  });
+
+  // ---------- Map cards (public page, map pool, match room vote) ----------
+  let previewMap=null;
+  function mapCardsHtml({votes=[],people={},myId=null,picked=null,open=false,mode}){
+    const total=votes.length,counts=MAPS.map(m=>votes.filter(v=>mapInfo(v.map_name)===m)),top=Math.max(0,...counts.map(v=>v.length));
+    return MAPS.map((m,i)=>{
+      const v=counts[i],mine=v.some(x=>x.user_id===myId),chosen=picked===m,selected=mode==='room'?mine:previewMap===m.key;
+      const cls=['map-card',selected&&'is-selected',chosen&&'is-picked',picked&&!chosen&&'is-out',mode==='room'&&!picked&&top&&v.length===top&&'is-leading'].filter(Boolean).join(' ');
+      const tag=chosen?'SELECTED MAP':mode==='room'?(mine?'YOUR VOTE':cls.includes('is-leading')?'LEADING':''):selected?'SELECTED':'';
+      const body=`${mapImage(m)}<span class="map-card-top">${tag?`<b class="map-tag">${tag}</b>`:'<i></i>'}${mode==='room'?`<b class="map-count" aria-label="Votes">${v.length}</b>`:''}</span><span class="map-card-body"><strong>${m.name.toUpperCase()}</strong>${mode==='room'?`<span class="bar"><i style="width:${total?Math.round(v.length/total*100):0}%"></i></span><span class="map-voters">${v.slice(0,10).map(x=>`<span class="avatar avatar-xs" title="${escapeHtml(playerLabel(people[x.user_id]))}">${avatarInner(people[x.user_id])}</span>`).join('')}</span>`:''}${m.credit?`<small class="art-credit">${m.credit}</small>`:''}</span>`;
+      return mode==='public'?`<div class="${cls}">${body}</div>`:`<button type="button" class="${cls}" data-map="${m.name}" aria-pressed="${selected}" ${mode==='room'&&!open?'disabled':''}>${body}</button>`;
+    }).join('');
+  }
+  setHtml('[data-map-pool="public"]',mapCardsHtml({mode:'public'}));
+  setHtml('[data-map-pool="preview"]',mapCardsHtml({mode:'preview'}));
+  $('[data-map-pool="preview"]')?.addEventListener('click',e=>{
+    const card=e.target.closest('[data-map]');if(!card)return;
+    const key=mapInfo(card.dataset.map).key;previewMap=previewMap===key?null:key;
+    $$('.map-card',e.currentTarget).forEach(c=>{const on=mapInfo(c.dataset.map).key===previewMap;c.classList.toggle('is-selected',on);c.setAttribute('aria-pressed',String(on));});
+    const label=$('#mapVoteMessage');if(label)label.textContent=previewMap?'Preview only. Votes count in the match room.':'Map voting opens in the match room after all 10 players accept.';
+  });
+
+  // ---------- Match room ----------
+  let roomId=null,roomRun=0,roomTimer=null,roomClock=null,room=null,votesInstalled=true,voteBusy=false,voteError='';
+  function stopRoom(){roomRun++;clearTimeout(roomTimer);clearInterval(roomClock);roomTimer=roomClock=null;room=null;}
+  function startRoom(){
+    stopRoom();voteError='';
+    if(!roomId)return;
+    ['#roomTeam1','#roomTeam2','#roomInfo','#matchChatMessages','[data-map-pool="room"]'].forEach(id=>setHtml(id,''));
+    setHtml('#roomHead',note('Loading match…'));$('#voteMessage').textContent='';$('#voteTimer').textContent='';
+    roomClock=setInterval(tickRoom,1000);loadRoom();
+  }
+  function openRoom(id){roomId=id;showView('lobby');}
+  const votesMissing=e=>['42P01','PGRST205','PGRST202','42883'].includes(e?.code);
+  async function loadRoom(){
+    const id=roomId,run=roomRun;if(!id||!currentUser)return;
+    clearTimeout(roomTimer);
+    try{
+      const of=(table,columns)=>supabaseClient.from(table).select(columns).eq('match_id',id);
+      const [match,players,accepts,votes,chat]=await Promise.all([
+        supabaseClient.from('matches').select(MATCH_COLUMNS).eq('id',id).maybeSingle(),
+        of('match_players','user_id,team_number,kills,deaths,assists,elo_before,elo_after'),
+        of('match_acceptances','user_id,status'),
+        votesInstalled?of('match_map_votes','user_id,map_name,created_at'):{data:[]},
+        of('match_chat_messages','id,sender_id,body,created_at').order('created_at',{ascending:false}).limit(60)]);
+      if(run!==roomRun)return;
+      if(match.error||players.error)throw match.error||players.error;
+      if(!match.data)throw new Error('Match not found.');
+      if(votesMissing(votes.error))votesInstalled=false;
+      const rows=players.data||[],messages=(chat.data||[]).slice().reverse();
+      const profiles=await getProfiles([...rows.map(x=>x.user_id),...messages.map(x=>x.sender_id)]);
+      if(run!==roomRun)return;
+      room={match:match.data,players:rows,accepts:accepts.data||[],votes:votes.data||[],messages,people:Object.fromEntries(profiles.map(p=>[p.id,p])),
+        isPlayer:rows.some(x=>x.user_id===currentUser.id),voteLoadError:votes.error&&!votesMissing(votes.error)?votes.error.message:'',chatError:chat.error?.message||''};
+      renderRoom();
+      if(voteState().due)await settleVote();
+    }catch(error){
+      if(run!==roomRun)return;
+      console.error('Match room load:',error);if(!room)setHtml('#roomHead',note(`Could not load match: ${error.message}`));
+    }
+    if(run===roomRun&&!(room&&(isFinished(room.match)||room.match.status==='cancelled')))roomTimer=setTimeout(loadRoom,ROOM_POLL_MS);
+  }
+  function voteState(){
+    const m=room.match,first=room.votes.length?Math.min(...room.votes.map(v=>Date.parse(v.created_at))):null;
+    const left=first===null?null:first+VOTE_WINDOW_MS-Date.now(),active=votesInstalled&&!m.map_name&&m.status==='live'&&!isFinished(m);
+    const all=room.players.length>0&&room.votes.length>=room.players.length;
+    return {left,open:active&&room.isPlayer&&!all&&(left===null||left>0),due:active&&room.isPlayer&&first!==null&&(all||left<=0),mine:room.votes.find(v=>v.user_id===currentUser.id)};
+  }
+  async function settleVote(){
+    const run=roomRun,{data,error}=await supabaseClient.rpc('resolve_map_vote',{p_match_id:roomId});
+    if(run!==roomRun||!room)return;
+    if(votesMissing(error))votesInstalled=false;
+    if(data){room.match.map_name=data;renderRoom();}
+  }
+  const clock=ms=>{const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600);return `${h?h+':':''}${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;};
+  let lastDue=false;
+  function tickRoom(){
+    if(!room)return;
+    const s=voteState(),timer=$('#voteTimer'),elapsed=$('#roomElapsed');
+    if(timer){timer.textContent=s.open&&s.left!==null?clock(s.left+999):'';timer.hidden=!timer.textContent;}
+    if(elapsed)elapsed.textContent=clock(Date.now()-Date.parse(room.match.created_at));
+    if(s.due&&!lastDue){renderRoom();loadRoom();}
+    lastDue=s.due;
+  }
+  function renderRoom(){
+    const {match:m,players,people}=room,finished=isFinished(m),map=mapInfo(m.map_name),live=m.status==='live'&&!finished;
+    const first=players.some(p=>Number(p.team_number)===0)?0:1;
+    const teams=[players.filter(p=>Number(p.team_number)===first),players.filter(p=>Number(p.team_number)!==first)];
+    const elo=p=>Number(p.elo_before??people[p.user_id]?.elo??0),average=t=>t.length?Math.round(t.reduce((n,p)=>n+elo(p),0)/t.length).toLocaleString('en-US'):null;
+    const status=finished?'MATCH FINISHED':m.status==='cancelled'?'MATCH CANCELLED':live?(m.map_name?'MATCH LIVE':'MAP VOTE'):'WAITING FOR PLAYERS';
+    const scored=m.team1_score!=null&&m.team2_score!=null;
+    setHtml('#roomHead',`${map?mapImage(map):''}<div class="room-side"><span>TEAM 1</span><strong>${scored?m.team1_score:average(teams[0])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}</div><div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'COMPETITIVE 5V5'}</h2>${finished||m.status==='cancelled'?'':`<p><span>TIME IN ROOM</span> <b id="roomElapsed">${clock(Date.now()-Date.parse(m.created_at))}</b></p>`}</div><div class="room-side"><span>TEAM 2</span><strong>${scored?m.team2_score:average(teams[1])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}</div>`);
+    teams.forEach((team,i)=>{
+      const sorted=team.slice().sort((a,b)=>elo(b)-elo(a)||(a.user_id<b.user_id?-1:1));
+      setHtml(`#roomTeam${i+1}`,`<div class="panel-head"><h3>TEAM ${i+1}</h3><span class="tag">${team.length}/5</span></div>`+sorted.map((p,n)=>{
+        const who=people[p.user_id]||{id:p.user_id},a=room.accepts.find(x=>x.user_id===p.user_id)?.status,ready=a==='accepted'||live||finished,declined=a==='declined';
+        return `<div class="team-row ${p.user_id===currentUser.id?'is-me':''}"><span class="avatar">${avatarInner(who)}</span><span class="team-name">${nameLink(who)}<small>${n===0?'<b>TEAM LEADER</b>':''}<span>${elo(p).toLocaleString('en-US')} ELO</span></small></span>${levelBadge(elo(p))}<em class="${declined?'is-no':ready?'is-ready':''}">${finished&&p.kills!=null?`${p.kills}/${p.deaths??0}/${p.assists??0}`:declined?'DECLINED':ready?'READY':'WAITING'}</em></div>`;
+      }).join('')+Array.from({length:Math.max(0,5-team.length)},()=>'<div class="team-row is-empty"><span class="avatar"></span><span class="team-name">EMPTY SLOT</span></div>').join(''));
+    });
+    const s=voteState();
+    setHtml('[data-map-pool="room"]',mapCardsHtml({mode:'room',votes:room.votes,people,myId:currentUser.id,picked:map,open:s.open&&!voteBusy}));
+    $('#voteMessage').classList.toggle('is-error',Boolean(voteError||room.voteLoadError));
+    const text=voteError||room.voteLoadError||(m.map_name?'The map has been selected.':finished||m.status==='cancelled'?'No map was recorded for this match.':!votesInstalled?'Map voting is not installed yet. The site owner needs to add the votes table to the database.':!live?'Voting opens after all 10 players accept.':!room.isPlayer?'Only players in this match can vote.':s.open?(s.mine?'Your vote is in. You can change it until the timer ends.':'Choose a map. A 60-second timer starts with the first vote.'):'Voting is closed. Confirming the result…');
+    if($('#voteMessage').dataset.source!==text){$('#voteMessage').dataset.source=text;$('#voteMessage').textContent=text;}
+    setHtml('#roomInfo',[['MATCH ID',`<code>${escapeHtml(m.id.slice(0,8))}</code>`],['MODE','5 vs 5'],['REGION',escapeHtml(m.region||'—')],['MAP',map?escapeHtml(map.name):'—'],['PLAYERS',`${players.length} / 10`],['CREATED',escapeHtml(new Date(m.created_at).toLocaleString(document.documentElement.lang||'en',{dateStyle:'medium',timeStyle:'short'}))]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''));
+    const box=$('#matchChatMessages'),atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<40;
+    setHtml(box,room.chatError?note(`Could not load chat: ${room.chatError}`):!room.isPlayer?note('Match chat is visible to players in this match.'):room.messages.length?room.messages.map(x=>`<div class="chat-line"><strong>${escapeHtml(playerLabel(people[x.sender_id]))}</strong><span>${escapeHtml(x.body)}</span><small>${new Date(x.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></div>`).join(''):note('No messages yet. Say hello to your match.'));
+    if(atEnd)box.scrollTop=box.scrollHeight;
+    $('#matchChatForm').hidden=!room.isPlayer;
+    tickTimerOnly();
+  }
+  function tickTimerOnly(){const s=voteState(),t=$('#voteTimer');if(t){t.textContent=s.open&&s.left!==null?clock(s.left+999):'';t.hidden=!t.textContent;}}
+  $('[data-map-pool="room"]')?.addEventListener('click',async e=>{
+    const card=e.target.closest('[data-map]');if(!card||!room||voteBusy||!voteState().open)return;
+    const run=roomRun;voteBusy=true;voteError='';
+    try{
+      const {error}=await supabaseClient.rpc('cast_map_vote',{p_match_id:roomId,p_map_name:card.dataset.map});
+      if(votesMissing(error))votesInstalled=false;else if(error)voteError=`Could not save your vote: ${error.message}`;
+    }finally{voteBusy=false;if(run===roomRun)await loadRoom();}
+  });
+  $('#matchChatForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();const input=$('#matchChatInput'),body=input.value.trim();if(!body||!room?.isPlayer)return;
+    const button=$('button',e.currentTarget);button.disabled=true;
+    try{const {error}=await supabaseClient.from('match_chat_messages').insert({match_id:roomId,sender_id:currentUser.id,body});if(error)throw error;input.value='';await loadRoom();}
+    catch(error){alert(error.message);}finally{button.disabled=false;}
+  });
+  async function loadAcceptProgress(matchId){
+    const {data,error}=await supabaseClient.from('match_acceptances').select('user_id,status').eq('match_id',matchId);
+    const box=$('#acceptProgress');if(!box||activeQueueMatchId!==matchId||queueCard?.dataset.state!=='found')return;
+    if(error||!data?.length){box.hidden=true;return;}
+    const n=data.filter(x=>x.status==='accepted').length;
+    setHtml(box,`<div>${Array.from({length:10},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</div><span>${n} / 10</span>`);box.hidden=false;
+  }
+
+  // ---------- Public leaderboard (real players) ----------
+  async function loadPublicLeaderboard(){
+    if(!supabaseClient||!$('#publicLeaderboardRows'))return;
+    const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo').order('elo',{ascending:false,nullsFirst:false}).limit(5);
+    setHtml('#publicLeaderboardRows',error?'<tr><td colspan="4">Rankings are not available right now.</td></tr>':data?.length?data.map((p,i)=>`<tr><td class="leaderboard-position">${i+1}</td><td><span class="leaderboard-player"><span class="avatar avatar-s">${avatarInner(p)}</span><strong>${escapeHtml(playerLabel(p))}</strong></span></td><td>${levelBadge(p.elo)}</td><td class="leaderboard-elo">${Number(p.elo||0).toLocaleString('en-US')}</td></tr>`).join(''):'<tr><td colspan="4">No ranked players yet.</td></tr>');
+  }
+  function goView(name){
+    if(name==='lobby'){const nav=$('#matchLobbyNav');if(!nav||nav.hidden)return;roomId=nav.dataset.matchId;}
+    showView(name);closeDashMenu();
+    const log=e=>console.error(e);
+    if(name==='friends')loadSocialData();
+    if(name==='party')loadParty().catch(log);
+    if(name==='ranking')loadLeaderboard();
+    if(name==='notifications')loadNotifications().catch(log);
+    if(name==='admin')loadMemberList().catch(err=>setSocialMessage('#memberListMessage',err.message,true));
+    if(['overview','profile','matches'].includes(name)){refreshMe().catch(log);loadMyStats();}
+  }
+
   const profileForm=$('#editProfileForm');
   profileForm?.addEventListener('submit',async e=>{
     e.preventDefault();
@@ -384,6 +715,7 @@
       const partyOwner=$('#partyOwner'); if(partyOwner && (!currentParty || currentParty.leader_id===currentUser.id)) partyOwner.textContent=(updated.display_name||displayName)+' · Party leader';
       $('#faceitNameInput').value=updated.username;
       $('#displayNameInput').value=updated.display_name;
+      myProfile={...myProfile,...updated};renderMe();
       setSocialMessage('#profileEditMessage','Profile saved successfully. Your Discord account remains linked.');
       await loadFriends();
     }catch(err){setSocialMessage('#profileEditMessage',err.message||'Could not save profile.',true);}
@@ -412,10 +744,10 @@
   });
   dashBackdrop?.addEventListener('click',closeDashMenu);
   document.addEventListener('keydown',event=>{if(event.key==='Escape')closeDashMenu();});
-  window.addEventListener('resize',()=>{if(window.innerWidth>760)closeDashMenu();});
-  $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.dashView==='lobby' && $('#matchLobbyNav')?.hidden)return;showView(b.dataset.dashView);closeDashMenu();if(b.dataset.dashView==='friends')loadFriends().catch(e=>console.error(e));if(b.dataset.dashView==='party')loadParty().catch(e=>console.error(e));if(b.dataset.dashView==='ranking')loadLeaderboard();if(b.dataset.dashView==='notifications')loadNotifications().catch(e=>console.error(e));}));
+  window.addEventListener('resize',()=>{if(window.innerWidth>900)closeDashMenu();});
+  $$('.dash-nav').forEach(b=>b.addEventListener('click',()=>goView(b.dataset.dashView)));
   $('#refreshLeaderboard')?.addEventListener('click',loadLeaderboard);
-  $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goView)));
+  $$('[data-go-view]').forEach(b=>b.addEventListener('click',()=>goView(b.dataset.goView)));
   $('#dashLogout')?.addEventListener('click',signOut);
   // Matchmaking: the server selects the first 10 queued players, then randomizes
   // their teams. ELO is deliberately not used for queue selection or team balance.
@@ -423,7 +755,7 @@
   let queueActive=false, queueRun=0, queueErrorUntil=0, matchResponseBusy=false;
   let respondedMatchId=null, promptedMatchId=null, revealedMatchId=null;
   const POLL_MS=2500, LIVE_POLL_MS=15000;
-  const queueButton=$('#queueButton'), queueMessage=$('#queueMessage');
+  const queueButton=$('#queueButton'), queueMessage=$('#queueMessage'), queueCard=$('#queueCard');
   let cancelQueueButton=$('#cancelQueueButton');
   if(!cancelQueueButton&&queueMessage){
     cancelQueueButton=document.createElement('button');
@@ -444,6 +776,18 @@
   function setQueueButton(text,disabled){
     if(!queueButton)return;
     queueButton.disabled=disabled;if(queueButton.textContent!==text)queueButton.textContent=text;
+    const state={'JOINING…':'searching','IN QUEUE':'searching','MATCH FOUND':'found','MATCH LIVE':'live'}[text]||'idle';
+    if(queueCard)queueCard.dataset.state=state;
+    if(state!=='found'&&$('#acceptProgress'))$('#acceptProgress').hidden=true;
+    const chip=$('#queueChip'),chipText=$('#queueChipText');
+    if(chip){chip.hidden=state==='idle';chip.dataset.state=state;chip.dataset.goView=state==='live'?'lobby':'play';}
+    if(chipText&&state!=='searching')chipText.textContent=text;
+    updateQueueTimer();
+  }
+  function updateQueueTimer(){
+    const timer=$('#queueTimer'),chipText=$('#queueChipText'),on=Boolean(queueSearchStartedAt&&queueCard?.dataset.state==='searching');
+    if(timer){timer.hidden=!on;timer.textContent=queueElapsed();}
+    if(on&&chipText)chipText.textContent=queueElapsed();
   }
   function hideMatchActions(){const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;}
   function stopQueueClock(){
@@ -465,7 +809,7 @@
     queueActive=false;stopQueuePolling();stopQueueClock();
     activeQueueMatchId=null;hideMatchActions();
     if(cancelQueueButton)cancelQueueButton.hidden=true;
-    setQueueButton('JOIN QUEUE ↗',false);
+    setQueueButton('JOIN QUEUE',false);
     if(text)queueStatus(text);
   }
   // Full reset when the signed-in user changes, so nothing leaks to the next account.
@@ -483,8 +827,9 @@
     return `${mm}:${ss}`;
   }
   function showSearchingStatus(){
+    updateQueueTimer();
     if(Date.now()<queueErrorUntil)return;
-    queueStatus(`SEARCHING FOR 10 PLAYERS • ${queueElapsed()}  |  The first 10 players are matched together; teams are randomized.`);
+    queueStatus('Searching for players. The first 10 are matched together and teams are randomized.');
   }
   function startQueueClock(startedAt=Date.now()){
     if(queueClockTimer)return;
@@ -515,7 +860,7 @@
     setQueueButton('MATCH LIVE',true);
     queueStatus('All 10 players accepted. Match lobby is ready.');
     // Open the lobby once; later polls must not pull the player back to it.
-    if(revealedMatchId!==matchId){revealedMatchId=matchId;showView('lobby');}
+    if(revealedMatchId!==matchId){revealedMatchId=matchId;openRoom(matchId);}
   }
   async function pollMatchmaking(recovering=false){
     if(!currentUser||!supabaseClient||!queueActive)return;
@@ -553,6 +898,7 @@
         stopQueueClock();
         if(cancelQueueButton)cancelQueueButton.hidden=true;
         setQueueButton('MATCH FOUND',true);
+        if(match?.status!=='live')loadAcceptProgress(entry.match_id).catch(console.error);
         if(match?.status==='live'){
           revealLiveMatch(entry.match_id);delay=LIVE_POLL_MS;
         }else if(entry.accepted||respondedMatchId===entry.match_id){
@@ -660,10 +1006,6 @@
       if(actions)$$('button',actions).forEach(button=>button.disabled=false);
     }
   });
-  $$('.map-choice').forEach(button=>button.addEventListener('click',()=>{
-    $$('.map-choice').forEach(x=>x.classList.toggle('selected',x===button));
-    const label=$('#mapVoteMessage'); if(label) label.textContent=`Preview selection: ${button.dataset.map}. Official votes are collected only inside an accepted live match.`;
-  }));
   $('#scoreboardUpload')?.addEventListener('change',e=>{
     const files=[...(e.target.files||[])],box=$('#screenshotPreview'),status=$('#verificationStatus'); if(!box)return;
     box.innerHTML=''; files.forEach(file=>{const url=URL.createObjectURL(file),item=document.createElement('div');item.className='screenshot-thumb';const img=document.createElement('img');img.src=url;img.alt='Selected scoreboard screenshot';const name=document.createElement('small');name.textContent=file.name;item.append(img,name);box.append(item);});
@@ -689,11 +1031,11 @@
       'YOUR PARTY':'ВАША ГРУППА','INVITE A FRIEND':'ПРИГЛАСИТЬ ДРУГА','PARTY CHAT':'ЧАТ ГРУППЫ','CREATE PARTY':'СОЗДАТЬ ГРУППУ','SEND INVITE':'ОТПРАВИТЬ ПРИГЛАШЕНИЕ','No pending invitations':'Нет ожидающих приглашений','Join a party to use chat.':'Вступите в группу, чтобы пользоваться чатом.','Loading your party…':'Загрузка вашей группы…','SOLO':'ОДИН','PLAY TOGETHER':'ИГРАЙТЕ ВМЕСТЕ',
       'ACCOUNT':'АККАУНТ','LANGUAGE':'ЯЗЫК','ACCOUNT SECURITY':'БЕЗОПАСНОСТЬ АККАУНТА','English · Русский · Türkçe':'Английский · Русский · Турецкий','Discord authentication and Supabase account security.':'Авторизация через Discord и безопасность аккаунта Supabase.',
       'NO MATCHES YET':'ПОКА НЕТ МАТЧЕЙ','Your match history will appear here after your first recorded competitive game.':'История матчей появится здесь после первой зарегистрированной соревновательной игры.',
-      'PLAYER IDENTITY':'ДАННЫЕ ИГРОКА','YOUR ':'ВАШ ','PROFILE':'ПРОФИЛЬ','Your RE:STRIKE account information.':'Информация вашего аккаунта RE:STRIKE.','ACCOUNT ACTIVE':'АККАУНТ АКТИВЕН','MEMBER':'УЧАСТНИК','SERVER LEADER':'РУКОВОДИТЕЛЬ СЕРВЕРА','MODERATOR':'МОДЕРАТОР','STAFF':'ПЕРСОНАЛ','SUPPORT':'ПОДДЕРЖКА',
+      'PLAYER IDENTITY':'ДАННЫЕ ИГРОКА','PROFILE':'ПРОФИЛЬ','Your RE:STRIKE account information.':'Информация вашего аккаунта RE:STRIKE.','ACCOUNT ACTIVE':'АККАУНТ АКТИВЕН','MEMBER':'УЧАСТНИК','SERVER LEADER':'РУКОВОДИТЕЛЬ СЕРВЕРА','MODERATOR':'МОДЕРАТОР','STAFF':'ПЕРСОНАЛ','SUPPORT':'ПОДДЕРЖКА',
       'COMPETE TOGETHER':'СОРЕВНУЙТЕСЬ ВМЕСТЕ','COMMUNITY TOURNAMENTS':'ТУРНИРЫ СООБЩЕСТВА','TOURNAMENTS COMING SOON':'ТУРНИРЫ СКОРО ПОЯВЯТСЯ','Upcoming brackets and registrations will appear here.':'Здесь появятся будущие сетки турниров и регистрация.',
       'YOUR MILESTONES':'ВАШИ ДОСТИЖЕНИЯ','ACHIEVEMENTS & ':'ДОСТИЖЕНИЯ И ','MEDALS':'МЕДАЛИ','NO MEDALS YET':'ПОКА НЕТ МЕДАЛЕЙ','Achievements unlock as verified matches are recorded.':'Награды открываются после подтверждения матчей.',
       'GLOBAL CHAT':'ОБЩИЙ ЧАТ','CHAT SERVICE NOT CONNECTED':'ЧАТ НЕ ПОДКЛЮЧЕН','Global, party and private match chat will be permission-protected.':'Общий чат, чат группы и приватный чат матча будут защищены правами доступа.',
-      'YOUR COMPETITIVE RECORD':'ВАША ИГРОВАЯ СТАТИСТИКА','MATCH ':'МАТЧИ ','Review your previous games and performance.':'Просматривайте предыдущие игры и результаты.',
+      'YOUR COMPETITIVE RECORD':'ВАША ИГРОВАЯ СТАТИСТИКА','Review your previous games and performance.':'Просматривайте предыдущие игры и результаты.',
       'TEAM LINEUP':'СОСТАВ КОМАНД','COUNTER-TERRORISTS':'КОНТРТЕРРОРИСТЫ','TERRORISTS':'ТЕРРОРИСТЫ','5 players · CT side':'5 игроков · сторона КТ','5 players · T side':'5 игроков · сторона Т','READY':'ГОТОВ',
       'SCREENSHOT SUBMISSION':'ОТПРАВКА СКРИНШОТА','POST-MATCH':'ПОСЛЕ МАТЧА','RESULT & ELO':'РЕЗУЛЬТАТ И ELO','＋ UPLOAD SCOREBOARD SCREENSHOT':'＋ ЗАГРУЗИТЬ СКРИНШОТ ТАБЛИЦЫ','No screenshots submitted. Automated verification service is not connected yet.':'Скриншоты не отправлены. Автоматическая проверка пока не подключена.'
 ,
@@ -742,7 +1084,7 @@
       'YOUR PARTY':'TAKIMIN','INVITE A FRIEND':'ARKADAŞ DAVET ET','PARTY CHAT':'TAKIM SOHBETİ','CREATE PARTY':'TAKIM OLUŞTUR','SEND INVITE':'DAVET GÖNDER','No pending invitations':'Bekleyen davet yok','Join a party to use chat.':'Sohbet için bir takıma katıl.','Loading your party…':'Takımın yükleniyor…','SOLO':'TEK','PLAY TOGETHER':'BİRLİKTE OYNA',
       'ACCOUNT':'HESAP','LANGUAGE':'DİL','ACCOUNT SECURITY':'HESAP GÜVENLİĞİ','English · Русский · Türkçe':'İngilizce · Rusça · Türkçe','Discord authentication and Supabase account security.':'Discord kimlik doğrulaması ve Supabase hesap güvenliği.',
       'NO MATCHES YET':'HENÜZ MAÇ YOK','Your match history will appear here after your first recorded competitive game.':'İlk rekabetçi maçından sonra maç geçmişin burada görünecek.',
-      'PLAYER IDENTITY':'OYUNCU KİMLİĞİ','YOUR ':'SENİN ','PROFILE':'PROFİL','Your RE:STRIKE account information.':'RE:STRIKE hesap bilgilerin.','ACCOUNT ACTIVE':'HESAP AKTİF','MEMBER':'ÜYE','SERVER LEADER':'SUNUCU LİDERİ','MODERATOR':'MODERATÖR','STAFF':'EKİP','SUPPORT':'DESTEK',
+      'PLAYER IDENTITY':'OYUNCU KİMLİĞİ','PROFILE':'PROFİL','Your RE:STRIKE account information.':'RE:STRIKE hesap bilgilerin.','ACCOUNT ACTIVE':'HESAP AKTİF','MEMBER':'ÜYE','SERVER LEADER':'SUNUCU LİDERİ','MODERATOR':'MODERATÖR','STAFF':'EKİP','SUPPORT':'DESTEK',
       'COMPETE TOGETHER':'BİRLİKTE YARIŞ','COMMUNITY TOURNAMENTS':'TOPLULUK TURNUVALARI','TOURNAMENTS COMING SOON':'TURNUVALAR YAKINDA','Upcoming brackets and registrations will appear here.':'Yaklaşan turnuva tabloları ve kayıtlar burada görünecek.',
       'YOUR MILESTONES':'KİLOMETRE TAŞLARIN','ACHIEVEMENTS & ':'BAŞARIMLAR VE ','MEDALS':'MADALYALAR','NO MEDALS YET':'HENÜZ MADALYA YOK','Achievements unlock as verified matches are recorded.':'Onaylanmış maçlar kaydedildikçe başarımlar açılır.',
       'GLOBAL CHAT':'GENEL SOHBET','CHAT SERVICE NOT CONNECTED':'SOHBET HİZMETİ BAĞLI DEĞİL','Global, party and private match chat will be permission-protected.':'Genel, takım ve özel maç sohbetleri izinlerle korunacaktır.',
@@ -830,11 +1172,26 @@
     ['This match has ended. You can join the queue again.','Матч завершён. Вы можете снова войти в очередь.','Bu maç sona erdi. Tekrar sıraya katılabilirsin.'],
     ['Search cancelled. You can join the queue again whenever you are ready.','Поиск отменён. Вы можете войти в очередь снова, когда будете готовы.','Arama iptal edildi. Hazır olduğunda tekrar sıraya katılabilirsin.'],
     ['Could not join queue: ','Не удалось войти в очередь: ','Sıraya katılınamadı: '],['Could not cancel search: ','Не удалось отменить поиск: ','Arama iptal edilemedi: '],['Could not submit your response: ','Не удалось отправить ответ: ','Yanıtın gönderilemedi: '],['Matchmaking connection error: ','Ошибка соединения при подборе: ','Eşleştirme bağlantı hatası: ']
+    ,['MAPS','КАРТЫ','HARİTALAR'],['MAP POOL','ПУЛ КАРТ','HARİTA HAVUZU'],['PLAY NOW','ИГРАТЬ','HEMEN OYNA'],['START PLAYING','НАЧАТЬ ИГРАТЬ','OYNAMAYA BAŞLA'],['VIEW RANKINGS','СМОТРЕТЬ РЕЙТИНГ','SIRALAMAYI GÖR'],['LOG OUT','ВЫЙТИ','ÇIKIŞ YAP'],['Search players','Поиск игроков','Oyuncu ara'],['Your profile','Ваш профиль','Profilin'],['Quick navigation','Быстрая навигация','Hızlı gezinme'],
+    ['LEVEL','УРОВЕНЬ','SEVİYE'],['Join the queue and get matched with nine other players.','Встань в очередь и сыграй с девятью другими игроками.','Sıraya gir ve dokuz oyuncuyla eşleş.'],['Rankings are not available right now.','Рейтинг сейчас недоступен.','Sıralama şu anda kullanılamıyor.'],['RE STRIKE home','Главная RE:STRIKE','RE:STRIKE ana sayfa'],
+    ['Match Room','Комната матча','Maç Odası'],['MATCH ROOM','КОМНАТА МАТЧА','MAÇ ODASI'],['Party','Группа','Takım'],['Play','Играть','Oyna'],['READY TO COMPETE','ГОТОВ К ИГРЕ','REKABETE HAZIR'],
+    ['Loading your profile…','Загрузка профиля…','Profilin yükleniyor…'],['FIND A MATCH','НАЙТИ МАТЧ','MAÇ BUL'],['5v5 competitive. Ten players, random teams.','Соревновательный режим 5 на 5. Десять игроков, случайные команды.','Rekabetçi 5e5. On oyuncu, rastgele takımlar.'],['PLAY 5V5 NOW','ИГРАТЬ 5 НА 5','ŞİMDİ 5E5 OYNA'],
+    ['RECENT MATCHES','ПОСЛЕДНИЕ МАТЧИ','SON MAÇLAR'],['VIEW ALL','ВСЕ','TÜMÜ'],['FRIENDS LEADERBOARD','РЕЙТИНГ ДРУЗЕЙ','ARKADAŞ SIRALAMASI'],['LOSSES','ПОРАЖЕНИЯ','MAĞLUBİYET'],['WINS','ПОБЕДЫ','GALİBİYET'],['WIN RATE','ПРОЦЕНТ ПОБЕД','KAZANMA ORANI'],['K/D RATIO','K/D','K/D ORANI'],['AVG KILLS','УБИЙСТВ ЗА МАТЧ','ORT. ÖLDÜRME'],
+    ['WIN','ПОБЕДА','GALİBİYET'],['LOSS','ПОРАЖЕНИЕ','MAĞLUBİYET'],['DRAW','НИЧЬЯ','BERABERE'],['LIVE','ИДЁТ','CANLI'],['PENDING','ОЖИДАНИЕ','BEKLİYOR'],['NO RESULT','НЕТ ИТОГА','SONUÇ YOK'],
+    [' ELO to level ',' ELO до уровня ',' ELO sonra seviye '],['Highest level reached','Достигнут максимальный уровень','En yüksek seviyeye ulaşıldı'],['Add friends to compare your ELO with them.','Добавьте друзей, чтобы сравнить ELO.','ELO karşılaştırmak için arkadaş ekle.'],
+    ['ELO TREND','ДИНАМИКА ELO','ELO GRAFİĞİ'],['MAP PERFORMANCE','СТАТИСТИКА ПО КАРТАМ','HARİTA PERFORMANSI'],['Map results appear after your first finished match.','Статистика по картам появится после первого завершённого матча.','Harita sonuçları ilk biten maçından sonra görünür.'],['Your ELO graph appears after two rated matches.','График ELO появится после двух рейтинговых матчей.','ELO grafiğin iki dereceli maçtan sonra görünür.'],['DISCORD VERIFIED','DISCORD ПОДТВЕРЖДЁН','DISCORD ONAYLI'],
+    ['This player has no recorded matches yet.','У этого игрока пока нет записанных матчей.','Bu oyuncunun henüz kayıtlı maçı yok.'],['No finished matches yet.','Завершённых матчей пока нет.','Henüz biten maç yok.'],['Loading player…','Загрузка игрока…','Oyuncu yükleniyor…'],['Enter at least 2 characters.','Введите минимум 2 символа.','En az 2 karakter gir.'],
+    ['Press JOIN QUEUE to search for a match.','Войдите в очередь, чтобы найти матч.','Maç aramak için sıraya katıl.'],['JOIN QUEUE','ВОЙТИ В ОЧЕРЕДЬ','SIRAYA KATIL'],['Searching for players. The first 10 are matched together and teams are randomized.','Ищем игроков. Первые 10 попадают в один матч, команды выбираются случайно.','Oyuncular aranıyor. İlk 10 oyuncu eşleşir, takımlar rastgele belirlenir.'],
+    ['Map voting opens in the match room after all 10 players accept.','Голосование за карту откроется в комнате матча, когда все 10 игроков примут матч.','Harita oylaması, 10 oyuncu kabul edince maç odasında açılır.'],['Preview only. Votes count in the match room.','Только просмотр. Голоса учитываются в комнате матча.','Yalnızca önizleme. Oylar maç odasında sayılır.'],['Vote for the map','Голосование за карту','Harita için oy ver'],['SELECTED','ВЫБРАНО','SEÇİLDİ'],['SELECTED MAP','ВЫБРАНА','SEÇİLEN HARİTA'],['YOUR VOTE','ВАШ ГОЛОС','SENİN OYUN'],['LEADING','ЛИДИРУЕТ','ÖNDE'],['Votes','Голоса','Oylar'],
+    ['Loading match…','Загрузка матча…','Maç yükleniyor…'],['MAP VOTE','ВЫБОР КАРТЫ','HARİTA OYLAMASI'],['MATCH CHAT','ЧАТ МАТЧА','MAÇ SOHBETİ'],['LOBBY INFORMATION','ИНФОРМАЦИЯ О ЛОББИ','LOBİ BİLGİSİ'],['CHOOSE SCOREBOARD SCREENSHOT','ВЫБРАТЬ СКРИНШОТ ТАБЛИЦЫ','SKOR TABLOSU GÖRSELİ SEÇ'],['TEAM 1','КОМАНДА 1','TAKIM 1'],['TEAM 2','КОМАНДА 2','TAKIM 2'],['AVG ELO','СРЕДНИЙ ELO','ORT. ELO'],['COMPETITIVE 5V5','СОРЕВНОВАНИЕ 5 НА 5','REKABETÇİ 5E5'],['TIME IN ROOM','ВРЕМЯ В КОМНАТЕ','ODADA GEÇEN SÜRE'],['MATCH FINISHED','МАТЧ ЗАВЕРШЁН','MAÇ BİTTİ'],['MATCH CANCELLED','МАТЧ ОТМЕНЁН','MAÇ İPTAL EDİLDİ'],['WAITING FOR PLAYERS','ОЖИДАНИЕ ИГРОКОВ','OYUNCULAR BEKLENİYOR'],['TEAM LEADER','ЛИДЕР КОМАНДЫ','TAKIM LİDERİ'],['EMPTY SLOT','СВОБОДНОЕ МЕСТО','BOŞ YER'],['WAITING','ОЖИДАНИЕ','BEKLİYOR'],['DECLINED','ОТКЛОНИЛ','REDDETTİ'],
+    ['MATCH ID','ID МАТЧА','MAÇ ID'],['MAP','КАРТА','HARİTA'],['PLAYERS','ИГРОКИ','OYUNCULAR'],['CREATED','СОЗДАН','OLUŞTURULDU'],['The map has been selected.','Карта выбрана.','Harita seçildi.'],['No map was recorded for this match.','Карта для этого матча не записана.','Bu maç için harita kaydedilmedi.'],['Map voting is not installed yet. The site owner needs to add the votes table to the database.','Голосование за карту ещё не установлено. Владельцу сайта нужно добавить таблицу голосов в базу данных.','Harita oylaması henüz kurulmadı. Site sahibinin veritabanına oy tablosunu eklemesi gerekiyor.'],['Voting opens after all 10 players accept.','Голосование откроется, когда все 10 игроков примут матч.','Oylama, 10 oyuncu kabul edince açılır.'],['Only players in this match can vote.','Голосовать могут только игроки этого матча.','Yalnızca bu maçtaki oyuncular oy verebilir.'],['Your vote is in. You can change it until the timer ends.','Ваш голос учтён. Его можно изменить до конца отсчёта.','Oyun kaydedildi. Süre bitene kadar değiştirebilirsin.'],['Choose a map. A 60-second timer starts with the first vote.','Выберите карту. Отсчёт 60 секунд начнётся с первого голоса.','Bir harita seç. İlk oyla birlikte 60 saniyelik süre başlar.'],['Voting is closed. Confirming the result…','Голосование закрыто. Подтверждаем результат…','Oylama kapandı. Sonuç onaylanıyor…'],
+    ['Match chat is visible to players in this match.','Чат матча виден только игрокам этого матча.','Maç sohbetini yalnızca bu maçtaki oyuncular görür.'],['No messages yet. Say hello to your match.','Сообщений пока нет. Поздоровайтесь с игроками.','Henüz mesaj yok. Oyunculara merhaba de.'],['Could not save your vote: ','Не удалось сохранить голос: ','Oyun kaydedilemedi: '],['Could not load statistics: ','Не удалось загрузить статистику: ','İstatistikler yüklenemedi: '],
+    ['REFRESH','ОБНОВИТЬ','YENİLE'],['GLOBAL CHAT IS NOT CONNECTED','ОБЩИЙ ЧАТ НЕ ПОДКЛЮЧЁН','GENEL SOHBET BAĞLI DEĞİL'],['Party chat and match chat are available in your party and match room.','Чат группы и чат матча доступны в группе и комнате матча.','Takım ve maç sohbeti, takımında ve maç odasında kullanılabilir.'],['Search nickname','Поиск по нику','Takma ad ara'],['Only the Server Leader can manage member roles.','Управлять ролями может только руководитель сервера.','Üye rollerini yalnızca sunucu lideri yönetebilir.']
   ].forEach(([en,ru,tr])=>{languageDictionaries.ru[en]=ru;languageDictionaries.tr[en]=tr;});
   const originalTextNodes=new WeakMap();
   const originalAttributes=new WeakMap();
   // Text typed by players (names, chat, email) must never be "translated".
-  const USER_TEXT='.chat-line,.social-player strong,.leaderboard-player strong,#dashNickname,#profileNickname,#dashEmail,#profileEmail';
+  const USER_TEXT='.user-text,.chat-line,.leaderboard-player strong,.social-player strong,#dashNickname,#profileNickname,#dashEmail,#profileEmail';
   const normalizeText=value=>value.replace(/\s+/g,' ').trim();
   function applyLanguage(lang){
     const dict=languageDictionaries[lang]||{};
