@@ -274,22 +274,23 @@
       </section>
 
       <section class="dash-view" data-view="party" hidden>
-        <div class="social-grid">
-          <div class="panel span-all">
-            <div class="panel-head"><h3>YOUR PARTY</h3><span class="tag" id="partyStatus">SOLO</span></div>
-            <div class="party-slots" id="partySlots"><div class="party-slot"><b>01</b><span>Loading your party…</span><em>—</em></div></div>
-            <div class="party-queue" id="partyQueue" data-state="idle"><button class="btn btn-primary btn-large" id="partyQueueButton" type="button">FIND MATCH</button><strong id="partyQueueTimer" hidden>00:00</strong><p id="partyQueueMessage" aria-live="polite"></p></div>
-            <p class="dash-note">Only the leader starts the search. Everyone in the party searches together and plays on the same team.</p>
+        <div class="social-grid" id="partyLobby" data-pane="room">
+          <div class="lobby span-all">
+            <div class="lobby-back" id="lobbyBack" aria-hidden="true"></div>
+            <div class="lobby-top"><span class="tag" id="partyStatus">SOLO</span><p id="lobbyInfo"></p></div>
+            <div class="lobby-cards" id="partySlots"></div>
+            <div class="party-queue" id="partyQueue" data-state="idle"><strong id="partyQueueTimer" hidden>00:00</strong><button class="btn btn-primary btn-large" id="partyQueueButton" type="button">FIND MATCH</button><p id="partyQueueMessage" aria-live="polite"></p></div>
             <div class="social-actions"><button class="btn btn-ghost" id="createPartyButton" type="button">CREATE PARTY</button><button class="btn btn-ghost" id="leavePartyButton" type="button" hidden>LEAVE PARTY</button></div>
             <p class="dash-note" id="partyMessage" aria-live="polite">Party size limit: 5 players.</p>
           </div>
-          <div class="panel">
+          <div class="room-tabs span-all" data-tabs="partyLobby" role="group"><button type="button" data-pane-tab="room" aria-pressed="true">INVITE</button><button type="button" data-pane-tab="chat" aria-pressed="false">CHAT</button></div>
+          <div class="panel" data-in="room" id="partyInvitePanel">
             <div class="panel-head"><h3>PENDING PARTY INVITES</h3></div><p class="dash-note" id="partyInvitesMessage" aria-live="polite"></p><div id="partyInvitesList" class="social-list"><p class="dash-note">No pending invitations.</p></div>
             <div class="panel-head"><h3>INVITE PLAYERS</h3></div><form id="partyInviteForm" class="social-form" role="search"><input id="partyInviteName" type="search" placeholder="Player nickname" aria-label="Player nickname" autocomplete="off" maxlength="40"><button class="btn btn-primary" type="submit">SEARCH</button></form>
             <p class="dash-note" id="partyInviteMessage" aria-live="polite"></p><div id="partyInviteResults" class="social-list"></div>
             <div class="panel-head"><h3>SENT INVITATIONS</h3></div><div id="sentInvitesList" class="social-list"></div>
           </div>
-          <div class="panel"><div class="panel-head"><h3>PARTY CHAT</h3></div><div id="partyChatMessages" class="social-chat"><p class="dash-note">Join a party to use chat.</p></div><form id="partyChatForm" class="social-form"><input id="partyChatInput" maxlength="1000" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form></div>
+          <div class="panel" data-in="chat"><div class="panel-head"><h3>PARTY CHAT</h3></div><div id="partyChatMessages" class="social-chat"><p class="dash-note">Join a party to use chat.</p></div><form id="partyChatForm" class="social-form"><input id="partyChatInput" maxlength="1000" placeholder="Write a message…" aria-label="Write a message…" autocomplete="off"><button class="btn btn-primary" type="submit">SEND</button></form></div>
         </div>
       </section>
 

@@ -252,6 +252,21 @@
     const score=p=>names(p).includes(needle)?0:names(p).some(x=>x.startsWith(needle))?1:2;
     return (data||[]).filter(p=>names(p).some(x=>x.includes(needle))).sort((a,b)=>score(a)-score(b)).slice(0,12);
   }
+  // Lobby cards. The leader is first here and stands in the middle on screen (CSS order).
+  function lobbyHtml(people,canInvite){
+    return people.map((x,i)=>`<div class="lobby-card spot-${i} ${x.leader?'is-leader':''}">${/^https:\/\//.test(x.p?.avatar_url||'')?`<span class="lobby-art" aria-hidden="true">${avatarInner(x.p)}</span>`:''}<span class="avatar lobby-avatar">${avatarInner(x.p)}</span><span class="lobby-level">${levelBadge(x.p?.elo)}</span>${x.link?nameLink(x.p):`<span class="user-text lobby-name">${escapeHtml(playerLabel(x.p))}</span>`}<small>${Number(x.p?.elo??1000).toLocaleString('en-US')} ELO</small><em>${x.role}</em>${x.kick?`<button type="button" class="kick" data-kick="${escapeHtml(x.p.id)}" aria-label="Remove player">×</button>`:''}</div>`).join('')
+      +Array.from({length:Math.max(0,5-people.length)},(_,i)=>`<button type="button" class="lobby-card is-empty spot-${people.length+i}" data-lobby-add ${canInvite?'':'disabled'}><b>+</b><span>${canInvite?'INVITE':'EMPTY'}</span></button>`).join('');
+  }
+  function renderLobbyInfo(people){
+    const avg=people.length?Math.round(people.reduce((n,x)=>n+Number(x.p?.elo??1000),0)/people.length):null;
+    setHtml('#lobbyInfo',avg===null?'':`<span>AVG ELO</span> <b>${avg.toLocaleString('en-US')}</b>`);
+    setHtml('#lobbyBack',mapImage(mapInfo(myCover)||MAPS[1]));
+  }
+  $('#partySlots')?.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-lobby-add]');if(!b||b.disabled)return;
+    if(!currentParty){$('#createPartyButton').click();for(let i=0;i<40&&!currentParty;i++)await new Promise(r=>setTimeout(r,150));if(!currentParty)return;}
+    setPane('partyLobby','room');$('#partyInvitePanel').scrollIntoView({behavior:'smooth',block:'start'});$('#partyInviteName').focus({preventScroll:true});
+  });
   async function loadParty(){
     if(!currentUser)return;
     const {data:membership,error}=await supabaseClient.from('party_members').select('party_id,member_role').eq('user_id',currentUser.id).maybeSingle();
@@ -267,8 +282,8 @@
     }
     currentParty=next;
     const slots=$('#partySlots');
-    if(!currentParty){$('#partyStatus').textContent='SOLO';setHtml(slots,`<div class="party-slot"><span class="avatar avatar-l">${avatarInner(myProfile||{display_name:currentUser.user_metadata?.full_name})}</span><span class="user-text">${escapeHtml(playerLabel(myProfile||{display_name:currentUser.user_metadata?.full_name}))}</span><em>READY</em></div>${[2,3,4,5].map(n=>`<div class="party-slot is-empty"><b>+</b><span>Waiting for player</span><em>EMPTY</em></div>`).join('')}`);$('#createPartyButton').hidden=false;$('#leavePartyButton').hidden=true;setSocialMessage('#partyMessage','You are not in a party. Create one and invite up to 4 friends.');setHtml('#partyChatMessages','<p class="dash-note">Join a party to use chat.</p>');}
-    else{const leader=currentParty.leader_id===currentUser.id;$('#partyStatus').textContent=`${currentParty.members.length}/5 PLAYERS`;setHtml(slots,currentParty.members.map((m,i)=>{const p=currentParty.profiles[m.user_id];return `<div class="party-slot"><span class="avatar avatar-l">${avatarInner(p)}</span>${nameLink(p)}<em>${m.member_role==='leader'?'LEADER':'MEMBER'}</em>${leader&&m.user_id!==currentUser.id?`<button type="button" class="kick" data-kick="${escapeHtml(m.user_id)}" aria-label="Remove player">×</button>`:''}</div>`;}).join('')+Array.from({length:5-currentParty.members.length},(_,i)=>`<div class="party-slot is-empty"><b>+</b><span>Waiting for player</span><em>EMPTY</em></div>`).join(''));$('#createPartyButton').hidden=true;$('#leavePartyButton').hidden=false;setSocialMessage('#partyMessage',leader?'You are the party leader. Invite friends to fill your squad.':'You are in this party. Only the leader can invite players.');await loadPartyChat();}
+    if(!currentParty){$('#partyStatus').textContent='SOLO';const solo=[{p:myProfile||{display_name:currentUser.user_metadata?.full_name},role:'READY'}];setHtml(slots,lobbyHtml(solo,true));renderLobbyInfo(solo);$('#createPartyButton').hidden=false;$('#leavePartyButton').hidden=true;setSocialMessage('#partyMessage','You are not in a party. Create one and invite up to 4 friends.');setHtml('#partyChatMessages','<p class="dash-note">Join a party to use chat.</p>');}
+    else{const leader=currentParty.leader_id===currentUser.id;$('#partyStatus').textContent=`${currentParty.members.length}/5 PLAYERS`;const crew=[...currentParty.members].sort((a,b)=>Number(b.user_id===currentParty.leader_id)-Number(a.user_id===currentParty.leader_id)).map(m=>({p:currentParty.profiles[m.user_id]||{id:m.user_id},link:true,leader:m.user_id===currentParty.leader_id,role:m.user_id===currentParty.leader_id?'LEADER':'MEMBER',kick:leader&&m.user_id!==currentUser.id}));setHtml(slots,lobbyHtml(crew,leader));renderLobbyInfo(crew);$('#createPartyButton').hidden=true;$('#leavePartyButton').hidden=false;setSocialMessage('#partyMessage',leader?'You are the party leader. Invite friends to fill your squad.':'You are in this party. Only the leader can invite players.');await loadPartyChat();}
     syncPartyQueue();
     if(closedByLeader)setSocialMessage('#partyMessage','The leader closed the party.');
     await loadPartyInvites();
@@ -2356,6 +2371,7 @@
     ["Notifications were not allowed.", "Уведомления не разрешены.", "Bildirimlere izin verilmedi."],
     ["Notifications are not installed yet.", "Уведомления ещё не установлены.", "Bildirimler henüz kurulmadı."],
     ["Test sent. It arrives in a few seconds.", "Проверка отправлена. Придёт через несколько секунд.", "Test gönderildi. Birkaç saniye içinde gelir."],
+    ["LOBBY", "ЛОББИ", "LOBİ"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
@@ -2363,7 +2379,7 @@
   const originalTextNodes=new WeakMap();
   const originalAttributes=new WeakMap();
   // Text typed by players (names, chat, email) must never be "translated".
-  const USER_TEXT='.user-text,.chat-line,#outcomeMap,.leaderboard-player strong,.social-player strong,#dashNickname,#profileNickname,#dashEmail,#profileEmail';
+  const USER_TEXT='.user-text,.chat-line,#outcomeMap,.lobby-name,.leaderboard-player strong,.social-player strong,#dashNickname,#profileNickname,#dashEmail,#profileEmail';
   const normalizeText=value=>value.replace(/\s+/g,' ').trim();
   function applyLanguage(lang){
     const dict=languageDictionaries[lang]||{};
