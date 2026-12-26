@@ -25,7 +25,7 @@
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></symbol>
-    <symbol id="i-duel" viewBox="0 0 24 24"><path d="M4 4l11 11M20 4L9 15M13 18l5-5M6 13l5 5M16 16l4 4M8 16l-4 4"/></symbol><symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
+    <symbol id="i-duel" viewBox="0 0 24 24"><path d="M4 4l11 11M20 4L9 15M13 18l5-5M6 13l5 5M16 16l4 4M8 16l-4 4"/></symbol><symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.6 1.2 2.3 2.8L12.7 9H19a1.8 1.8 0 0 1 1.8 2.2l-1.5 7A2.2 2.2 0 0 1 17.100 20H7"/></symbol><symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
     <symbol id="i-party" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M15.500 5a3.500 3.500 0 010 6.500M18 14.500c2.300.8 3.500 2.700 3.500 5.500"/></symbol>
     <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 1.500 0 2.800.3 4 .9M18 14v6M15 17h6"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4"/></symbol>
@@ -218,8 +218,9 @@
           <div class="panel-head"><h2>MATCH SCREENSHOT</h2><span class="tag" id="resultTimer" hidden></span></div>
           <div id="resultStatus"></div>
           <p id="resultMessage" aria-live="polite"></p>
-          <form id="resultForm" hidden>
+          <form id="resultForm" novalidate hidden>
             <div class="claim-choice"><button type="button" data-claim="win" aria-pressed="false">I WON</button><button type="button" data-claim="lose" aria-pressed="false">I LOST</button></div>
+            <div class="kd-inputs"><label>KILLS<input id="matchKills" type="number" inputmode="numeric" min="0" max="150" autocomplete="off"></label><label>DEATHS<input id="matchDeaths" type="number" inputmode="numeric" min="0" max="150" autocomplete="off"></label></div>
             <label class="upload-drop" for="scoreboardUpload"><strong>CHOOSE SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="scoreboardUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
             <div id="screenshotPreview" class="screenshot-preview"></div>
             <button class="btn btn-primary btn-large" id="submitResult" type="submit" disabled>SUBMIT RESULT</button>
@@ -251,16 +252,17 @@
           <section class="panel result-panel duel-gap" data-in="result" id="duelResult" hidden>
             <div class="panel-head"><h2>DUEL RESULT</h2><span class="tag" id="duelResultTimer" hidden></span></div>
             <div id="duelOutcome"></div><p id="duelResultText" aria-live="polite"></p>
-            <form id="duelResultForm" hidden>
+            <form id="duelResultForm" novalidate hidden>
               <div class="claim-choice"><button type="button" data-duel-claim="win" aria-pressed="false">I WON</button><button type="button" data-duel-claim="lose" aria-pressed="false">I LOST</button></div>
-              <label class="upload-drop" for="duelUpload"><strong>CHOOSE SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="duelUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+              <div class="kd-inputs"><label>KILLS<input id="duelKills" type="number" inputmode="numeric" min="0" max="150" autocomplete="off"></label><label>DEATHS<input id="duelDeaths" type="number" inputmode="numeric" min="0" max="150" autocomplete="off"></label></div>
+            <label class="upload-drop" for="duelUpload"><strong>CHOOSE SCOREBOARD SCREENSHOT</strong><small>PNG, JPG or WEBP · Match result verification</small><input id="duelUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
               <div id="duelPreview" class="screenshot-preview"></div>
               <button class="btn btn-primary btn-large" id="submitDuel" type="submit" disabled>SUBMIT RESULT</button>
             </form>
             <p class="dash-note">If both answers match, ELO changes automatically. If they do not match, staff decide.</p>
           </section>
           <p class="dash-note duel-gap" id="duelCancelNote" hidden>Your opponent wants to cancel this duel.</p>
-          <div class="social-actions duel-gap"><button class="btn btn-primary btn-large" type="button" id="duelRematch" hidden>REMATCH</button><button class="btn btn-ghost" type="button" id="cancelDuel">CANCEL DUEL</button></div>
+          <div class="social-actions duel-gap"><button class="btn btn-primary btn-large" type="button" id="duelRematch" hidden>REMATCH</button><span id="duelCommend"></span><button class="btn btn-ghost" type="button" id="cancelDuel">CANCEL DUEL</button></div>
         </div>
         <div class="panel duel-home" id="duelHome">
           <div><h2>1V1 DUEL</h2><p>Fight one player. Duel ELO is separate from your 5v5 ELO.</p>
@@ -297,6 +299,7 @@
       </section>
 
       <section class="dash-view" data-view="friends" hidden>
+        <div class="panel invite-panel" id="invitePanel"><div class="panel-head"><h3>INVITE FRIENDS TO RS-FACEIT</h3><p id="inviteCount"></p></div><p class="dash-note">Send this link. When your friend joins and finishes a game, you both get an achievement.</p><div class="social-form"><input id="inviteLink" readonly aria-label="Friend link"><button class="btn btn-primary" type="button" id="copyInvite">COPY</button><button class="btn btn-ghost" type="button" id="shareInvite" hidden>SHARE</button></div></div>
         <div class="social-grid">
           <div class="panel"><div class="panel-head"><h3>FIND PLAYERS</h3></div><form id="friendSearchForm" class="social-form"><input id="friendSearchInput" placeholder="Enter player nickname" aria-label="Enter player nickname" autocomplete="off"><button class="btn btn-primary" type="submit">SEARCH</button></form><div id="friendSearchResults" class="social-list"><p class="dash-note">Search by exact or partial nickname.</p></div></div>
           <div class="panel"><div class="panel-head"><h3>FRIEND REQUESTS</h3></div><div id="friendRequestsList" class="social-list"><p class="dash-note">Loading requests…</p></div></div>
@@ -341,7 +344,7 @@
           <div class="profile-identity">
             <h2 class="user-text" id="profileNickname">PLAYER</h2>
             <p class="profile-handle user-text" id="profileHandle"></p>
-            <div class="badge-row"><span id="profileMedals"></span><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
+            <div class="badge-row"><span id="profileMedals"></span><span id="profileCard"></span><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
             <p class="dash-note" id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p>
           </div>
           <div class="profile-elo" id="profileElo"></div>
@@ -360,13 +363,19 @@
 
       <section class="dash-view" data-view="player" hidden><div id="playerPage"></div></section>
 
-      <section class="dash-view" data-view="tournaments" hidden><div class="panel empty-page"><svg><use href="#i-cup"/></svg><strong>TOURNAMENTS COMING SOON</strong><p>Upcoming brackets and registrations will appear here.</p></div></section>
-      <section class="dash-view" data-view="achievements" hidden><div class="panel empty-page"><svg><use href="#i-medal"/></svg><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
+      <section class="dash-view" data-view="tournaments" hidden>
+        <form id="cupForm" class="panel cup-form" hidden><h3>NEW 1V1 CUP</h3><div class="social-form"><input id="cupName" minlength="3" maxlength="40" placeholder="Cup name" aria-label="Cup name" autocomplete="off" required><select id="cupSize" aria-label="Players"><option>4</option><option selected>8</option><option>16</option></select><button class="btn btn-primary" type="submit">CREATE CUP</button></div></form>
+        <p class="dash-note" id="cupMessage" aria-live="polite"></p>
+        <div id="cupList"></div>
+        <div class="panel empty-page" id="cupEmpty"><svg><use href="#i-cup"/></svg><strong>NO CUPS YET</strong><p>Staff create 1v1 cups here. The bracket starts when it is full.</p></div>
+      </section>
+      <section class="dash-view" data-view="achievements" hidden><p class="award-count" id="awardCount"></p><div class="awards" id="awardList" hidden></div><div class="panel empty-page" id="awardEmpty"><svg><use href="#i-medal"/></svg><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
       <section class="dash-view" data-view="chat" hidden><div class="panel empty-page"><svg><use href="#i-chat"/></svg><strong>GLOBAL CHAT IS NOT CONNECTED</strong><p>Party chat and match chat are available in your party and match room.</p></div></section>
       <section class="dash-view" data-view="settings" hidden><div class="panel push-panel" id="pushPanel"><div class="panel-head"><h3>NOTIFICATIONS ON THIS DEVICE</h3></div><p class="dash-note" id="pushMessage" aria-live="polite"></p><div class="social-actions"><button class="btn btn-primary" type="button" id="pushToggle" hidden>TURN ON</button><button class="btn btn-ghost" type="button" id="pushTest" hidden>SEND TEST</button></div></div><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><div class="language-buttons"><button type="button" class="btn btn-ghost" data-language="en">English</button><button type="button" class="btn btn-ghost" data-language="ru">Русский</button><button type="button" class="btn btn-ghost" data-language="tr">Türkçe</button></div><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
       <section class="dash-view" data-view="admin" hidden>
         <div id="staffTools" hidden>
           <p class="dash-note" id="staffMessage" aria-live="polite"></p>
+          <div class="panel" id="discordPanel" hidden><div class="panel-head"><h3>DISCORD POSTS</h3><button class="btn btn-ghost social-small" type="button" id="testDiscord">SEND TEST</button></div><p class="dash-note">Searches, results, cups and ladder winners are posted to your Discord channel.</p><p class="dash-note" id="discordMessage" aria-live="polite"></p></div>
           <div class="panel"><div class="panel-head"><h3>MATCHES TO DECIDE</h3></div><div id="staffMatches"></div></div>
           <div class="panel"><div class="panel-head"><h3>DUELS TO DECIDE</h3></div><div id="staffDuels"></div></div>
           <div class="panel"><div class="panel-head"><h3>REPORTS</h3></div><div id="staffReports"></div></div>

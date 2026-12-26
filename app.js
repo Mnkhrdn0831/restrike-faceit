@@ -108,7 +108,7 @@
         if(sessionUserId!==user.id)return;
         if(error)throw error;
         if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
-        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();
+        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);
         const publicName=p.display_name||p.username||nick;
         $('#dashNickname').textContent=publicName.toUpperCase();
         $('#profileNickname').textContent=publicName;
@@ -718,8 +718,9 @@
       .sort((a,b)=>new Date(b.match.created_at)-new Date(a.match.created_at));
     const done=list.filter(x=>isFinished(x.match)),wins=done.filter(x=>x.result==='win').length,losses=done.filter(x=>x.result==='loss').length;
     const scored=done.filter(x=>x.kills!=null&&x.deaths!=null),kills=scored.reduce((n,x)=>n+x.kills,0),deaths=scored.reduce((n,x)=>n+x.deaths,0);
-    return {list,total:done.length,wins,losses,winRate:wins+losses?Math.round(wins/(wins+losses)*100):null,
-      kd:scored.length?(kills/Math.max(1,deaths)).toFixed(2):null,avgKills:scored.length?(kills/scored.length).toFixed(1):null};
+    const card=await loadCard(userId),own=card&&Number(card.stat_games)>0;
+    return {card,list,total:done.length,wins,losses,winRate:wins+losses?Math.round(wins/(wins+losses)*100):null,
+      kd:own?(card.kills/Math.max(1,card.deaths)).toFixed(2):scored.length?(kills/Math.max(1,deaths)).toFixed(2):null,avgKills:own?(card.kills/card.stat_games).toFixed(1):scored.length?(kills/scored.length).toFixed(1):null};
   }
   function statsHtml(s){
     const item=(label,value,cls='')=>`<div class="${cls}"><span>${label}</span><strong>${value??'—'}</strong></div>`;
@@ -752,6 +753,7 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
+    cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
     ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
@@ -935,6 +937,89 @@
   setInterval(()=>{if(!ladder||!currentUser)return;if(ladder.ends<=Date.now()){ladder.ends=Date.now()+60000;loadLadder().catch(console.error);}else tickLadder();},15000);
   $$('[data-rank-tab]').forEach(b=>b.addEventListener('click',()=>{rankTab=b.dataset.rankTab;renderLadder();}));
   $$('.ladder-card').forEach(c=>c.addEventListener('click',()=>{rankTab='weekly';goView('ranking');}));
+  // ---------- Community (community.sql): K/D, achievements, commends, friend links, cups ----------
+  let communityInstalled=true;const commended={};
+  async function loadCard(id){
+    if(!communityInstalled||!currentUser)return null;
+    const {data,error}=await supabaseClient.rpc('player_card',{p_user_id:id});
+    if(error){if(votesMissing(error))communityInstalled=false;else console.error('Player card:',error);return null;}
+    if(!data)communityInstalled=false;return data||null;
+  }
+  const AWARDS=[['FIRST BLOOD','Win your first game.','wins',1],['ON FIRE','Win 3 games in a row.','streak',3],['UNSTOPPABLE','Win 5 games in a row.','streak',5],['DUELIST','Win 10 duels.','duel_wins',10],['TEAM PLAYER','Win 10 matches in 5v5.','team_wins',10],['GIANT SLAYER','Win a duel against a much stronger player.','upsets',1],
+    ['WINNER','Win 50 games.','wins',50],['VETERAN','Play 100 games.','games',100],['CUP CHAMPION','Win a 1v1 cup.','cups',1],['LADDER KING','Finish a week in first place.','ladder_gold',1],['RESPECTED','Get 10 commends.','commends',10],['RECRUITER','Bring a friend who plays a game.','invited',1],['TEAMED UP','Join with a friend link and play a game.','joined_by_link',1]];
+  function renderAwards(card){
+    const box=$('#awardList');if(!box)return;$('#awardEmpty').hidden=Boolean(card);box.hidden=!card;if(!card)return;
+    const have=a=>Math.min(a[3],Number(card[a[2]])||0),done=AWARDS.filter(a=>have(a)>=a[3]).length;
+    setHtml('#awardCount',`<b>${done}</b> / ${AWARDS.length}`);
+    setHtml(box,[...AWARDS].sort((a,b)=>Number(have(b)>=b[3])-Number(have(a)>=a[3])||have(b)/b[3]-have(a)/a[3]).map(a=>`<article class="award ${have(a)>=a[3]?'is-done':''}"><span class="award-icon"><svg><use href="#i-medal"/></svg></span><div><strong>${a[0]}</strong><p>${a[1]}</p>${have(a)>=a[3]?'':`<div class="bar"><i style="width:${Math.round(have(a)/a[3]*100)}%"></i></div>`}</div><b>${have(a)>=a[3]?'✓':`${have(a)}/${a[3]}`}</b></article>`).join(''));
+    setHtml('#inviteCount',`<span>FRIENDS WHO JOINED</span> <b>${Number(card.invited)||0}</b>`);setHtml('#profileCard',cardBadges(card));
+  }
+  const cardBadges=c=>c?`${c.cups>0?`<span class="medal medal-gold">CUP${c.cups>1?` ×${Number(c.cups)}`:''}</span>`:''}${c.commends>0?`<span class="commend-badge"><svg><use href="#i-thumb"/></svg>${Number(c.commends)}</span>`:''}`:'';
+  // Kills and deaths next to WIN / LOSE
+  function readKd(kind){const k=$(`#${kind}Kills`).value.trim(),d=$(`#${kind}Deaths`).value.trim();if(!k&&!d)return null;const n=x=>/^\d{1,3}$/.test(x)&&Number(x)<=150?Number(x):NaN;return [n(k),n(d)];}
+  const badKd=kd=>Boolean(kd&&kd.some(Number.isNaN));
+  async function saveKd(id,kd,kind){
+    if(!kd||!communityInstalled)return;const {error}=await supabaseClient.rpc('save_game_stats',{p_id:id,p_kills:kd[0],p_deaths:kd[1]});
+    if(error)console.error('Kills and deaths:',error);else{$(`#${kind}Kills`).value=$(`#${kind}Deaths`).value='';myStatsAt=0;}
+  }
+  async function loadCommends(id){if(!communityInstalled||commended[id])return;commended[id]=[];const {data,error}=await supabaseClient.rpc('my_commends',{p_id:id});if(!error&&Array.isArray(data))commended[id]=data;}
+  const commendButton=(id,to)=>communityInstalled&&to!==currentUser?.id?`<button type="button" class="commend ${commended[id]?.includes(to)?'is-given':''}" data-commend="${escapeHtml(to)}" data-game="${escapeHtml(id)}" aria-label="Commend" title="Commend" ${commended[id]?.includes(to)?'disabled':''}><svg><use href="#i-thumb"/></svg></button>`:'';
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-commend]');if(!b||b.disabled)return;b.disabled=true;const id=b.dataset.game,to=b.dataset.commend,{error}=await supabaseClient.rpc('commend_player',{p_id:id,p_user_id:to});
+    if(error){b.disabled=false;alert(error.message);return;}(commended[id]=commended[id]||[]).push(to);b.classList.add('is-given');
+  });
+  // Friend link: remembered through the Discord login, used once
+  {const code=new URLSearchParams(location.search).get('invite');if(/^[0-9a-f]{12}$/.test(code||'')){store('rs-invite',code);try{history.replaceState(null,'',location.pathname+location.hash);}catch(_error){/* cosmetic only */}}}
+  async function useInvite(){
+    const code=store('rs-invite');if(!/^[0-9a-f]{12}$/.test(code||''))return;
+    const {error}=await supabaseClient.rpc('claim_invite',{p_code:code});if(error&&!/profile/i.test(error.message)&&votesMissing(error))return;store('rs-invite','');
+  }
+  const inviteLink=()=>`${location.origin}${location.pathname}?invite=${currentUser.id.replace(/-/g,'').slice(0,12)}`;
+  function renderInviteLink(){const x=$('#inviteLink');if(x&&currentUser)x.value=inviteLink();if($('#shareInvite'))$('#shareInvite').hidden=!navigator.share;}
+  $('#copyInvite')?.addEventListener('click',async e=>{const b=e.currentTarget,x=$('#inviteLink');try{await navigator.clipboard.writeText(x.value);b.textContent='COPIED';}catch(_error){x.select();b.textContent=document.execCommand?.('copy')?'COPIED':'SELECTED';}setTimeout(()=>{b.textContent='COPY';},1800);});
+  $('#shareInvite')?.addEventListener('click',()=>{navigator.share({title:'RS-FACEIT',url:inviteLink()}).catch(()=>{});});
+  // Cups
+  let cups=null,cupPeople={},cupTimer=null,cupBusy=false,cupRun=0;
+  async function loadCups(){
+    clearTimeout(cupTimer);if(!currentUser)return;const run=++cupRun,id=currentUser.id,{data,error}=await supabaseClient.rpc('cups_state');if(run!==cupRun||sessionUserId!==id)return;
+    if(error&&!votesMissing(error))console.error('Cups:',error);
+    else if(error||!data){communityInstalled=false;cups=null;}
+    else{const need=[...new Set(data.flatMap(c=>c.players))].filter(x=>!cupPeople[x]);if(need.length)(await getProfiles(need)).forEach(p=>{cupPeople[p.id]=p;});if(run!==cupRun)return;cups=data;}
+    renderCups();if(!$('[data-view="tournaments"]').hidden&&communityInstalled)cupTimer=setTimeout(loadCups,6000);
+  }
+  const roundName=(r,n)=>r===n?'FINAL':r===n-1?'SEMI-FINALS':r===n-2?'QUARTER-FINALS':'FIRST ROUND';
+  function renderCups(){
+    const box=$('#cupList');if(!box)return;const staff=canModerate();$('#cupForm').hidden=!staff||!communityInstalled;$('#cupEmpty').hidden=Boolean(cups?.length);if(!cups){setHtml(box,'');return;}
+    const me=currentUser.id,name=u=>u?`<span class="user-text">${escapeHtml(playerLabel(cupPeople[u]||{id:u}))}</span>`:'';
+    setHtml(box,cups.map(c=>{
+      const joined=c.players.includes(me),line=(g,u)=>`<div class="cup-player ${g.winner&&g.winner===u?'is-winner':g.winner?'is-out':''} ${u===me?'is-me':''}"><span class="avatar avatar-xs">${u?avatarInner(cupPeople[u]):''}</span>${u?name(u):`<i>${g.round===1?'FREE PASS':'WAITING'}</i>`}${staff&&!g.winner&&g.p1&&g.p2?`<button type="button" data-cup-win="${escapeHtml(u)}" title="Winner" aria-label="Winner">✓</button>`:''}</div>`;
+      const game=g=>{const mine=!g.winner&&[g.p1,g.p2].includes(me)&&g.p1&&g.p2;return `<div class="cup-game ${mine?'is-mine':''}" data-round="${g.round}" data-slot="${g.slot}">${line(g,g.p1)}${line(g,g.p2)}${mine?`<button type="button" class="btn btn-primary social-small" ${g.playing?'data-go-duel':'data-cup-play'}>${g.playing?'OPEN DUEL':'PLAY'}</button>`:g.playing?'<small class="cup-live">LIVE</small>':''}</div>`;};
+      const rounds=Array.from({length:c.rounds||0},(_,i)=>`<div class="cup-round"><h4>${roundName(i+1,c.rounds)}</h4><div>${c.games.filter(g=>g.round===i+1).map(game).join('')}</div></div>`).join('');
+      return `<section class="panel cup" data-cup="${escapeHtml(c.id)}"><div class="panel-head"><h2 class="user-text">${escapeHtml(c.name)}</h2><span class="tag ${c.status==='live'?'tag-live':''}">${{open:'OPEN',live:'LIVE',finished:'FINISHED'}[c.status]}</span></div>`
+        +(c.status==='finished'?`<div class="cup-champion"><span class="podium-picture">${avatarInner(cupPeople[c.winner],true)}</span><div><span>CHAMPION</span><strong>${name(c.winner)}</strong></div></div>`:'')
+        +(c.status==='open'?`<div class="cup-open"><div class="cup-faces">${Array.from({length:c.size},(_,i)=>`<span class="avatar" title="${escapeHtml(playerLabel(cupPeople[c.players[i]]))}">${c.players[i]?avatarInner(cupPeople[c.players[i]]):''}</span>`).join('')}</div><p><b>${c.players.length} / ${c.size}</b> <span>PLAYERS</span></p><button type="button" class="btn ${joined?'btn-ghost':'btn-primary'} btn-large" data-cup-join="${joined?'leave':'join'}">${joined?'LEAVE CUP':'JOIN CUP'}</button></div>`:`<div class="cup-bracket">${rounds}</div>`)
+        +(staff&&c.status!=='finished'?`<div class="social-actions cup-staff">${c.status==='open'?'<button type="button" class="btn btn-ghost social-small" data-cup-manage="start">START NOW</button>':''}<button type="button" class="btn btn-ghost social-small" data-cup-manage="cancel">CANCEL CUP</button></div>`:'')+'</section>';
+    }).join(''));
+  }
+  async function cupCall(name,args){
+    if(cupBusy)return false;cupBusy=true;setSocialMessage('#cupMessage','');const {data,error}=await supabaseClient.rpc(name,args);cupBusy=false;
+    if(error)setSocialMessage('#cupMessage',error.message,true);else{(data?.notify||[]).forEach(tellPlayer);sendPushes();}
+    await loadCups();return !error;
+  }
+  $('#cupList')?.addEventListener('click',async e=>{
+    const b=e.target.closest('button');if(!b||cupBusy)return;const id=b.closest('[data-cup]').dataset.cup,g=b.closest('[data-round]'),at=g&&{p_cup:id,p_round:Number(g.dataset.round),p_slot:Number(g.dataset.slot)};
+    if(b.dataset.cupJoin)cupCall(b.dataset.cupJoin==='join'?'join_cup':'leave_cup',{p_cup:id});
+    else if(b.dataset.cupManage){if(confirm(b.dataset.cupManage==='start'?'Start this cup with the players who joined?':'Cancel this cup?'))cupCall('manage_cup',{p_cup:id,p_action:b.dataset.cupManage});}
+    else if(b.dataset.cupWin){if(confirm('Send this player to the next round?'))cupCall('decide_cup_game',{...at,p_winner:b.dataset.cupWin});}
+    else if('goDuel' in b.dataset)goView('duel');
+    else if('cupPlay' in b.dataset){if(await cupCall('play_cup_game',at)){duelLoading=false;await loadDuel();}}
+  });
+  $('#cupForm')?.addEventListener('submit',async e=>{e.preventDefault();const n=$('#cupName');if(await cupCall('create_cup',{p_name:n.value.trim(),p_size:Number($('#cupSize').value)}))n.value='';});
+  $('#testDiscord')?.addEventListener('click',async e=>{
+    const b=e.currentTarget;b.disabled=true;let text='',bad=true;
+    try{const {error}=await supabaseClient.rpc('test_discord');if(error)throw new Error(error.message);const r=await pushCall('send');bad=r.discord!=='posted';text=bad?r.discord===undefined?'Update the push function in Supabase first.':r.discord==='no webhook'?'Add the DISCORD_WEBHOOK secret in Supabase first.':`Discord: ${r.discord}`:'Posted. Look at your Discord channel.';}catch(error){text=error.message;}
+    b.disabled=false;setSocialMessage('#discordMessage',text,bad);
+  });
   const NO_STATS={total:null,wins:null,losses:null,winRate:null,kd:null,avgKills:null};
   async function loadMyStats(force=false){
     if(!currentUser||(!force&&Date.now()-myStatsAt<STATS_MAX_AGE_MS))return;
@@ -945,7 +1030,7 @@
         supabaseClient.from('elo_history').select('old_elo,new_elo,created_at').eq('user_id',id).order('created_at',{ascending:false}).limit(20)]);
       if(sessionUserId!==id)return;
       ['#overviewStats','#profileStats','#historyStats'].forEach(el=>setHtml(el,statsHtml(s)));
-      myStats=s;renderHome();
+      myStats=s;renderHome();renderAwards(s.card);
       setHtml('#overviewMatches',matchListHtml(s.list.slice(0,6)));
       setHtml('#profileMatches',matchListHtml(s.list.slice(0,8)));
       setHtml('#matchHistoryList',matchListHtml(s.list.slice(0,50)));
@@ -981,7 +1066,7 @@
       const [medals,cover,duelElo,profiles,role,s]=await Promise.all([loadMedals(id),loadCover(id),loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero">${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero">${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${cardBadges(s.card)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
   const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
@@ -1197,7 +1282,7 @@
       const cap=room.veto?.[`captain${i+1}`],sorted=team.slice().sort((a,b)=>Number(b.user_id===cap)-Number(a.user_id===cap)||elo(b)-elo(a)||(a.user_id<b.user_id?-1:1));
       setHtml(`#roomTeam${i+1}`,`<div class="panel-head"><h3>TEAM ${i+1}</h3><span class="tag">${team.length}/5</span></div>`+sorted.map((p,n)=>{
         const who=people[p.user_id]||{id:p.user_id},a=room.accepts.find(x=>x.user_id===p.user_id)?.status,ready=a==='accepted'||live||finished,declined=a==='declined';
-        return `<div class="team-row ${p.user_id===currentUser.id?'is-me':''}"><span class="avatar">${avatarInner(who)}</span><span class="team-name">${nameLink(who)}<small>${n===0?`<b>${cap?'CAPTAIN':'TEAM LEADER'}</b>`:''}<span>${elo(p).toLocaleString('en-US')} ELO</span></small></span>${levelBadge(elo(p))}<em class="${declined?'is-no':ready?'is-ready':''}">${finished&&p.kills!=null?`${p.kills}/${p.deaths??0}/${p.assists??0}`:declined?'DECLINED':ready?'READY':'WAITING'}</em></div>`;
+        return `<div class="team-row ${p.user_id===currentUser.id?'is-me':''}"><span class="avatar">${avatarInner(who)}</span><span class="team-name">${nameLink(who)}<small>${n===0?`<b>${cap?'CAPTAIN':'TEAM LEADER'}</b>`:''}<span>${elo(p).toLocaleString('en-US')} ELO</span></small></span>${levelBadge(elo(p))}<em class="${declined?'is-no':ready?'is-ready':''}">${finished&&p.kills!=null?`${p.kills}/${p.deaths??0}/${p.assists??0}`:declined?'DECLINED':ready?'READY':'WAITING'}</em>${finished&&room.isPlayer&&room.result?.status==='final'?commendButton(m.id,p.user_id):''}</div>`;
       }).join('')+Array.from({length:Math.max(0,5-team.length)},()=>'<div class="team-row is-empty"><span class="avatar"></span><span class="team-name">EMPTY SLOT</span></div>').join(''));
     });
     const s=voteState();
@@ -1212,6 +1297,7 @@
     setHtml(box,room.chatError?note(`Could not load chat: ${room.chatError}`):!room.isPlayer?note('Match chat is visible to players in this match.'):room.messages.length?room.messages.map(x=>`<div class="chat-line"><strong>${escapeHtml(playerLabel(people[x.sender_id]))}</strong><span>${escapeHtml(x.body)}</span><small>${new Date(x.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></div>`).join(''):note('No messages yet. Say hello to your match.'));
     if(atEnd)box.scrollTop=box.scrollHeight;
     $('#matchChatForm').hidden=!room.isPlayer;
+    if(finished&&room.isPlayer&&room.result?.status==='final'&&!commended[m.id])loadCommends(m.id).then(()=>{if(room)renderRoom();}).catch(console.error);
     renderSide('#roomSide',room.side,m.id,['TEAM 1','TEAM 2'],live);
     renderCode();
     renderResult();
@@ -1329,6 +1415,7 @@
   });
   $('#resultForm')?.addEventListener('submit',async e=>{
     e.preventDefault();if(claimBusy||!claimChoice||!claimFile||!room)return;
+    const kd=readKd('match');if(badKd(kd)){claimError='Kills and deaths must be from 0 to 150.';renderResult();return;}
     const id=roomId,run=roomRun,ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[claimFile.type];
     claimBusy=true;claimError='';renderResult();
     try{
@@ -1337,7 +1424,7 @@
       if(up.error)throw up.error;
       const {error}=await supabaseClient.rpc('submit_match_result',{p_match_id:id,p_won:claimChoice==='win',p_storage_path:path});
       if(error)throw error;
-      resetClaim();myStatsAt=0;
+      resetClaim();myStatsAt=0;sendPushes();await saveKd(id,kd,'match');
     }catch(error){console.error('Match result:',error);claimError=`Could not submit: ${error.message}`;}
     finally{claimBusy=false;if(run===roomRun){await loadRoom();if(room)renderResult();refreshMe().catch(console.error);}}
   });
@@ -1396,7 +1483,7 @@
   async function staffAction(button,name,args){
     button.disabled=true;const {error}=await supabaseClient.rpc(name,args);button.disabled=false;
     setSocialMessage('#staffMessage',error?`Could not save: ${error.message}`:'Saved.',Boolean(error));
-    if(error)console.error('Staff action:',error);
+    if(error)console.error('Staff action:',error);else sendPushes();
     await loadStaffTools();
   }
   document.addEventListener('click',e=>{
@@ -1471,7 +1558,7 @@
     if(error){if(votesMissing(error))duelsInstalled=false;duelSay(votesMissing(error)?DUEL_SQL_MISSING:error.message,true);renderDuel();return false;}
     const rival=duel?.duel&&(duel.duel.player1===currentUser.id?duel.duel.player2:duel.duel.player1);
     [...new Set([...(data?.notify||[]),...(duelActive()?[rival]:[])])].forEach(id=>{if(id&&id!==currentUser.id)tellPlayer(id);});
-    if(['find_duel','challenge_duel'].includes(name)&&data?.notify?.length)sendPushes();
+    if(['find_duel','challenge_duel','submit_duel_result'].includes(name))sendPushes();
     duelLoading=false;await loadDuel();return true;
   }
   function duelSay(text,bad=false){['#duelMessage','#duelWindowMessage','#duelRoomMessage'].forEach(x=>setSocialMessage(x,text,bad));}
@@ -1507,6 +1594,7 @@
       setHtml('#duelHead',`${map?mapImage(map):''}${left}<div class="vs-mid"><span class="tag ${live?'tag-live':''}">${status}</span><b class="vs-word" aria-hidden="true">VS</b>${map?`<h2>${escapeHtml(map.name).toUpperCase()}</h2>`:''}</div>${right}`);
       renderDuelChat();
       const again=$('#duelRematch'),rival=me1?d.player2:d.player1;again.hidden=d.status!=='completed';again.dataset.challenge=rival;again.disabled=duelBusy;
+      if(d.status==='completed'&&d.winner&&!commended[d.id])loadCommends(d.id).then(()=>renderDuel()).catch(console.error);setHtml('#duelCommend',d.status==='completed'&&d.winner?commendButton(d.id,rival):'');
       $('#duelVeto').hidden=!live;$('#duelVeto').classList.toggle('is-my-turn',mine);
       setHtml('#duelMaps',vetoHtml({bans:d.bans,map:d.map},mine&&!duelBusy,b=>`<span class="user-text">${duelName(b.team===1?d.player1:d.player2)}</span>`));
       const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'Play this map in RE:STRIKE, then send your screenshot here.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
@@ -1632,13 +1720,14 @@
   });
   $('#duelResultForm')?.addEventListener('submit',async e=>{
     e.preventDefault();if(duelBusy||!duelClaim||!duelFile||!duel?.duel)return;
+    const kd=readKd('duel');if(badKd(kd)){duelError='Kills and deaths must be from 0 to 150.';renderDuelResult();return;}
     const id=duel.duel.id,run=duelRun,file=duelFile,won=duelClaim==='win',ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file.type],path=`${id}/${currentUser.id}-${Date.now()}.${ext}`;
     duelBusy=true;duelError='';renderDuelResult();
     const up=await supabaseClient.storage.from('match-screenshots').upload(path,file,{contentType:file.type,upsert:false}).catch(error=>({error}));
     if(run!==duelRun)return;
     duelBusy=false;
     if(up.error){duelError=`Could not submit: ${up.error.message}`;renderDuelResult();return;}
-    if(await duelCall('submit_duel_result',{p_duel_id:id,p_won:won,p_storage_path:path}))resetDuelClaim();
+    if(await duelCall('submit_duel_result',{p_duel_id:id,p_won:won,p_storage_path:path})){resetDuelClaim();await saveKd(id,kd,'duel');}
   });
   async function loadStaffDuels(id){
     if(!duelsInstalled)return;
@@ -1664,7 +1753,9 @@
     if(name==='lobby'){const nav=$('#matchLobbyNav');if(!nav||nav.hidden)return;roomId=nav.dataset.matchId;}
     showView(name);closeDashMenu();
     const log=e=>console.error(e);
-    if(name==='friends')loadSocialData();
+    if(name==='friends'){loadSocialData();renderInviteLink();$('#invitePanel').hidden=!communityInstalled;}
+    if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
+    if(name==='admin')$('#discordPanel').hidden=currentRole!=='server_leader'||!communityInstalled;
     if(name==='party')loadParty().catch(log);
     if(name==='ranking'){loadLeaderboard();renderLadder();}
     if(name==='ranking'||name==='overview')loadLadder().catch(log);
@@ -1969,7 +2060,7 @@
       if(error)throw error;
       const result=Array.isArray(data)?data[0]:data;
       if(result?.error)throw new Error(result.error);
-      respondedMatchId=null;
+      respondedMatchId=null;sendPushes();
       if(asParty)tellParty();
       queueActive=true;
       setQueueButton('IN QUEUE',true);
@@ -2425,6 +2516,52 @@
     ["3RD", "3-Е", "3."],
     ["Win a game to enter.", "Победите, чтобы попасть в таблицу.", "Listeye girmek için bir maç kazan."],
     ["5v5 win: 3 points. 5v5 loss: 1 point. Rated 1v1 win: 1 point. A new week starts every Monday, and the first three keep a medal.", "Победа 5 на 5: 3 очка. Поражение 5 на 5: 1 очко. Победа в рейтинговой дуэли: 1 очко. Новая неделя начинается в понедельник, первые трое получают медаль.", "5v5 galibiyet: 3 puan. 5v5 mağlubiyet: 1 puan. Dereceli 1v1 galibiyet: 1 puan. Her pazartesi yeni hafta başlar, ilk üç madalya kazanır."],
+    ["Win your first game.", "Выиграйте первую игру.", "İlk oyununu kazan."],
+    ["Win 3 games in a row.", "Выиграйте 3 игры подряд.", "Art arda 3 oyun kazan."],
+    ["Win 5 games in a row.", "Выиграйте 5 игр подряд.", "Art arda 5 oyun kazan."],
+    ["Win 10 duels.", "Выиграйте 10 дуэлей.", "10 düello kazan."],
+    ["Win 10 matches in 5v5.", "Выиграйте 10 матчей 5 на 5.", "10 adet 5v5 maç kazan."],
+    ["Win a duel against a much stronger player.", "Победите в дуэли намного более сильного игрока.", "Çok daha güçlü bir oyuncuyu düelloda yen."],
+    ["Win 50 games.", "Выиграйте 50 игр.", "50 oyun kazan."],
+    ["Play 100 games.", "Сыграйте 100 игр.", "100 oyun oyna."],
+    ["Win a 1v1 cup.", "Выиграйте кубок 1 на 1.", "Bir 1v1 kupası kazan."],
+    ["Finish a week in first place.", "Закончите неделю первым.", "Bir haftayı birinci bitir."],
+    ["Get 10 commends.", "Получите 10 похвал.", "10 övgü al."],
+    ["Bring a friend who plays a game.", "Приведите друга, который сыграет игру.", "Oyun oynayan bir arkadaş getir."],
+    ["Join with a friend link and play a game.", "Придите по ссылке друга и сыграйте игру.", "Arkadaş bağlantısıyla katıl ve bir oyun oyna."],
+    ["FRIENDS WHO JOINED", "ДРУЗЕЙ ПРИШЛО", "KATILAN ARKADAŞ"],
+    ["INVITE FRIENDS TO RS-FACEIT", "ПРИГЛАСИТЕ ДРУЗЕЙ В RS-FACEIT", "ARKADAŞLARINI RS-FACEIT'E DAVET ET"],
+    ["Send this link. When your friend joins and finishes a game, you both get an achievement.", "Отправьте эту ссылку. Когда друг придёт и сыграет игру, вы оба получите достижение.", "Bu bağlantıyı gönder. Arkadaşın katılıp bir oyun bitirince ikiniz de başarım kazanırsınız."],
+    ["SHARE", "ПОДЕЛИТЬСЯ", "PAYLAŞ"],
+    ["KILLS", "УБИЙСТВА", "ÖLDÜRME"],
+    ["DEATHS", "СМЕРТИ", "ÖLÜM"],
+    ["Kills and deaths must be from 0 to 150.", "Убийства и смерти: от 0 до 150.", "Öldürme ve ölüm 0 ile 150 arasında olmalı."],
+    ["CUP", "КУБОК", "KUPA"],
+    ["OPEN", "ОТКРЫТ", "AÇIK"],
+    ["FINISHED", "ЗАВЕРШЁН", "BİTTİ"],
+    ["CHAMPION", "ЧЕМПИОН", "ŞAMPİYON"],
+    ["JOIN CUP", "УЧАСТВОВАТЬ", "KUPAYA KATIL"],
+    ["LEAVE CUP", "ПОКИНУТЬ КУБОК", "KUPADAN AYRIL"],
+    ["START NOW", "НАЧАТЬ СЕЙЧАС", "ŞİMDİ BAŞLAT"],
+    ["CANCEL CUP", "ОТМЕНИТЬ КУБОК", "KUPAYI İPTAL ET"],
+    ["FREE PASS", "БЕЗ ИГРЫ", "MAÇSIZ GEÇİŞ"],
+    ["FINAL", "ФИНАЛ", "FİNAL"],
+    ["SEMI-FINALS", "ПОЛУФИНАЛЫ", "YARI FİNAL"],
+    ["QUARTER-FINALS", "ЧЕТВЕРТЬФИНАЛЫ", "ÇEYREK FİNAL"],
+    ["FIRST ROUND", "ПЕРВЫЙ РАУНД", "İLK TUR"],
+    ["OPEN DUEL", "ОТКРЫТЬ ДУЭЛЬ", "DÜELLOYU AÇ"],
+    ["NEW 1V1 CUP", "НОВЫЙ КУБОК 1 НА 1", "YENİ 1V1 KUPASI"],
+    ["CREATE CUP", "СОЗДАТЬ КУБОК", "KUPA OLUŞTUR"],
+    ["Cup name", "Название кубка", "Kupa adı"],
+    ["NO CUPS YET", "КУБКОВ ПОКА НЕТ", "HENÜZ KUPA YOK"],
+    ["Staff create 1v1 cups here. The bracket starts when it is full.", "Персонал создаёт здесь кубки 1 на 1. Сетка стартует, когда набраны все игроки.", "Ekip burada 1v1 kupaları oluşturur. Dolunca eşleşmeler başlar."],
+    ["DISCORD POSTS", "ПОСТЫ В DISCORD", "DISCORD GÖNDERİLERİ"],
+    ["Searches, results, cups and ladder winners are posted to your Discord channel.", "Поиски, результаты, кубки и победители ладдера публикуются в вашем Discord-канале.", "Aramalar, sonuçlar, kupalar ve lig kazananları Discord kanalında paylaşılır."],
+    ["Posted. Look at your Discord channel.", "Опубликовано. Проверьте Discord-канал.", "Gönderildi. Discord kanalına bak."],
+    ["Add the DISCORD_WEBHOOK secret in Supabase first.", "Сначала добавьте секрет DISCORD_WEBHOOK в Supabase.", "Önce Supabase'e DISCORD_WEBHOOK gizli anahtarını ekle."],
+    ["Update the push function in Supabase first.", "Сначала обновите функцию push в Supabase.", "Önce Supabase'deki push fonksiyonunu güncelle."],
+    ["This cup is not open.", "Этот кубок закрыт для записи.", "Bu kupa kayda açık değil."],
+    ["You already commended this player today.", "Вы уже хвалили этого игрока сегодня.", "Bu oyuncuyu bugün zaten övdün."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
