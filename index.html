@@ -153,6 +153,7 @@
           <div id="homeHero"></div>
           <div class="install-card" id="installCard" hidden><img src="icon-192.png" alt="" width="46" height="46"><div><strong>GET THE APP</strong><p id="installText"></p></div><button class="btn btn-primary social-small" type="button" id="installButton" hidden>INSTALL</button><button class="icon-button" type="button" id="installClose" aria-label="Close">×</button></div>
           <div class="install-card" id="pushCard" hidden><svg><use href="#i-bell"/></svg><div><strong>NOTIFICATIONS</strong><p id="pushCardText"></p></div><button class="btn btn-primary social-small" type="button" id="pushCardOn">TURN ON</button><button class="icon-button" type="button" id="pushCardClose" aria-label="Close">×</button></div>
+          <button type="button" class="ladder-card" hidden></button>
           <div class="home-head"><h3>LAST MATCHES</h3><button class="link-button" type="button" id="homeAll">VIEW ALL</button></div>
           <div id="homeMatches" class="game-list"></div>
         </div>
@@ -168,6 +169,7 @@
         <div class="overview-columns">
           <div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3><button class="link-button" type="button" data-go-view="matches">VIEW ALL</button></div><div id="overviewMatches" class="match-list"></div></div>
           <div class="overview-side">
+            <button type="button" class="ladder-card wide-only" hidden></button>
             <div class="panel" id="onlinePanel"><div class="panel-head"><h3>ONLINE NOW</h3><span class="online-chip" data-online-chip hidden><i></i><b data-online-count>0</b></span></div><p class="dash-note" id="onlineMessage" aria-live="polite"></p><div id="onlinePlayers" class="mini-board"></div></div>
             <div class="panel"><div class="panel-head"><h3>FRIENDS LEADERBOARD</h3><button class="link-button" type="button" data-go-view="friends">FRIENDS</button></div><div id="friendsLeaderboard" class="mini-board"></div></div>
             <div class="panel"><div class="panel-head"><h3>NOTIFICATIONS</h3><button class="link-button" type="button" data-go-view="notifications">VIEW ALL</button></div><div id="overviewNotifications" class="mini-notes"></div></div>
@@ -311,7 +313,13 @@
       </section>
 
       <section class="dash-view" data-view="ranking" hidden>
-        <div class="panel table-panel">
+        <div class="mode-switch rank-switch" role="group"><button type="button" data-rank-tab="weekly" aria-pressed="true">WEEKLY LADDER</button><button type="button" data-rank-tab="all" aria-pressed="false">ALL TIME</button></div>
+        <div class="ladder" id="ladderPanel">
+          <div class="ladder-head"><div id="ladderMe"></div><p><span>ENDS IN</span> <b data-ladder-left></b></p></div>
+          <div class="podium" id="ladderPodium"></div>
+          <div class="panel"><div id="ladderRows" class="mini-board"></div><div id="ladderLast"></div><p class="dash-note">5v5 win: 3 points. 5v5 loss: 1 point. Rated 1v1 win: 1 point. A new week starts every Monday, and the first three keep a medal.</p></div>
+        </div>
+        <div class="panel table-panel" id="allTimePanel" hidden>
           <div class="panel-head"><h3>TOP PLAYERS</h3><button class="btn btn-ghost social-small" id="refreshLeaderboard" type="button">REFRESH</button></div>
           <div id="leaderboardMessage" class="dash-note" aria-live="polite">Loading global rankings…</div>
           <table class="data-table">
@@ -333,7 +341,7 @@
           <div class="profile-identity">
             <h2 class="user-text" id="profileNickname">PLAYER</h2>
             <p class="profile-handle user-text" id="profileHandle"></p>
-            <div class="badge-row"><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
+            <div class="badge-row"><span id="profileMedals"></span><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
             <p class="dash-note" id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p>
           </div>
           <div class="profile-elo" id="profileElo"></div>

@@ -143,7 +143,7 @@
     if(nextId&&nextId===sessionUserId){currentUser=user;return;}
     if(nextId!==sessionUserId){sessionUserId=nextId;pendingPartyId=null;currentParty=null;resetQueueState();resetMyData();}
     showDashboard(user||null);
-    if(nextId){recoverQueue();startOnline();loadDuel();restorePush();}else{pushOn=false;renderPush();}
+    if(nextId){recoverQueue();startOnline();loadDuel();restorePush();loadLadder().catch(console.error);loadMyCover().catch(console.error);}else{pushOn=false;renderPush();}
   }
   async function signOut(){
     if(!supabaseClient)return;
@@ -254,7 +254,7 @@
   }
   // Lobby cards. The leader is first here and stands in the middle on screen (CSS order).
   function lobbyHtml(people,canInvite){
-    return people.map((x,i)=>`<div class="lobby-card spot-${i} ${x.leader?'is-leader':''}">${/^https:\/\//.test(x.p?.avatar_url||'')?`<span class="lobby-art" aria-hidden="true">${avatarInner(x.p)}</span>`:''}<span class="avatar lobby-avatar">${avatarInner(x.p)}</span><span class="lobby-level">${levelBadge(x.p?.elo)}</span>${x.link?nameLink(x.p):`<span class="user-text lobby-name">${escapeHtml(playerLabel(x.p))}</span>`}<small>${Number(x.p?.elo??1000).toLocaleString('en-US')} ELO</small><em>${x.role}</em>${x.kick?`<button type="button" class="kick" data-kick="${escapeHtml(x.p.id)}" aria-label="Remove player">×</button>`:''}</div>`).join('')
+    return people.map((x,i)=>`<div class="lobby-card spot-${i} ${x.leader?'is-leader':''}">${/^https:\/\//.test(x.p?.avatar_url||'')?`<span class="lobby-art" aria-hidden="true">${avatarInner(x.p,true)}</span>`:''}<span class="avatar lobby-avatar">${avatarInner(x.p)}</span><span class="lobby-level">${levelBadge(x.p?.elo)}</span>${x.link?nameLink(x.p):`<span class="user-text lobby-name">${escapeHtml(playerLabel(x.p))}</span>`}<small>${Number(x.p?.elo??1000).toLocaleString('en-US')} ELO</small><em>${x.role}</em>${x.kick?`<button type="button" class="kick" data-kick="${escapeHtml(x.p.id)}" aria-label="Remove player">×</button>`:''}</div>`).join('')
       +Array.from({length:Math.max(0,5-people.length)},(_,i)=>`<button type="button" class="lobby-card is-empty spot-${people.length+i}" data-lobby-add ${canInvite?'':'disabled'}><b>+</b><span>${canInvite?'INVITE':'EMPTY'}</span></button>`).join('');
   }
   function renderLobbyInfo(people){
@@ -661,8 +661,12 @@
   }
   const mapImage=m=>`<img src="${m.key}.webp" alt="" loading="lazy" style="object-position:${m.focus}">`;
   const DEFAULT_AVATAR='<svg class="avatar-default" aria-hidden="true"><use href="#i-user"/></svg>';
-  function avatarInner(p){
-    return /^https:\/\//.test(p?.avatar_url||'')?`<img src="${escapeHtml(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:DEFAULT_AVATAR;
+  // Discord sends a small picture unless a size is asked for.
+  function bigPicture(url){
+    try{const u=new URL(url);if(['cdn.discordapp.com','media.discordapp.net'].includes(u.hostname))u.searchParams.set('size','512');return u.href;}catch(_error){return url;}
+  }
+  function avatarInner(p,big=false){
+    return /^https:\/\//.test(p?.avatar_url||'')?`<img src="${escapeHtml(big?bigPicture(p.avatar_url):p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:DEFAULT_AVATAR;
   }
   // A picture that fails to load is replaced, so no broken-image icon is ever shown.
   function replaceBrokenImage(img){
@@ -748,6 +752,7 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
+    ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
     ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
     ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages','#partyInvitesList','#sentInvitesList','#partyInviteResults','#onlinePlayers'].forEach(id=>setHtml(id,''));
@@ -757,7 +762,7 @@
     const p=myProfile;
     setHtml('#overviewCard',`<div class="avatar avatar-l">${avatarInner(p)}</div><div class="player-card-copy"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(currentRole)}<span class="tag">${escapeHtml(rankText(p))}</span></div></div>${eloBlock(p)}`);
     setHtml('#profileElo',eloBlock(p)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(rankText(p))}</b></p>${duelLine(duel?.me)}`);
-    setHtml('#chipAvatar',avatarInner(p));
+    setHtml('#chipAvatar',avatarInner(p));setHtml('#profileAvatar',avatarInner(p,true));
     $('#chipName').textContent=playerLabel(p);
     setHtml('#chipElo',`${levelBadge(p.elo)}${Number(p.elo||0).toLocaleString('en-US')} ELO`);
     $('#profileHandle').textContent=p.username?'@'+p.username:'';
@@ -895,6 +900,41 @@
     const dot=$('.tab-dot',box);if(dot)dot.hidden=count<=p.seen;
   }
   document.addEventListener('click',e=>{const b=e.target.closest('[data-pane-tab]');if(!b)return;setPane(b.closest('[data-tabs]').dataset.tabs,b.dataset.paneTab);if(b.dataset.paneTab==='chat'){const d=$('.tab-dot',b);if(d)d.hidden=true;}});
+  // ---------- Weekly ladder (weekly-ladder.sql). Points are counted in the database from finished games. ----------
+  let ladder=null,ladderInstalled=true,ladderPeople={},rankTab='weekly';
+  const PLACE=['','1ST','2ND','3RD'];
+  const medalHtml=m=>m?[['gold','1ST'],['silver','2ND'],['bronze','3RD']].filter(([k])=>Number(m[k])>0).map(([k,t])=>`<span class="medal medal-${k}" title="Weekly ladder">${t}${m[k]>1?` ×${Number(m[k])}`:''}</span>`).join(''):'';
+  async function loadMedals(id){
+    if(!ladderInstalled)return null;const {data,error}=await supabaseClient.rpc('ladder_medals',{p_user_id:id});return error?null:data;
+  }
+  async function loadLadder(){
+    if(!currentUser||!ladderInstalled)return renderLadder();
+    const id=currentUser.id,{data,error}=await supabaseClient.rpc('weekly_ladder');if(sessionUserId!==id)return;
+    if(error&&!votesMissing(error)){console.error('Weekly ladder:',error);return;}
+    if(error||!data){ladderInstalled=false;return renderLadder();}
+    const people=await getProfiles([...data.rows,...data.last].map(x=>x.user_id));if(sessionUserId!==id)return;
+    ladderPeople=Object.fromEntries(people.map(p=>[p.id,p]));ladder={...data,ends:Date.now()+Number(data.ends_in)*1000};renderLadder();
+    loadMedals(id).then(m=>{if(sessionUserId===id)setHtml('#profileMedals',medalHtml(m));}).catch(console.error);
+  }
+  function ladderLeft(){const m=Math.max(0,Math.floor((ladder.ends-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m/60)%24;return d?`${d}d ${h}h`:h?`${h}h ${m%60}m`:`${m%60}m`;}
+  function renderLadder(){
+    const show=ladderInstalled&&Boolean(ladder),tab=ladderInstalled?rankTab:'all';
+    $$('[data-rank-tab]').forEach(b=>{b.hidden=!ladderInstalled;b.setAttribute('aria-pressed',String(b.dataset.rankTab===tab));});
+    $('#ladderPanel').hidden=tab!=='weekly';$('#allTimePanel').hidden=tab!=='all';
+    $$('.ladder-card').forEach(c=>{c.hidden=!show;});if(!show)return;
+    const person=id=>ladderPeople[id]||{id},mine=ladder.me;
+    $$('.ladder-card').forEach(c=>setHtml(c,`<svg><use href="#i-cup"/></svg><span class="ladder-copy"><strong>WEEKLY LADDER</strong><small>${mine?`<b>#${mine.place}</b> · ${mine.points} <span>PTS</span>`:'<span>Win a game to enter.</span>'}</small></span><span class="ladder-end"><small>ENDS IN</small><b data-ladder-left>${ladderLeft()}</b></span>`));
+    const podium=[2,1,3].map(n=>{const r=ladder.rows.find(x=>x.place===n);return `<div class="podium-spot place-${n}">${r?`<span class="podium-picture">${avatarInner(person(r.user_id),true)}</span>${nameLink(person(r.user_id))}<b>${r.points} <span>PTS</span></b>`:'<span class="podium-picture"></span><span class="podium-free">FREE</span><b>—</b>'}<i>${n}</i></div>`;}).join('');
+    setHtml('#ladderPodium',podium);
+    setHtml('#ladderRows',ladder.rows.length>3?ladder.rows.slice(3).map(r=>`<div class="mini-row ${r.user_id===currentUser.id?'is-me':''}"><b>${r.place}</b><span class="avatar avatar-s">${avatarInner(person(r.user_id))}</span>${nameLink(person(r.user_id))}<span class="duel-map">${r.wins}W ${r.games-r.wins}L</span><strong>${r.points}</strong></div>`).join(''):'');
+    setHtml('#ladderMe',mine?`<span>YOUR PLACE</span><b>#${mine.place}</b><span>${mine.points} PTS</span>`:'<span>Win a game to enter.</span>');
+    setHtml('#ladderLast',ladder.last.length?`<h3>LAST WEEK</h3><div>${ladder.last.map(r=>`<span class="last-winner"><span class="medal medal-${['','gold','silver','bronze'][r.place]}">${PLACE[r.place]}</span>${nameLink(person(r.user_id))}</span>`).join('')}</div>`:'');
+    tickLadder();
+  }
+  function tickLadder(){if(!ladder||!currentUser)return;$$('[data-ladder-left]').forEach(x=>{const t=ladderLeft();if(x.textContent!==t)x.textContent=t;});}
+  setInterval(()=>{if(!ladder||!currentUser)return;if(ladder.ends<=Date.now()){ladder.ends=Date.now()+60000;loadLadder().catch(console.error);}else tickLadder();},15000);
+  $$('[data-rank-tab]').forEach(b=>b.addEventListener('click',()=>{rankTab=b.dataset.rankTab;renderLadder();}));
+  $$('.ladder-card').forEach(c=>c.addEventListener('click',()=>{rankTab='weekly';goView('ranking');}));
   const NO_STATS={total:null,wins:null,losses:null,winRate:null,kd:null,avgKills:null};
   async function loadMyStats(force=false){
     if(!currentUser||(!force&&Date.now()-myStatsAt<STATS_MAX_AGE_MS))return;
@@ -938,10 +978,10 @@
     const run=++playerRun;
     setHtml('#playerPage',note('Loading player…'));showView('player');
     try{
-      const [cover,duelElo,profiles,role,s]=await Promise.all([loadCover(id),loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
+      const [medals,cover,duelElo,profiles,role,s]=await Promise.all([loadMedals(id),loadCover(id),loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero">${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero">${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
   const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
@@ -1248,7 +1288,7 @@
     const n=claims.length,total=room.players.length||10,me=room.players.find(p=>p.user_id===currentUser.id);
     const won=r?.status==='final'&&me?Number(me.team_number)===r.winner_team:null,change=me?.elo_after!=null&&me?.elo_before!=null?me.elo_after-me.elo_before:null;
     if(me&&won===null)sawOpen=m.id;
-    else if(me&&sawOpen===m.id&&change!==null){sawOpen=null;showOutcome({won,from:me.elo_before,to:me.elo_after,map:mapInfo(m.map_name)?.name,label:'5V5 MATCH'});}
+    else if(me&&sawOpen===m.id&&change!==null){sawOpen=null;loadLadder().catch(console.error);showOutcome({won,from:me.elo_before,to:me.elo_after,map:mapInfo(m.map_name)?.name,label:'5V5 MATCH'});}
     const text=!resultsInstalled?NOT_INSTALLED:claimError?claimError
       :r?.status==='final'?(won===null?'The result is confirmed and ELO has been updated.':won?'Victory confirmed. Your ELO has been updated.':'Defeat confirmed. Your ELO has been updated.')
       :r?.status==='void'?'This match was cancelled by staff. ELO did not change.'
@@ -1411,7 +1451,7 @@
       if(need.length){const p=await getProfiles(need);if(run!==duelRun||seq!==duelSeq)return;p.forEach(x=>{duelPeople[x.id]=x;});}
       if(d?.status==='live'&&duelOpened!==d.id){duelOpened=d.id;resetDuelClaim();goView('duel');}
       if(d?.status==='completed'&&duelRated!==d.id){
-        duelRated=d.id;loadDuelRanking().catch(console.error);
+        duelRated=d.id;loadDuelRanking().catch(console.error);loadLadder().catch(console.error);
         if(duelOpened===d.id&&d.winner){
           const first=d.player1===currentUser.id,won=d.winner===currentUser.id,to=first?d.elo1:d.elo2;
           showOutcome({won,to,from:won?to-d.elo_change:to+d.elo_change,rated:d.elo_change>0,map:mapInfo(d.map)?.name,label:'1V1 DUEL',rival:first?d.player2:d.player1});
@@ -1460,7 +1500,7 @@
     const show=d&&d.status!=='accepting'&&d.status!=='cancelled';$('#duelRoom').hidden=!show;$('#duelHome').classList.toggle('is-compact',Boolean(show&&active));
     if(show){
       const live=d.status==='live',map=mapInfo(d.map),turnId=d.turn?(d.turn===1?d.player1:d.player2):null,mine=live&&turnId===me;
-      const side=(id,elo,other)=>`<div class="vs-side ${d.winner?d.winner===id?'is-winner':'is-out':''}">${d.winner===id?'<b class="winner-tag">WINNER</b>':''}<span class="avatar vs-avatar">${avatarInner(duelPeople[id])}</span>${nameLink(duelPeople[id]||{id})}<span class="vs-elo">${levelBadge(elo)}<b>${Number(elo).toLocaleString('en-US')}</b> <span>1V1 ELO</span></span><span class="vs-line">${sideBadge(d.side,id===d.player1?1:2)}${live?d.rated?`<span class="stakes"><b class="is-up">+${stake(elo,other)}</b> <b class="is-down">−${stake(other,elo)}</b> <span>ELO</span></span>`:'<span>NO ELO</span>':''}</span></div>`;
+      const side=(id,elo,other)=>`<div class="vs-side ${d.winner?d.winner===id?'is-winner':'is-out':''}">${d.winner===id?'<b class="winner-tag">WINNER</b>':''}<span class="avatar vs-avatar">${avatarInner(duelPeople[id],true)}</span>${nameLink(duelPeople[id]||{id})}<span class="vs-elo">${levelBadge(elo)}<b>${Number(elo).toLocaleString('en-US')}</b> <span>1V1 ELO</span></span><span class="vs-line">${sideBadge(d.side,id===d.player1?1:2)}${live?d.rated?`<span class="stakes"><b class="is-up">+${stake(elo,other)}</b> <b class="is-down">−${stake(other,elo)}</b> <span>ELO</span></span>`:'<span>NO ELO</span>':''}</span></div>`;
       const status=live?(d.map?'DUEL LIVE':'MAP VETO'):d.status==='review'?'STAFF REVIEW':'DUEL FINISHED';
       const me1=d.player1===me||d.player2!==me,left=me1?side(d.player1,d.elo1,d.elo2):side(d.player2,d.elo2,d.elo1),right=me1?side(d.player2,d.elo2,d.elo1):side(d.player1,d.elo1,d.elo2);
       if(live&&vsShown!==d.id){vsShown=d.id;const head=$('#duelHead');head.classList.add('vs-intro');setTimeout(()=>head.classList.remove('vs-intro'),1600);}
@@ -1626,7 +1666,8 @@
     const log=e=>console.error(e);
     if(name==='friends')loadSocialData();
     if(name==='party')loadParty().catch(log);
-    if(name==='ranking')loadLeaderboard();
+    if(name==='ranking'){loadLeaderboard();renderLadder();}
+    if(name==='ranking'||name==='overview')loadLadder().catch(log);
     if(name==='notifications')loadNotifications().catch(log);
     if(name==='play')loadMyBan().catch(log);
     if(name==='duel'){loadDuel();loadDuelRanking().catch(log);}
@@ -2372,6 +2413,18 @@
     ["Notifications are not installed yet.", "Уведомления ещё не установлены.", "Bildirimler henüz kurulmadı."],
     ["Test sent. It arrives in a few seconds.", "Проверка отправлена. Придёт через несколько секунд.", "Test gönderildi. Birkaç saniye içinde gelir."],
     ["LOBBY", "ЛОББИ", "LOBİ"],
+    ["WEEKLY LADDER", "НЕДЕЛЬНЫЙ ЛАДДЕР", "HAFTALIK LİG"],
+    ["ALL TIME", "ЗА ВСЁ ВРЕМЯ", "TÜM ZAMANLAR"],
+    ["ENDS IN", "ДО КОНЦА", "BİTİŞ"],
+    ["PTS", "ОЧК.", "PUAN"],
+    ["FREE", "СВОБОДНО", "BOŞ"],
+    ["YOUR PLACE", "ВАШЕ МЕСТО", "SIRAN"],
+    ["LAST WEEK", "ПРОШЛАЯ НЕДЕЛЯ", "GEÇEN HAFTA"],
+    ["1ST", "1-Е", "1."],
+    ["2ND", "2-Е", "2."],
+    ["3RD", "3-Е", "3."],
+    ["Win a game to enter.", "Победите, чтобы попасть в таблицу.", "Listeye girmek için bir maç kazan."],
+    ["5v5 win: 3 points. 5v5 loss: 1 point. Rated 1v1 win: 1 point. A new week starts every Monday, and the first three keep a medal.", "Победа 5 на 5: 3 очка. Поражение 5 на 5: 1 очко. Победа в рейтинговой дуэли: 1 очко. Новая неделя начинается в понедельник, первые трое получают медаль.", "5v5 galibiyet: 3 puan. 5v5 mağlubiyet: 1 puan. Dereceli 1v1 galibiyet: 1 puan. Her pazartesi yeni hafta başlar, ilk üç madalya kazanır."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
