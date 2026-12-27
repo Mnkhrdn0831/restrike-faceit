@@ -25,7 +25,7 @@
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></symbol>
-    <symbol id="i-duel" viewBox="0 0 24 24"><path d="M4 4l11 11M20 4L9 15M13 18l5-5M6 13l5 5M16 16l4 4M8 16l-4 4"/></symbol><symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.6 1.2 2.3 2.8L12.7 9H19a1.8 1.8 0 0 1 1.8 2.2l-1.5 7A2.2 2.2 0 0 1 17.100 20H7"/></symbol><symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
+    <symbol id="i-duel" viewBox="0 0 24 24"><path d="M4 4l11 11M20 4L9 15M13 18l5-5M6 13l5 5M16 16l4 4M8 16l-4 4"/></symbol><symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.6 1.2 2.3 2.8L12.7 9H19a1.8 1.8 0 0 1 1.8 2.2l-1.5 7A2.2 2.2 0 0 1 17.100 20H7"/></symbol><symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.200"/><circle cx="12" cy="12" r="5.800"/><path d="M12 9v6"/></symbol><symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 9.500V20h16V9.500M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM9.500 20v-5.500h5V20"/></symbol><symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
     <symbol id="i-party" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M15.500 5a3.500 3.500 0 010 6.500M18 14.500c2.300.8 3.500 2.700 3.500 5.500"/></symbol>
     <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 1.500 0 2.800.3 4 .9M18 14v6M15 17h6"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4"/></symbol>
@@ -67,6 +67,7 @@
       <button class="queue-chip signed-only" id="queueChip" type="button" data-go-view="play" hidden><i></i><span id="queueChipText"></span></button>
       <label class="language-picker" aria-label="Language"><select id="languageSelect"><option value="en">EN</option><option value="ru">RU</option><option value="tr">TR</option></select></label>
       <button class="icon-button bell-button signed-only" type="button" data-go-view="notifications" aria-label="Notifications"><svg><use href="#i-bell"/></svg><b class="notification-badge" data-notification-count hidden>0</b></button>
+      <button class="coin-chip signed-only" id="coinChip" type="button" data-go-view="shop" aria-label="Shop" hidden><svg class="coin"><use href="#i-coin"/></svg><b data-coins>0</b></button>
       <button class="user-chip signed-only" type="button" data-go-view="profile" aria-label="Your profile"><span class="avatar" id="chipAvatar"></span><span class="user-chip-copy"><strong class="user-text" id="chipName"></strong><small id="chipElo"></small></span></button>
       <button class="btn btn-ghost signed-out-only" type="button" data-open-auth="login">LOG IN</button>
       <button class="btn btn-primary signed-out-only" type="button" data-open-auth="register">PLAY NOW</button>
@@ -136,6 +137,7 @@
       <button class="dash-nav" data-dash-view="ranking"><svg><use href="#i-rank"/></svg><span>Rankings</span></button>
       <hr>
       <button class="dash-nav" data-dash-view="tournaments"><svg><use href="#i-cup"/></svg><span>Tournaments</span></button>
+      <button class="dash-nav" data-dash-view="shop"><svg><use href="#i-shop"/></svg><span>Shop</span></button>
       <button class="dash-nav" data-dash-view="achievements"><svg><use href="#i-medal"/></svg><span>Achievements</span></button>
       <button class="dash-nav" data-dash-view="chat"><svg><use href="#i-chat"/></svg><span>Chat</span></button>
       <button class="dash-nav" data-dash-view="settings"><svg><use href="#i-gear"/></svg><span>Settings</span></button>
@@ -153,6 +155,7 @@
           <div id="homeHero"></div>
           <div class="install-card" id="installCard" hidden><img src="icon-192.png" alt="" width="46" height="46"><div><strong>GET THE APP</strong><p id="installText"></p></div><button class="btn btn-primary social-small" type="button" id="installButton" hidden>INSTALL</button><button class="icon-button" type="button" id="installClose" aria-label="Close">×</button></div>
           <div class="install-card" id="pushCard" hidden><svg><use href="#i-bell"/></svg><div><strong>NOTIFICATIONS</strong><p id="pushCardText"></p></div><button class="btn btn-primary social-small" type="button" id="pushCardOn">TURN ON</button><button class="icon-button" type="button" id="pushCardClose" aria-label="Close">×</button></div>
+          <button type="button" class="shop-card" id="shopCard" data-go-view="shop" hidden><svg><use href="#i-shop"/></svg><strong>SHOP</strong><span><svg class="coin"><use href="#i-coin"/></svg><b data-coins>0</b></span></button>
           <button type="button" class="ladder-card" hidden></button>
           <div class="home-head"><h3>LAST MATCHES</h3><button class="link-button" type="button" id="homeAll">VIEW ALL</button></div>
           <div id="homeMatches" class="game-list"></div>
@@ -369,12 +372,24 @@
         <div id="cupList"></div>
         <div class="panel empty-page" id="cupEmpty"><svg><use href="#i-cup"/></svg><strong>NO CUPS YET</strong><p>Staff create 1v1 cups here. The bracket starts when it is full.</p></div>
       </section>
+      <section class="dash-view" data-view="shop" hidden>
+        <div id="shopBody" hidden>
+          <div class="shop-top"><div class="panel shop-stage" id="shopStage" aria-live="polite"></div>
+            <div class="shop-side"><div class="panel shop-balance"><span>YOUR COINS</span><strong><svg class="coin"><use href="#i-coin"/></svg><b data-coins>0</b></strong></div>
+              <div class="panel shop-earn"><div class="panel-head"><h3>HOW TO EARN COINS</h3></div><div class="mini-row"><span>5v5 win</span><strong>+50</strong></div><div class="mini-row"><span>5v5 loss</span><strong>+20</strong></div><div class="mini-row"><span>1v1 win</span><strong>+20</strong></div><div class="mini-row"><span>1v1 loss</span><strong>+8</strong></div><div class="mini-row"><span>First win of the day</span><strong>+30</strong></div><div class="mini-row"><span>Achievement</span><strong>+50</strong></div><div class="mini-row"><span>Weekly ladder: 1st, 2nd, 3rd</span><strong>+300 / 200 / 100</strong></div><div class="mini-row"><span>Cup win</span><strong>+500</strong></div><p class="dash-note">Only confirmed results count. In 1v1, the first 3 rated games a day against the same player give coins.</p></div></div></div>
+          <p class="dash-note" id="shopMessage" aria-live="polite"></p>
+          <div class="panel"><div class="panel-head"><h3>AVATAR FRAMES</h3></div><div class="shop-grid" id="shopGrid"></div></div>
+          <div class="panel"><div class="panel-head"><h3>COIN HISTORY</h3></div><div id="coinHistory"></div></div>
+        </div>
+        <div class="panel empty-page" id="shopEmpty"><svg><use href="#i-shop"/></svg><strong>NOT OPEN YET</strong><p>The shop opens soon.</p></div>
+      </section>
       <section class="dash-view" data-view="achievements" hidden><p class="award-count" id="awardCount"></p><div class="awards" id="awardList" hidden></div><div class="panel empty-page" id="awardEmpty"><svg><use href="#i-medal"/></svg><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
       <section class="dash-view" data-view="chat" hidden><div class="panel empty-page"><svg><use href="#i-chat"/></svg><strong>GLOBAL CHAT IS NOT CONNECTED</strong><p>Party chat and match chat are available in your party and match room.</p></div></section>
       <section class="dash-view" data-view="settings" hidden><div class="panel push-panel" id="pushPanel"><div class="panel-head"><h3>NOTIFICATIONS ON THIS DEVICE</h3></div><p class="dash-note" id="pushMessage" aria-live="polite"></p><div class="social-actions"><button class="btn btn-primary" type="button" id="pushToggle" hidden>TURN ON</button><button class="btn btn-ghost" type="button" id="pushTest" hidden>SEND TEST</button></div></div><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><div class="language-buttons"><button type="button" class="btn btn-ghost" data-language="en">English</button><button type="button" class="btn btn-ghost" data-language="ru">Русский</button><button type="button" class="btn btn-ghost" data-language="tr">Türkçe</button></div><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
       <section class="dash-view" data-view="admin" hidden>
         <div id="staffTools" hidden>
           <p class="dash-note" id="staffMessage" aria-live="polite"></p>
+          <div class="panel" id="betaPanel" hidden><div class="panel-head"><h3>BETA</h3><button class="btn btn-ghost social-small" type="button" id="endBeta">END BETA</button></div><p class="dash-note">Players who finish a game during the beta get the Beta Founder frame.</p></div>
           <div class="panel" id="discordPanel" hidden><div class="panel-head"><h3>DISCORD POSTS</h3><button class="btn btn-ghost social-small" type="button" id="testDiscord">SEND TEST</button></div><p class="dash-note">Searches, results, cups and ladder winners are posted to your Discord channel.</p><p class="dash-note" id="discordMessage" aria-live="polite"></p></div>
           <div class="panel"><div class="panel-head"><h3>MATCHES TO DECIDE</h3></div><div id="staffMatches"></div></div>
           <div class="panel"><div class="panel-head"><h3>DUELS TO DECIDE</h3></div><div id="staffDuels"></div></div>
@@ -420,7 +435,7 @@
       <p class="outcome-top"><span id="outcomeLabel"></span> <span id="outcomeMap"></span></p>
       <h2 id="outcomeTitle">VICTORY</h2>
       <strong id="outcomeChange"></strong>
-      <div class="outcome-elo" id="outcomeElo"><span id="outcomeBadge"></span><div><b id="outcomeNumber">1,000</b> <span>ELO</span><div class="bar"><i id="outcomeBar"></i></div></div></div>
+      <p class="outcome-coins" id="outcomeCoins" hidden></p><div class="outcome-elo" id="outcomeElo"><span id="outcomeBadge"></span><div><b id="outcomeNumber">1,000</b> <span>ELO</span><div class="bar"><i id="outcomeBar"></i></div></div></div>
       <p class="outcome-level" id="outcomeLevel" hidden>LEVEL UP</p>
       <div class="outcome-actions"><button class="btn btn-primary btn-large" type="button" id="outcomeRematch" hidden>REMATCH</button><button class="btn btn-ghost btn-large" type="button" id="outcomeClose">CONTINUE</button></div>
     </div>
@@ -476,6 +491,7 @@
 
   <!-- Load Supabase before app.js. Keep this order. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="frames.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

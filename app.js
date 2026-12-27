@@ -108,14 +108,14 @@
         if(sessionUserId!==user.id)return;
         if(error)throw error;
         if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
-        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);
+        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);
         const publicName=p.display_name||p.username||nick;
         $('#dashNickname').textContent=publicName.toUpperCase();
         $('#profileNickname').textContent=publicName;
         if($('#partyOwner')&&(!currentParty||currentParty.leader_id===user.id))$('#partyOwner').textContent=publicName+' · Party leader';
         $('#faceitNameInput').value=p.username||'';
         $('#displayNameInput').value=p.display_name||'';
-        if(p.avatar_url){const image=`<img src="${escapeHtml(p.avatar_url)}" alt="${escapeHtml(publicName)} avatar" referrerpolicy="no-referrer">`;$('#dashAvatar').innerHTML=image;$('#profileAvatar').innerHTML=image;}
+        if(p.avatar_url){const image=`<img src="${escapeHtml(p.avatar_url)}" alt="${escapeHtml(publicName)} avatar" referrerpolicy="no-referrer">`;$('#dashAvatar').innerHTML=image;}
       }).catch(err=>{console.error('Profile sync:',err);setSocialMessage('#profileEditMessage',`Profile load failed: ${err.message}`,true);});
       loadMyRole(user);
       loadMyStats(true);
@@ -131,7 +131,7 @@
     $$('.dash-view').forEach(v=>v.hidden=v.dataset.view!==name);document.body.dataset.current=name;
     $$('.dash-nav').forEach(b=>b.classList.toggle('active',b.dataset.dashView===name));
     $$('.tabbar [data-go-view]').forEach(b=>b.classList.toggle('active',b.dataset.goView===name));
-    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
+    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',shop:'SHOP',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
     window.scrollTo(0,0);
     if(name==='lobby')startRoom();else stopRoom();
@@ -665,8 +665,9 @@
   function bigPicture(url){
     try{const u=new URL(url);if(['cdn.discordapp.com','media.discordapp.net'].includes(u.hostname))u.searchParams.set('size','512');return u.href;}catch(_error){return url;}
   }
-  function avatarInner(p,big=false){
-    return /^https:\/\//.test(p?.avatar_url||'')?`<img src="${escapeHtml(big?bigPicture(p.avatar_url):p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:DEFAULT_AVATAR;
+  function avatarInner(p,big=false,frame=''){
+    const worn=frame?`<rs-frame f="${escapeHtml(frame)}"></rs-frame>`:p?.id?`<rs-frame u="${escapeHtml(p.id)}"></rs-frame>`:'';
+    return worn+(/^https:\/\//.test(p?.avatar_url||'')?`<img src="${escapeHtml(big?bigPicture(p.avatar_url):p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:DEFAULT_AVATAR);
   }
   // A picture that fails to load is replaced, so no broken-image icon is ever shown.
   function replaceBrokenImage(img){
@@ -753,6 +754,7 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
+    shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
@@ -1020,6 +1022,83 @@
     try{const {error}=await supabaseClient.rpc('test_discord');if(error)throw new Error(error.message);const r=await pushCall('send');bad=r.discord!=='posted';text=bad?r.discord===undefined?'Update the push function in Supabase first.':r.discord==='no webhook'?'Add the DISCORD_WEBHOOK secret in Supabase first.':`Discord: ${r.discord}`:'Posted. Look at your Discord channel.';}catch(error){text=error.message;}
     b.disabled=false;setSocialMessage('#discordMessage',text,bad);
   });
+  // ---------- Shop (shop.sql + frames.js): coins and animated avatar frames ----------
+  let shop=null,shopInstalled=true,shopAt=0,shopRun=0,shopPick=null,shopSure=null,shopBusy=false,worn={};
+  const frameTags=new Set(),frameSeen=new Set(),frameCopies=new Map(),stillFrames=matchMedia('(prefers-reduced-motion: reduce)');
+  const frameWatch='IntersectionObserver' in window?new IntersectionObserver(list=>{list.forEach(e=>{if(e.isIntersecting)frameSeen.add(e.target);else frameSeen.delete(e.target);});startFrames();},{rootMargin:'40px'}):null;
+  function setFrame(tag){
+    const box=tag.box,id=tag.getAttribute('f')||worn[tag.getAttribute('u')]||'',ok=Boolean(id&&box&&window.RSFrames?.ids.includes(id));
+    box?.classList.toggle('has-frame',ok);tag.frame=ok?id:'';
+    if(ok&&!tag.firstChild)tag.append(document.createElement('canvas'));
+    if(!ok){tag.replaceChildren();frameWatch?.unobserve(tag);frameSeen.delete(tag);}
+    else if(frameWatch)frameWatch.observe(tag);else{frameSeen.add(tag);}
+    if(ok)startFrames();
+  }
+  if(!customElements.get('rs-frame'))customElements.define('rs-frame',class extends HTMLElement{
+    connectedCallback(){this.box=this.parentElement?.matches('.avatar,.podium-picture')?this.parentElement:null;frameTags.add(this);setFrame(this);}
+    disconnectedCallback(){frameTags.delete(this);frameSeen.delete(this);frameWatch?.unobserve(this);if(this.box&&!this.box.querySelector('rs-frame'))this.box.classList.remove('has-frame');}
+  });
+  // One loop for the page: only frames on the screen are drawn, and the same frame in the same size is drawn once.
+  let frameLoop=0,frameLast=0;
+  function drawFrames(now){
+    const done=new Set(),dpr=Math.min(2,devicePixelRatio||1);
+    frameSeen.forEach(tag=>{
+      const c=tag.firstChild;if(!c)return;const px=Math.min(520,Math.round(tag.clientWidth*dpr));if(px<8)return;
+      const key=`${tag.frame}:${px}`;let copy=frameCopies.get(key);
+      if(!copy){if(frameCopies.size>40)frameCopies.clear();copy=document.createElement('canvas');copy.width=copy.height=px;frameCopies.set(key,copy);}
+      if(!done.has(key)){done.add(key);window.RSFrames.draw(copy,tag.frame,now/1000);}
+      if(c.width!==px)c.width=c.height=px;const g=c.getContext('2d');g.clearRect(0,0,px,px);g.drawImage(copy,0,0);
+    });
+  }
+  function startFrames(){
+    if(frameLoop||!frameSeen.size)return;
+    if(stillFrames.matches){frameLoop=requestAnimationFrame(()=>{frameLoop=0;drawFrames(1300);});return;}
+    const step=now=>{if(!frameSeen.size){frameLoop=0;return;}frameLoop=requestAnimationFrame(step);if(now-frameLast<(innerWidth<800?32:20))return;frameLast=now;drawFrames(now);};
+    frameLoop=requestAnimationFrame(step);
+  }
+  async function loadWorn(){
+    if(!currentUser||!shopInstalled)return;const id=currentUser.id,{data,error}=await supabaseClient.rpc('worn_frames');if(sessionUserId!==id)return;
+    if(error){if(votesMissing(error))shopInstalled=false;else console.error('Frames:',error);return;}
+    if(!data||typeof data!=='object'){shopInstalled=false;return;}
+    const before=worn;worn=data;frameTags.forEach(tag=>{const u=tag.getAttribute('u');if(u&&before[u]!==worn[u])setFrame(tag);});
+  }
+  const FRAME_NAMES={crosshair:'Crosshair',frost:'Frost',inferno:'Inferno',thunder:'Thunder',comet:'Comet',void:'Void',phoenix:'Phoenix',dragon:'Dragon',champion:'Champion',founder:'Beta Founder'};
+  const COIN='<svg class="coin" aria-hidden="true"><use href="#i-coin"/></svg>',coins=n=>Number(n).toLocaleString('en-US');
+  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame'};
+  async function loadShop(){
+    if(!currentUser||!shopInstalled){renderShop();return 0;}
+    const run=++shopRun,id=currentUser.id;shopAt=Date.now();const {data,error}=await supabaseClient.rpc('shop_state');if(run!==shopRun||sessionUserId!==id)return 0;
+    if(error&&!votesMissing(error)){console.error('Shop:',error);return 0;}
+    if(error||!data||!Array.isArray(data.frames)){shopInstalled=false;shop=null;renderShop();return 0;}
+    const gain=shop?data.coins-shop.coins:0;shop=data;if(!shopPick||!shop.frames.some(f=>f.id===shopPick))shopPick=shop.equipped||'dragon';renderShop();return gain;
+  }
+  function renderShop(){
+    const box=$('#shopGrid');if(!box)return;$('.dash-nav[data-dash-view="shop"]').hidden=!shopInstalled;$('#shopCard').hidden=!shop;$('#coinChip').hidden=!shop;$('#shopEmpty').hidden=Boolean(shop);$('#shopBody').hidden=!shop;
+    $('#betaPanel').hidden=currentRole!=='server_leader'||!shop?.beta_open;if(!shop||!myProfile)return;
+    $$('[data-coins]').forEach(x=>{x.textContent=coins(shop.coins);});
+    const f=shop.frames.find(x=>x.id===shopPick)||shop.frames[0],on=shop.equipped===f.id,short=f.price-shop.coins;
+    const button=f.owned?`<button type="button" class="btn ${on?'btn-ghost':'btn-primary'} btn-large" data-frame-equip="${on?'':f.id}">${on?'TAKE OFF':'EQUIP'}</button>`
+      :f.kind!=='shop'?'':short>0?`<div class="shop-need"><div class="bar"><i style="width:${Math.max(0,Math.round(shop.coins/f.price*100))}%"></i></div><p><span>COINS MISSING</span> <b>${coins(short)}</b></p></div>`
+      :`<button type="button" class="btn btn-primary btn-large" data-frame-buy="${f.id}">${shopSure===f.id?'CONFIRM':'BUY'}</button>`;
+    setHtml('#shopStage',`<span class="avatar shop-big">${avatarInner(myProfile,true,f.id)}</span><h2>${FRAME_NAMES[f.id]||escapeHtml(f.id)}</h2>${f.price?`<p class="shop-price">${COIN}<b>${coins(f.price)}</b></p>`:`<p class="dash-note">${f.kind==='champion'?'Only for cup winners.':'Only for players of the beta.'}</p>`}${button}`);
+    $$('#shopStage button').forEach(b=>{b.disabled=shopBusy;});
+    setHtml(box,shop.frames.map(x=>`<button type="button" class="shop-item ${x.owned?'is-owned':''}" data-frame-pick="${x.id}"><span class="avatar">${avatarInner(myProfile,false,x.id)}</span><strong>${FRAME_NAMES[x.id]||escapeHtml(x.id)}</strong><small>${shop.equipped===x.id?'<b>EQUIPPED</b>':x.owned?'<b>OWNED</b>':x.kind==='shop'?`${COIN}${coins(x.price)}`:x.kind==='champion'?'CUP WINNERS':'BETA PLAYERS'}</small></button>`).join(''));
+    $$('#shopGrid [data-frame-pick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.framePick===f.id)));
+    setHtml('#coinHistory',shop.history.length?shop.history.map(x=>`<div class="mini-row"><span>${COIN_REASONS[x.reason]||''}</span>${x.key?`<em>${escapeHtml(x.reason==='buy'?FRAME_NAMES[x.key]||x.key:x.key)}</em>`:''}<strong class="${x.amount>0?'is-up':'is-down'}">${x.amount>0?'+':'−'}${coins(Math.abs(x.amount))}</strong></div>`).join(''):note('No coins yet. Finish a game to earn some.'));
+  }
+  async function shopCall(name,args){
+    if(shopBusy)return false;shopBusy=true;shopSure=null;setSocialMessage('#shopMessage','');renderShop();const {error}=await supabaseClient.rpc(name,args);shopBusy=false;
+    if(error)setSocialMessage('#shopMessage',error.message,true);await Promise.all([loadShop(),loadWorn()]);renderShop();return !error;
+  }
+  $('[data-view="shop"]')?.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+    if(d.framePick){shopPick=d.framePick;shopSure=null;setSocialMessage('#shopMessage','');renderShop();if(innerWidth<900)$('#shopStage').scrollIntoView({block:'center',behavior:stillFrames.matches?'auto':'smooth'});}
+    else if(d.frameBuy){if(shopSure!==d.frameBuy){shopSure=d.frameBuy;renderShop();}else shopCall('buy_frame',{p_frame:d.frameBuy}).then(ok=>{if(ok)setSocialMessage('#shopMessage','Your new frame is on.');});}
+    else if('frameEquip' in d)shopCall('equip_frame',{p_frame:d.frameEquip||null});
+  });
+  $('#endBeta')?.addEventListener('click',async()=>{if(!confirm('End the beta? New players will not get the Beta Founder frame. This cannot be undone here.'))return;const {error}=await supabaseClient.rpc('end_beta');if(error)alert(error.message);await loadShop();});
+  // Other players change frames too, and coins arrive after staff decisions.
+  setInterval(()=>{if(currentUser&&!document.hidden&&shopInstalled){loadWorn().catch(console.error);if(Date.now()-shopAt>55000)loadShop().catch(console.error);}},60000);
   const NO_STATS={total:null,wins:null,losses:null,winRate:null,kd:null,avgKills:null};
   async function loadMyStats(force=false){
     if(!currentUser||(!force&&Date.now()-myStatsAt<STATS_MAX_AGE_MS))return;
@@ -1162,7 +1241,8 @@
     const put=(id,text)=>{const el=$(id);el.textContent=text;};
     put('#outcomeTitle',won?'VICTORY':'DEFEAT');put('#outcomeMap',map||'');put('#outcomeLabel',label);
     put('#outcomeChange',rated?signedNumber(change):'NO ELO');$('#outcomeChange').className=change>0?'is-up':change<0?'is-down':'';
-    $('#outcomeElo').hidden=!rated;
+    $('#outcomeElo').hidden=!rated;$('#outcomeCoins').hidden=true;
+    loadShop().then(gain=>{if(run===outcomeRun&&gain>0){setHtml('#outcomeCoins',`${COIN}<b>+${coins(gain)}</b>`);$('#outcomeCoins').hidden=false;}}).catch(console.error);
     const up=$('#outcomeLevel');up.hidden=true;up.textContent=b.level>a.level?'LEVEL UP':'LEVEL DOWN';
     const again=$('#outcomeRematch');again.hidden=!rival;if(rival)again.dataset.challenge=rival;else delete again.dataset.challenge;
     const paint=value=>{$('#outcomeNumber').textContent=Math.round(value).toLocaleString('en-US');setHtml('#outcomeBadge',levelBadge(value));$('#outcomeBar').style.width=`${levelInfo(value).progress}%`;};
@@ -1754,6 +1834,7 @@
     showView(name);closeDashMenu();
     const log=e=>console.error(e);
     if(name==='friends'){loadSocialData();renderInviteLink();$('#invitePanel').hidden=!communityInstalled;}
+    if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);}
     if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
     if(name==='admin')$('#discordPanel').hidden=currentRole!=='server_leader'||!communityInstalled;
     if(name==='party')loadParty().catch(log);
@@ -2562,6 +2643,47 @@
     ["Update the push function in Supabase first.", "Сначала обновите функцию push в Supabase.", "Önce Supabase'deki push fonksiyonunu güncelle."],
     ["This cup is not open.", "Этот кубок закрыт для записи.", "Bu kupa kayda açık değil."],
     ["You already commended this player today.", "Вы уже хвалили этого игрока сегодня.", "Bu oyuncuyu bugün zaten övdün."],
+    ["SHOP", "МАГАЗИН", "MAĞAZA"],
+    ["Shop", "Магазин", "Mağaza"],
+    ["YOUR COINS", "ВАШИ МОНЕТЫ", "COİNLERİN"],
+    ["AVATAR FRAMES", "РАМКИ АВАТАРА", "AVATAR ÇERÇEVELERİ"],
+    ["EQUIP", "НАДЕТЬ", "TAK"],
+    ["TAKE OFF", "СНЯТЬ", "ÇIKAR"],
+    ["BUY", "КУПИТЬ", "SATIN AL"],
+    ["CONFIRM", "ПОДТВЕРДИТЬ", "ONAYLA"],
+    ["EQUIPPED", "НАДЕТА", "TAKILI"],
+    ["OWNED", "ЕСТЬ", "SENDE VAR"],
+    ["CUP WINNERS", "ЧЕМПИОНАМ", "KUPA SAHİPLERİ"],
+    ["BETA PLAYERS", "ИГРОКАМ БЕТЫ", "BETA OYUNCULARI"],
+    ["Only for cup winners.", "Только для победителей кубков.", "Sadece kupa kazananlar için."],
+    ["Only for players of the beta.", "Только для игроков беты.", "Sadece beta oyuncuları için."],
+    ["COINS MISSING", "НЕ ХВАТАЕТ МОНЕТ", "EKSİK COİN"],
+    ["Your new frame is on.", "Новая рамка надета.", "Yeni çerçeven takıldı."],
+    ["HOW TO EARN COINS", "КАК ПОЛУЧИТЬ МОНЕТЫ", "COİN NASIL KAZANILIR"],
+    ["COIN HISTORY", "ИСТОРИЯ МОНЕТ", "COİN GEÇMİŞİ"],
+    ["No coins yet. Finish a game to earn some.", "Монет пока нет. Сыграйте игру, чтобы получить их.", "Henüz coin yok. Kazanmak için bir oyun bitir."],
+    ["5v5 win", "Победа 5 на 5", "5v5 galibiyet"],
+    ["5v5 game", "Игра 5 на 5", "5v5 oyun"],
+    ["5v5 loss", "Поражение 5 на 5", "5v5 mağlubiyet"],
+    ["1v1 win", "Победа 1 на 1", "1v1 galibiyet"],
+    ["1v1 game", "Игра 1 на 1", "1v1 oyun"],
+    ["1v1 loss", "Поражение 1 на 1", "1v1 mağlubiyet"],
+    ["First win of the day", "Первая победа дня", "Günün ilk galibiyeti"],
+    ["Achievement", "Достижение", "Başarım"],
+    ["Weekly ladder", "Недельный ладдер", "Haftalık lig"],
+    ["Weekly ladder: 1st, 2nd, 3rd", "Недельный ладдер: 1, 2, 3 место", "Haftalık lig: 1., 2., 3."],
+    ["Cup win", "Победа в кубке", "Kupa galibiyeti"],
+    ["Frame", "Рамка", "Çerçeve"],
+    ["Only confirmed results count. In 1v1, the first 3 rated games a day against the same player give coins.", "Считаются только подтверждённые результаты. В 1 на 1 монеты дают первые 3 рейтинговые игры в день с одним соперником.", "Yalnızca onaylanan sonuçlar sayılır. 1v1'de aynı oyuncuya karşı günde ilk 3 dereceli oyun coin verir."],
+    ["NOT OPEN YET", "ЕЩЁ НЕ ОТКРЫТ", "HENÜZ AÇIK DEĞİL"],
+    ["The shop opens soon.", "Магазин скоро откроется.", "Mağaza yakında açılıyor."],
+    ["BETA", "БЕТА", "BETA"],
+    ["END BETA", "ЗАВЕРШИТЬ БЕТУ", "BETAYI BİTİR"],
+    ["Players who finish a game during the beta get the Beta Founder frame.", "Игроки, сыгравшие игру во время беты, получают рамку Beta Founder.", "Beta sırasında oyun bitiren oyuncular Beta Founder çerçevesini alır."],
+    ["This frame is not for sale.", "Эта рамка не продаётся.", "Bu çerçeve satılık değil."],
+    ["You already have this frame.", "У вас уже есть эта рамка.", "Bu çerçeve zaten sende var."],
+    ["You do not have enough coins.", "Недостаточно монет.", "Yeterli coinin yok."],
+    ["You do not have this frame.", "У вас нет этой рамки.", "Bu çerçeve sende yok."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
