@@ -108,7 +108,7 @@
         if(sessionUserId!==user.id)return;
         if(error)throw error;
         if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
-        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);loadEffects().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
+        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);loadEffects().catch(console.error);loadGifts().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
         const publicName=p.display_name||p.username||nick;
         $('#dashNickname').textContent=publicName.toUpperCase();
         $('#profileNickname').textContent=publicName;
@@ -754,7 +754,7 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
-    resetPlus();effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
+    resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
@@ -1065,7 +1065,7 @@
   }
   const FRAME_NAMES={crosshair:'Crosshair',frost:'Frost',inferno:'Inferno',thunder:'Thunder',comet:'Comet',void:'Void',phoenix:'Phoenix',dragon:'Dragon',champion:'Champion',founder:'Beta Founder'};
   const COIN='<svg class="coin" aria-hidden="true"><use href="#i-coin"/></svg>',coins=n=>Number(n).toLocaleString('en-US');
-  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',effect:'Profile effect',mission:'Mission',season:'Season reward'};
+  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',effect:'Profile effect',gift:'Knife or gloves',gift_back:'Refund',mission:'Mission',season:'Season reward'};
   async function loadShop(){
     if(!currentUser||!shopInstalled){renderShop();return 0;}
     const run=++shopRun,id=currentUser.id;shopAt=Date.now();const {data,error}=await supabaseClient.rpc('shop_state');if(run!==shopRun||sessionUserId!==id)return 0;
@@ -1077,8 +1077,8 @@
     const box=$('#shopGrid');if(!box)return;$('.dash-nav[data-dash-view="shop"]').hidden=!shopInstalled;$('#shopCard').hidden=!shop;$('#coinChip').hidden=!shop;$('#shopEmpty').hidden=Boolean(shop);$('#shopBody').hidden=!shop;
     $('#betaPanel').hidden=currentRole!=='server_leader'||!shop?.beta_open;if(!shop||!myProfile)return;
     $$('[data-coins]').forEach(x=>{x.textContent=coins(shop.coins);});
-    const fx=shopTab==='effects'&&Boolean(effects);$('#shopTabs').hidden=!effects;$$('[data-shop-tab]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.shopTab==='effects')===fx)));$('#framePanel').hidden=fx;$('#effectPanel').hidden=!fx;
-    if(fx)renderEffects();
+    const gx=shopTab==='gifts'&&giftsOpen(),ex=shopTab==='effects'&&Boolean(effects),fx=gx||ex,tab=gx?'gifts':ex?'effects':'frames';$('#shopTabs').hidden=!effects&&!giftsOpen();$('[data-shop-tab=effects]').hidden=!effects;$('[data-shop-tab=gifts]').hidden=!giftsOpen();$('#shopTabs').classList.toggle('has-three',Boolean(effects)&&giftsOpen());$$('[data-shop-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.shopTab===tab)));$('#framePanel').hidden=fx;$('#effectPanel').hidden=!ex;$('#giftPanel').hidden=!gx;if(!gx)$('#giftOrdersPanel').hidden=true;
+    if(ex)renderEffects();if(gx)renderGifts();
     const f=shop.frames.find(x=>x.id===shopPick)||shop.frames[0],on=shop.equipped===f.id,short=f.price-shop.coins;
     const button=f.owned?`<button type="button" class="btn ${on?'btn-ghost':'btn-primary'} btn-large" data-frame-equip="${on?'':f.id}">${on?'TAKE OFF':'EQUIP'}</button>`
       :f.kind!=='shop'?'':short>0?`<div class="shop-need"><div class="bar"><i style="width:${Math.max(0,Math.round(shop.coins/f.price*100))}%"></i></div><p><span>COINS MISSING</span> <b>${coins(short)}</b></p></div>`
@@ -1157,13 +1157,84 @@
   }
   $('[data-view="shop"]')?.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
-    if(d.shopTab){shopTab=d.shopTab;shopSure=effectSure=null;setSocialMessage('#shopMessage','');renderShop();}
+    if(d.shopTab){shopTab=d.shopTab;shopSure=effectSure=giftSure=null;setSocialMessage('#shopMessage','');renderShop();}
     else if(d.effectPick){effectPick=d.effectPick;effectSure=null;setSocialMessage('#shopMessage','');renderShop();showStage();}
     else if(d.effectBuy){if(effectSure!==d.effectBuy){effectSure=d.effectBuy;renderShop();}else effectCall('buy_effect',{p_effect:d.effectBuy}).then(ok=>{if(ok)setSocialMessage('#shopMessage','Your new effect is on. Open your profile to see it.');});}
     else if('effectEquip' in d)effectCall('equip_effect',{p_effect:d.effectEquip||null});
   });
   function showStage(){$('#shopStage').scrollIntoView({block:innerWidth<900?'center':'nearest',behavior:stillFrames.matches?'auto':'smooth'});}
   async function effectCall(name,args){effectSure=null;const ok=await shopCall(name,args);await loadEffects();return ok;}
+  // ---------- Knives and gloves (gifts.sql): bought with coins, sent in the game by the server leader ----------
+  let gifts=null,giftsInstalled=true,giftPick='',giftSure=null,giftId='',giftRun=0,giftAdmin=null,giftEdit=null,giftPicture=null;
+  const giftImage=x=>x.picture?`<img src="${escapeHtml(x.picture)}" alt="">`:`<svg><use href="#i-${x.kind==='glove'?'glove':'knife'}"/></svg>`,GIFT_KIND={knife:'KNIFE',glove:'GLOVES'};
+  const GIFT_STATUS={waiting:'WAITING',sent:'SENT',received:'RECEIVED',refunded:'REFUNDED'},giftsOpen=()=>Boolean(gifts&&(gifts.items.length||gifts.orders.length));
+  const giftDay=t=>new Date(t).toLocaleDateString(document.documentElement.lang||'en',{day:'numeric',month:'short'});
+  async function loadGifts(){
+    if(!currentUser||!giftsInstalled)return;const run=++giftRun,id=currentUser.id,{data,error}=await supabaseClient.rpc('gift_state');if(run!==giftRun||sessionUserId!==id)return;
+    if(error&&!votesMissing(error)){console.error('Gifts:',error);return;}
+    if(error||!Array.isArray(data?.items)){giftsInstalled=false;gifts=null;}else{gifts=data;if(!giftId&&data.orders[0])giftId=data.orders[0].game_id;}
+    if(shopTab==='gifts'&&!giftsOpen())shopTab='frames';renderShop();
+  }
+  function renderGifts(){
+    const g=gifts.items.find(x=>x.id===giftPick)||gifts.items[0],short=g?g.price-shop.coins:0;
+    const action=!g?'':g.stock<1?'<p class="dash-note">This item is sold out.</p>':short>0?`<div class="shop-need"><div class="bar"><i style="width:${Math.max(0,Math.floor(shop.coins/g.price*100))}%"></i></div><p><span>COINS MISSING</span> <b>${coins(short)}</b></p></div>`
+      :gifts.block?`<p class="dash-note">${escapeHtml(gifts.block)}</p>`
+      :`<label class="gift-id"><span>Your in-game ID</span><input id="giftGameId" maxlength="40" autocomplete="off" value="${escapeHtml(giftId)}"></label><button type="button" class="btn btn-primary btn-large" data-gift-buy="${g.id}">${giftSure===g.id?'CONFIRM':'BUY'}</button>`;
+    setHtml('#shopStage',g?`<div class="gift-big">${giftImage(g)}</div><h2 class="user-text">${escapeHtml(g.name)}</h2><p class="shop-price">${COIN}<b>${coins(g.price)}</b></p>${g.stock>0?`<p class="gift-left"><span>In stock</span> <b>${g.stock}</b></p>`:''}${action}`:'<p class="dash-note">New items come soon.</p>');
+    setHtml('#giftGrid',gifts.items.map(x=>`<button type="button" class="shop-item gift-item" data-gift-pick="${x.id}"><span class="gift-thumb">${giftImage(x)}</span><strong class="user-text">${escapeHtml(x.name)}</strong><small>${x.stock<1?'SOLD OUT':`${COIN}${coins(x.price)}`}</small></button>`).join(''));
+    $$('#giftGrid [data-gift-pick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.giftPick===g?.id)));
+    $('#giftOrdersPanel').hidden=!gifts.orders.length;
+    setHtml('#giftOrders',gifts.orders.map(o=>`<div class="gift-order"><div><strong class="user-text">${escapeHtml(o.name)}</strong><small><span>In-game ID</span> <b class="user-text">${escapeHtml(o.game_id)}</b> · ${escapeHtml(giftDay(o.at))}</small></div><span class="tag gift-${o.status}">${GIFT_STATUS[o.status]||''}</span>${o.status==='waiting'?`<button type="button" class="btn btn-ghost social-small" data-gift-cancel="${o.id}">CANCEL</button>`:o.status==='sent'?`<button type="button" class="btn btn-primary social-small" data-gift-received="${o.id}">I GOT IT</button>`:''}</div>`).join(''));
+  }
+  async function giftCall(name,args,done){giftSure=null;const ok=await shopCall(name,args);await loadGifts();if(ok)setSocialMessage('#shopMessage',done);return ok;}
+  $('[data-view="shop"]')?.addEventListener('input',e=>{if(e.target.id==='giftGameId')giftId=e.target.value;});
+  $('[data-view="shop"]')?.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+    if(d.giftPick){giftPick=d.giftPick;giftSure=null;setSocialMessage('#shopMessage','');renderShop();showStage();}
+    else if(d.giftBuy){
+      if(giftId.trim().length<2){setSocialMessage('#shopMessage','Write your in-game ID.',true);$('#giftGameId')?.focus();return;}
+      if(giftSure!==d.giftBuy){giftSure=d.giftBuy;setSocialMessage('#shopMessage','Check your in-game ID. The gift goes to this player.');renderShop();}
+      else giftCall('buy_gift',{p_item:d.giftBuy,p_game_id:giftId.trim()},'Order placed. The server leader will send it in the game.');
+    }
+    else if(d.giftCancel){if(confirm('Cancel this order and get your coins back?'))giftCall('my_gift',{p_order:d.giftCancel,p_action:'cancel'},'Your coins are back.');}
+    else if(d.giftReceived)giftCall('my_gift',{p_order:d.giftReceived,p_action:'received'},'Saved.');
+  });
+  // Server leader: orders to send, and the list of items
+  async function loadGiftAdmin(){
+    const box=$('#giftAdmin');if(!box)return;if(currentRole!=='server_leader'||!giftsInstalled){box.hidden=true;return;}
+    const id=currentUser.id,{data,error}=await supabaseClient.rpc('gift_admin');if(sessionUserId!==id)return;
+    if(error){if(votesMissing(error))giftsInstalled=false;else setSocialMessage('#giftMessage',error.message,true);box.hidden=votesMissing(error);return;}
+    giftAdmin=data;box.hidden=false;const people=Object.fromEntries((await getProfiles([...new Set(data.orders.map(o=>o.user_id))])).map(p=>[p.id,p]));if(sessionUserId!==id)return;
+    setHtml('#giftQueue',data.orders.length?data.orders.map(o=>`<div class="gift-order ${o.status==='waiting'?'is-waiting':''}"><div><strong class="user-text">${escapeHtml(o.name)}</strong><span>${nameLink(people[o.user_id]||{id:o.user_id})}</span><small><span>In-game ID</span> <b class="user-text">${escapeHtml(o.game_id)}</b> · ${escapeHtml(giftDay(o.at))}</small>${o.status==='waiting'?`<small><span>Games</span> <b>${o.games}</b> · <span>1v1 games</span> <b>${o.duels}</b> · <span>Different rivals</span> <b class="${o.duels>=10&&o.rivals<=2?'is-down':''}">${o.rivals}</b></small>`:''}</div><span class="tag gift-${o.status}">${GIFT_STATUS[o.status]||''}</span>${o.status==='waiting'?`<div class="gift-buttons"><button type="button" class="btn btn-ghost social-small" data-gift-copy="${escapeHtml(o.game_id)}">COPY ID</button><button type="button" class="btn btn-primary social-small" data-gift-close="${o.id}" data-sent="1">SENT</button><button type="button" class="btn btn-ghost social-small" data-gift-close="${o.id}">REFUND</button></div>`:''}</div>`).join(''):note('No orders yet.'));
+    setHtml('#giftStock',data.items.map(x=>`<div class="gift-order"><span class="gift-mini">${giftImage(x)}</span><div><strong class="user-text">${escapeHtml(x.name)}</strong><small>${COIN} <b>${coins(x.price)}</b> · <span>In stock</span> <b>${x.stock}</b>${x.hidden?' · <span>HIDDEN</span>':''}</small></div><div class="gift-buttons"><button type="button" class="btn btn-ghost social-small" data-gift-edit="${x.id}">EDIT</button><button type="button" class="btn btn-ghost social-small" data-gift-hide="${x.id}">${x.hidden?'SHOW':'HIDE'}</button></div></div>`).join(''));
+  }
+  // Pictures are made small here, so they can be kept next to the item.
+  async function giftShrink(file){
+    if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw new Error('Choose a PNG, JPEG or WebP image.');
+    const url=URL.createObjectURL(file),img=new Image();try{await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('This picture cannot be used.'));img.src=url;});}finally{URL.revokeObjectURL(url);}
+    for(const size of[480,360,260]){
+      const k=Math.min(1,size/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k));const g=c.getContext('2d');g.fillStyle='#1c1c20';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';g.drawImage(img,0,0,c.width,c.height);
+      for(const q of[.85,.7,.5]){let d=c.toDataURL('image/webp',q);if(!d.startsWith('data:image/webp'))d=c.toDataURL('image/jpeg',q);if(d.length<=90000)return d;}
+    }
+    throw new Error('This picture cannot be used.');
+  }
+  function giftForm(x){giftEdit=x||null;giftPicture=null;$('#giftForm').reset();$('#giftPreview').innerHTML=x?giftImage(x):'';if(x){$('#giftName').value=x.name;$('#giftKind').value=x.kind;$('#giftPrice').value=x.price;$('#giftCount').value=x.stock;}$('#giftSave').textContent=x?'SAVE':'ADD ITEM';$('#giftStop').hidden=!x;}
+  async function giftAdminCall(button,name,args,done){button.disabled=true;const {error}=await supabaseClient.rpc(name,args);button.disabled=false;setSocialMessage('#giftMessage',error?error.message:done,Boolean(error));await Promise.all([loadGiftAdmin(),loadGifts()]);return !error;}
+  $('#giftPhoto')?.addEventListener('change',async e=>{
+    const f=e.target.files?.[0];giftPicture=null;if(!f)return;
+    try{giftPicture=await giftShrink(f);const i=document.createElement('img');i.src=giftPicture;i.alt='';$('#giftPreview').replaceChildren(i);setSocialMessage('#giftMessage','');}catch(err){e.target.value='';setSocialMessage('#giftMessage',err.message,true);}
+  });
+  $('#giftForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();const ok=await giftAdminCall($('#giftSave'),'save_gift',{p_id:giftEdit?.id||null,p_name:$('#giftName').value.trim(),p_kind:$('#giftKind').value,p_price:Math.round(Number($('#giftPrice').value))||0,p_stock:Math.round(Number($('#giftCount').value))||0,p_picture:giftPicture,p_hidden:giftEdit?.hidden||false},'Saved.');if(ok)giftForm(null);
+  });
+  $('#giftStop')?.addEventListener('click',()=>giftForm(null));
+  $('#giftAdmin')?.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset,item=giftAdmin?.items.find(x=>x.id===(d.giftEdit||d.giftHide));
+    if(d.giftCopy)navigator.clipboard?.writeText(d.giftCopy).then(()=>setSocialMessage('#giftMessage','ID copied.'),()=>setSocialMessage('#giftMessage','Copy it by hand.',true));
+    else if(d.giftClose){if(confirm(d.sent?'Did you send this gift in the game?':'Refund this order? The player gets the coins back.'))giftAdminCall(b,'close_gift',{p_order:d.giftClose,p_sent:Boolean(d.sent)},'Saved.');}
+    else if(d.giftEdit&&item){giftForm(item);$('#giftForm').scrollIntoView({block:'center'});}
+    else if(d.giftHide&&item)giftAdminCall(b,'save_gift',{p_id:item.id,p_name:item.name,p_kind:item.kind,p_price:item.price,p_stock:item.stock,p_picture:null,p_hidden:!item.hidden},'Saved.');
+  });
   // ---------- Season file (season.sql): match pages, scouting, missions, clubs, seasons, countries ----------
   let seasonInstalled=true,clubTags={},openGameId=null,gameRun=0;
   const plusInstalled=()=>Boolean(currentUser)&&seasonInstalled;
@@ -2062,7 +2133,7 @@
     if(name==='settings'){setSocialMessage('#countryMessage','');countryOptions();}
     if(name==='ranking'){loadCountries().catch(log);loadSeason().catch(log);}
     if(name==='admin')loadSeason().catch(log);
-    if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);loadEffects().catch(log);}
+    if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);loadEffects().catch(log);loadGifts().catch(log);}
     if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
     if(name==='admin')$('#discordPanel').hidden=currentRole!=='server_leader'||!communityInstalled;
     if(name==='party')loadParty().catch(log);
@@ -2071,7 +2142,7 @@
     if(name==='notifications')loadNotifications().catch(log);
     if(name==='play')loadMyBan().catch(log);
     if(name==='duel'){loadDuel();loadDuelRanking().catch(log);}
-    if(name==='admin'){$('#memberPanel').hidden=currentRole!=='server_leader';loadStaffTools().catch(e=>setSocialMessage('#staffMessage',e.message,true));}
+    if(name==='admin'){$('#memberPanel').hidden=currentRole!=='server_leader';loadGiftAdmin().catch(log);loadStaffTools().catch(e=>setSocialMessage('#staffMessage',e.message,true));}
     if(name==='admin'&&currentRole==='server_leader')loadMemberList().catch(err=>setSocialMessage('#memberListMessage',err.message,true));
     if(name==='profile'||name==='overview')loadMyCover().catch(log);
     if(['overview','profile','matches'].includes(name)){refreshMe().catch(log);loadMyStats();}
@@ -2993,6 +3064,69 @@
     ["This effect is not for sale.", "Этот эффект не продаётся.", "Bu efekt satılık değil."],
     ["You already have this effect.", "У вас уже есть этот эффект.", "Bu efekt zaten sende var."],
     ["You do not have this effect.", "У вас нет этого эффекта.", "Bu efekt sende yok."],
+    ["KNIVES & GLOVES", "НОЖИ И ПЕРЧАТКИ", "BIÇAK VE ELDİVEN"],
+    ["YOUR ORDERS", "ВАШИ ЗАКАЗЫ", "SİPARİŞLERİN"],
+    ["The server leader sends the item in the game by hand. You need 10 finished games. One order in 7 days.", "Лидер сервера отправляет предмет в игре вручную. Нужно 10 сыгранных игр. Один заказ за 7 дней.", "Sunucu lideri eşyayı oyunda elle gönderir. 10 tamamlanmış maç gerekir. 7 günde bir sipariş."],
+    ["In stock", "В наличии", "Stokta"],
+    ["This item is sold out.", "Этот предмет закончился.", "Bu eşya tükendi."],
+    ["SOLD OUT", "РАСПРОДАНО", "TÜKENDİ"],
+    ["New items come soon.", "Скоро появятся новые предметы.", "Yakında yeni eşyalar gelecek."],
+    ["Your in-game ID", "Ваш ID в игре", "Oyundaki ID'n"],
+    ["In-game ID", "ID в игре", "Oyun içi ID"],
+    ["SENT", "ОТПРАВЛЕНО", "GÖNDERİLDİ"],
+    ["RECEIVED", "ПОЛУЧЕНО", "ALINDI"],
+    ["REFUNDED", "ВОЗВРАЩЕНО", "İADE EDİLDİ"],
+    ["REFUND", "ВЕРНУТЬ", "İADE ET"],
+    ["I GOT IT", "ПОЛУЧИЛ", "ALDIM"],
+    ["Write your in-game ID.", "Напишите ваш ID в игре.", "Oyundaki ID'ni yaz."],
+    ["Check your in-game ID. The gift goes to this player.", "Проверьте ID в игре. Подарок получит этот игрок.", "Oyun içi ID'ni kontrol et. Hediye bu oyuncuya gider."],
+    ["Order placed. The server leader will send it in the game.", "Заказ принят. Лидер сервера отправит предмет в игре.", "Sipariş alındı. Sunucu lideri oyunda gönderecek."],
+    ["Cancel this order and get your coins back?", "Отменить заказ и вернуть монеты?", "Sipariş iptal edilip coinler iade edilsin mi?"],
+    ["Your coins are back.", "Монеты возвращены.", "Coinlerin iade edildi."],
+    ["You are banned.", "Вы забанены.", "Yasaklısın."],
+    ["Finish 10 games first.", "Сначала сыграйте 10 игр.", "Önce 10 maç tamamla."],
+    ["Your last order is still waiting.", "Ваш прошлый заказ ещё ожидает.", "Son siparişin hâlâ bekliyor."],
+    ["You can order once in 7 days.", "Заказывать можно раз в 7 дней.", "7 günde bir sipariş verebilirsin."],
+    ["Too many orders today.", "Слишком много заказов за сегодня.", "Bugün çok fazla sipariş verdin."],
+    ["This item is not for sale.", "Этот предмет не продаётся.", "Bu eşya satılık değil."],
+    ["Order not found.", "Заказ не найден.", "Sipariş bulunamadı."],
+    ["This order is already closed.", "Этот заказ уже закрыт.", "Bu sipariş zaten kapandı."],
+    ["This order was not sent yet.", "Этот заказ ещё не отправлен.", "Bu sipariş henüz gönderilmedi."],
+    ["Knife or gloves", "Нож или перчатки", "Bıçak veya eldiven"],
+    ["Refund", "Возврат", "İade"],
+    ["GIFT ORDERS", "ЗАКАЗЫ ПОДАРКОВ", "HEDİYE SİPARİŞLERİ"],
+    ["No orders yet.", "Заказов пока нет.", "Henüz sipariş yok."],
+    ["Games", "Игры", "Maçlar"],
+    ["1v1 games", "Игры 1v1", "1v1 maçları"],
+    ["Different rivals", "Разных соперников", "Farklı rakip"],
+    ["COPY ID", "КОПИРОВАТЬ ID", "ID KOPYALA"],
+    ["ID copied.", "ID скопирован.", "ID kopyalandı."],
+    ["Copy it by hand.", "Скопируйте вручную.", "Elle kopyala."],
+    ["HIDDEN", "СКРЫТО", "GİZLİ"],
+    ["HIDE", "СКРЫТЬ", "GİZLE"],
+    ["SHOW", "ПОКАЗАТЬ", "GÖSTER"],
+    ["EDIT", "ИЗМЕНИТЬ", "DÜZENLE"],
+    ["ADD ITEM", "ДОБАВИТЬ", "EŞYA EKLE"],
+    ["SAVE", "СОХРАНИТЬ", "KAYDET"],
+    ["KNIFE", "НОЖ", "BIÇAK"],
+    ["GLOVES", "ПЕРЧАТКИ", "ELDİVEN"],
+    ["Name", "Название", "Ad"],
+    ["Price in coins", "Цена в монетах", "Coin fiyatı"],
+    ["How many you have", "Сколько у вас есть", "Kaç tane var"],
+    ["Type", "Тип", "Tür"],
+    ["Photo", "Фото", "Fotoğraf"],
+    ["Write a name of 2 to 40 letters.", "Название: от 2 до 40 букв.", "2-40 harflik bir ad yaz."],
+    ["Write a price in coins.", "Укажите цену в монетах.", "Coin fiyatını yaz."],
+    ["Write how many you have: 0 to 999.", "Укажите количество: от 0 до 999.", "Kaç tane olduğunu yaz: 0-999."],
+    ["This picture cannot be used.", "Это изображение не подходит.", "Bu resim kullanılamıyor."],
+    ["Choose a PNG, JPEG or WebP image.", "Выберите PNG, JPEG или WebP.", "PNG, JPEG veya WebP seç."],
+    ["Did you send this gift in the game?", "Вы отправили этот подарок в игре?", "Bu hediyeyi oyunda gönderdin mi?"],
+    ["Refund this order? The player gets the coins back.", "Вернуть монеты за этот заказ?", "Sipariş iade edilsin mi? Oyuncu coinlerini geri alır."],
+    ["New gift order", "Новый заказ подарка", "Yeni hediye siparişi"],
+    ["Open the Admin Panel to send it.", "Откройте панель администратора, чтобы отправить его.", "Göndermek için yönetim panelini aç."],
+    ["Your gift was sent", "Ваш подарок отправлен", "Hediyen gönderildi"],
+    ["Check your gifts in the game.", "Проверьте подарки в игре.", "Oyundaki hediyelerini kontrol et."],
+    ["Order refunded", "Заказ возвращён", "Sipariş iade edildi"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
