@@ -108,7 +108,7 @@
         if(sessionUserId!==user.id)return;
         if(error)throw error;
         if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
-        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);
+        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
         const publicName=p.display_name||p.username||nick;
         $('#dashNickname').textContent=publicName.toUpperCase();
         $('#profileNickname').textContent=publicName;
@@ -131,7 +131,7 @@
     $$('.dash-view').forEach(v=>v.hidden=v.dataset.view!==name);document.body.dataset.current=name;
     $$('.dash-nav').forEach(b=>b.classList.toggle('active',b.dataset.dashView===name));
     $$('.tabbar [data-go-view]').forEach(b=>b.classList.toggle('active',b.dataset.goView===name));
-    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',shop:'SHOP',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
+    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',shop:'SHOP',missions:'MISSIONS',clubs:'CLUBS',game:'MATCH',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
     window.scrollTo(0,0);
     if(name==='lobby')startRoom();else stopRoom();
@@ -350,9 +350,9 @@
     if(status)status.textContent='Loading global rankings…';
     body.innerHTML='<tr><td colspan="6">Loading leaderboard…</td></tr>';
     try{
-      const {data,error}=await supabaseClient.from('profiles')
-        .select('id,username,display_name,avatar_url,elo,rank,country')
-        .order('elo',{ascending:false,nullsFirst:false}).limit(100);
+      let query=supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank,country');
+      if(countryFilter)query=query.eq('country',countryFilter);
+      const {data,error}=await query.order('elo',{ascending:false,nullsFirst:false}).limit(100);
       if(error)throw error;
       const players=data||[];
       if(!players.length){
@@ -365,8 +365,8 @@
         const rank=rankText(p);
         return `<tr class="${currentUser&&p.id===currentUser.id?'is-current-player':''}">
           <td class="leaderboard-position">${i+1}</td>
-          <td><span class="leaderboard-player"><span class="avatar avatar-s">${avatarInner(p)}</span><strong>${nameLink(p)}</strong></span></td><td>${levelBadge(elo)}</td>
-          <td class="col-extra">${escapeHtml(rank)}</td><td class="leaderboard-elo">${elo.toLocaleString('en-US')}</td><td class="col-extra">${escapeHtml(p.country||'—')}</td>
+          <td><span class="leaderboard-player"><span class="avatar avatar-s">${avatarInner(p)}</span><strong>${nameLink(p)}</strong>${flag(p.country)}</span></td><td>${levelBadge(elo)}</td>
+          <td class="col-extra">${escapeHtml(rank)}</td><td class="leaderboard-elo">${elo.toLocaleString('en-US')}</td><td class="col-extra">${flag(p.country)?escapeHtml(countryName(p.country)):'—'}</td>
         </tr>`;
       }).join('');
       if(status)status.textContent=`Showing ${players.length} players · sorted by ELO`;
@@ -609,7 +609,7 @@
         else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){onlineReady=false;renderOnline();}
       });
     // "Look now" signal only. The invitation itself is always read from the database.
-    inboxChannel=supabaseClient.channel(`inbox-${id}`).on('broadcast',{event:'check'},()=>{matchSignal();loadPartyInvites().then(()=>loadParty()).then(followPartyQueue).catch(console.error);});
+    inboxChannel=supabaseClient.channel(`inbox-${id}`).on('broadcast',{event:'check'},()=>{matchSignal();if(clubTags[currentUser?.id]&&!queueActive&&!queueBusy)recoverQueue();if(!$('[data-view="clubs"]').hidden&&!clubBusy)loadClubs().catch(console.error);loadPartyInvites().then(()=>loadParty()).then(followPartyQueue).catch(console.error);});
     inboxChannel.subscribe();
   }
   function stopOnline(){
@@ -689,7 +689,7 @@
     const l=levelInfo(profile?.elo);
     return `<div class="elo-block">${levelBadge(l.elo)}<div><strong>${l.elo.toLocaleString('en-US')} <small>ELO</small></strong><div class="bar"><i style="width:${l.progress}%"></i></div><small>${l.next===null?'Highest level reached':`${l.next} ELO to level ${l.level+1}`}</small></div></div>`;
   }
-  const nameLink=p=>`<button type="button" class="name-link user-text${onlineIds.has(p?.id)?' is-online':''}" data-open-player="${escapeHtml(p?.id||'')}">${escapeHtml(playerLabel(p))}</button>`;
+  const nameLink=p=>`<button type="button" class="name-link user-text${onlineIds.has(p?.id)?' is-online':''}" data-open-player="${escapeHtml(p?.id||'')}">${clubTag(p?.id)}${escapeHtml(playerLabel(p))}</button>`;
 
   // ---------- Statistics from match_players + matches ----------
   const isFinished=m=>Boolean(m&&(m.completed_at||['completed','finished'].includes(m.status)));
@@ -754,7 +754,7 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
-    shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
+    resetPlus();shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
@@ -766,7 +766,7 @@
     const p=myProfile;
     setHtml('#overviewCard',`<div class="avatar avatar-l">${avatarInner(p)}</div><div class="player-card-copy"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(currentRole)}<span class="tag">${escapeHtml(rankText(p))}</span></div></div>${eloBlock(p)}`);
     setHtml('#profileElo',eloBlock(p)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(rankText(p))}</b></p>${duelLine(duel?.me)}`);
-    setHtml('#chipAvatar',avatarInner(p));setHtml('#profileAvatar',avatarInner(p,true));
+    setHtml('#profileCountry',flag(p.country)?`<span class="tag user-text">${flag(p.country)} ${escapeHtml(countryName(p.country))}</span>`:'');setHtml('#chipAvatar',avatarInner(p));setHtml('#profileAvatar',avatarInner(p,true));
     $('#chipName').textContent=playerLabel(p);
     setHtml('#chipElo',`${levelBadge(p.elo)}${Number(p.elo||0).toLocaleString('en-US')} ELO`);
     $('#profileHandle').textContent=p.username?'@'+p.username:'';
@@ -790,7 +790,7 @@
       +`<div class="form-row"><span>LAST 5</span><div>${Array.from({length:5},(_,i)=>`<i class="${last[i]===undefined?'':last[i]?'is-win':'is-loss'}">${last[i]===undefined?'':last[i]?'W':'L'}</i>`).join('')}</div></div>`
       +`<div class="home-stats">${cell('MATCHES',total)}${cell('WIN RATE',rate==null?null:rate+'%')}${cell('STREAK',streak?`${streak.n}${streak.won?'W':'L'}`:null,streak?(streak.won?'is-up':'is-down'):'')}</div>`
       +`<button class="btn btn-primary btn-large" type="button" data-home-go="${one?'duel':'play'}">${one?'PLAY 1V1':'PLAY 5V5'}</button></div>`);
-    setHtml('#homeMatches',one?(duels.length?duels.slice(0,8).map(h=>gameCard({won:h.won,map:h.map_name,title:`<span class="user-text">${duelName(h.opponent)}</span>`,when:day(h.completed_at),change:h.elo_change?(h.won?h.elo_change:-h.elo_change):0,attrs:`data-open-player="${escapeHtml(h.opponent)}"`})).join(''):note('No duels yet.'))
+    setHtml('#homeMatches',one?(duels.length?duels.slice(0,8).map(h=>gameCard({won:h.won,map:h.map_name,title:`<span class="user-text">${duelName(h.opponent)}</span>`,when:day(h.completed_at),change:h.elo_change?(h.won?h.elo_change:-h.elo_change):0,attrs:plusInstalled()?`data-open-game="${escapeHtml(h.id)}"`:`data-open-player="${escapeHtml(h.opponent)}"`})).join(''):note('No duels yet.'))
       :(myStats?.list?.length?myStats.list.slice(0,8).map(x=>{const m=x.match,mine=Number(x.team_number)===1;return gameCard({won:x.result==='win'?true:x.result==='loss'?false:null,map:m.map_name,title:isFinished(m)?'5V5':m.status==='live'?'LIVE':'PENDING',when:day(m.completed_at||m.created_at),change:x.elo_before!=null&&x.elo_after!=null?x.elo_after-x.elo_before:null,score:m.team1_score!=null&&m.team2_score!=null?(mine?`${m.team1_score} : ${m.team2_score}`:`${m.team2_score} : ${m.team1_score}`):'',attrs:`data-open-match="${escapeHtml(m.id)}"`});}).join(''):note('No finished matches yet.')));
     $$('[data-home-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.homeMode===homeMode)));
   }
@@ -922,9 +922,10 @@
   }
   function ladderLeft(){const m=Math.max(0,Math.floor((ladder.ends-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m/60)%24;return d?`${d}d ${h}h`:h?`${h}h ${m%60}m`:`${m%60}m`;}
   function renderLadder(){
-    const show=ladderInstalled&&Boolean(ladder),tab=ladderInstalled?rankTab:'all';
+    const show=ladderInstalled&&Boolean(ladder),tab=!ladderInstalled||rankTab==='season'&&!seasonNow?'all':rankTab;
     $$('[data-rank-tab]').forEach(b=>{b.hidden=!ladderInstalled;b.setAttribute('aria-pressed',String(b.dataset.rankTab===tab));});
     $('#ladderPanel').hidden=tab!=='weekly';$('#allTimePanel').hidden=tab!=='all';
+    const st=$('[data-rank-tab="season"]'),no=seasonNow?.no||seasonNow?.last;st.hidden=!no;setHtml(st,`<span>SEASON</span> ${no||''}`);$('#seasonBody').hidden=tab!=='season'||!no;
     $$('.ladder-card').forEach(c=>{c.hidden=!show;});if(!show)return;
     const person=id=>ladderPeople[id]||{id},mine=ladder.me;
     $$('.ladder-card').forEach(c=>setHtml(c,`<svg><use href="#i-cup"/></svg><span class="ladder-copy"><strong>WEEKLY LADDER</strong><small>${mine?`<b>#${mine.place}</b> · ${mine.points} <span>PTS</span>`:'<span>Win a game to enter.</span>'}</small></span><span class="ladder-end"><small>ENDS IN</small><b data-ladder-left>${ladderLeft()}</b></span>`));
@@ -1027,7 +1028,7 @@
   const frameTags=new Set(),frameSeen=new Set(),frameCopies=new Map(),stillFrames=matchMedia('(prefers-reduced-motion: reduce)');
   const frameWatch='IntersectionObserver' in window?new IntersectionObserver(list=>{list.forEach(e=>{if(e.isIntersecting)frameSeen.add(e.target);else frameSeen.delete(e.target);});startFrames();},{rootMargin:'40px'}):null;
   function setFrame(tag){
-    const box=tag.box,id=tag.getAttribute('f')||worn[tag.getAttribute('u')]||'',ok=Boolean(id&&box&&window.RSFrames?.ids.includes(id));
+    const box=tag.box,id=tag.getAttribute('f')||worn[tag.getAttribute('u')]||'',ok=Boolean(id&&box&&window.RSFrames?.has?.(id));
     box?.classList.toggle('has-frame',ok);tag.frame=ok?id:'';
     if(ok&&!tag.firstChild)tag.append(document.createElement('canvas'));
     if(!ok){tag.replaceChildren();frameWatch?.unobserve(tag);frameSeen.delete(tag);}
@@ -1064,7 +1065,7 @@
   }
   const FRAME_NAMES={crosshair:'Crosshair',frost:'Frost',inferno:'Inferno',thunder:'Thunder',comet:'Comet',void:'Void',phoenix:'Phoenix',dragon:'Dragon',champion:'Champion',founder:'Beta Founder'};
   const COIN='<svg class="coin" aria-hidden="true"><use href="#i-coin"/></svg>',coins=n=>Number(n).toLocaleString('en-US');
-  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame'};
+  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',mission:'Mission',season:'Season reward'};
   async function loadShop(){
     if(!currentUser||!shopInstalled){renderShop();return 0;}
     const run=++shopRun,id=currentUser.id;shopAt=Date.now();const {data,error}=await supabaseClient.rpc('shop_state');if(run!==shopRun||sessionUserId!==id)return 0;
@@ -1080,9 +1081,9 @@
     const button=f.owned?`<button type="button" class="btn ${on?'btn-ghost':'btn-primary'} btn-large" data-frame-equip="${on?'':f.id}">${on?'TAKE OFF':'EQUIP'}</button>`
       :f.kind!=='shop'?'':short>0?`<div class="shop-need"><div class="bar"><i style="width:${Math.max(0,Math.round(shop.coins/f.price*100))}%"></i></div><p><span>COINS MISSING</span> <b>${coins(short)}</b></p></div>`
       :`<button type="button" class="btn btn-primary btn-large" data-frame-buy="${f.id}">${shopSure===f.id?'CONFIRM':'BUY'}</button>`;
-    setHtml('#shopStage',`<span class="avatar shop-big">${avatarInner(myProfile,true,f.id)}</span><h2>${FRAME_NAMES[f.id]||escapeHtml(f.id)}</h2>${f.price?`<p class="shop-price">${COIN}<b>${coins(f.price)}</b></p>`:`<p class="dash-note">${f.kind==='champion'?'Only for cup winners.':'Only for players of the beta.'}</p>`}${button}`);
+    setHtml('#shopStage',`<span class="avatar shop-big">${avatarInner(myProfile,true,f.id)}</span><h2>${escapeHtml(frameName(f.id))}</h2>${f.price?`<p class="shop-price">${COIN}<b>${coins(f.price)}</b></p>`:`<p class="dash-note">${f.kind==='champion'?'Only for cup winners.':f.kind==='season'?'Season reward: 10 games and the right level.':'Only for players of the beta.'}</p>`}${button}`);
     $$('#shopStage button').forEach(b=>{b.disabled=shopBusy;});
-    setHtml(box,shop.frames.map(x=>`<button type="button" class="shop-item ${x.owned?'is-owned':''}" data-frame-pick="${x.id}"><span class="avatar">${avatarInner(myProfile,false,x.id)}</span><strong>${FRAME_NAMES[x.id]||escapeHtml(x.id)}</strong><small>${shop.equipped===x.id?'<b>EQUIPPED</b>':x.owned?'<b>OWNED</b>':x.kind==='shop'?`${COIN}${coins(x.price)}`:x.kind==='champion'?'CUP WINNERS':'BETA PLAYERS'}</small></button>`).join(''));
+    setHtml(box,shop.frames.map(x=>`<button type="button" class="shop-item ${x.owned?'is-owned':''}" data-frame-pick="${x.id}"><span class="avatar">${avatarInner(myProfile,false,x.id)}</span><strong>${escapeHtml(frameName(x.id))}</strong><small>${shop.equipped===x.id?'<b>EQUIPPED</b>':x.owned?'<b>OWNED</b>':x.kind==='shop'?`${COIN}${coins(x.price)}`:x.kind==='champion'?'CUP WINNERS':x.kind==='season'?'SEASON':'BETA PLAYERS'}</small></button>`).join(''));
     $$('#shopGrid [data-frame-pick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.framePick===f.id)));
     setHtml('#coinHistory',shop.history.length?shop.history.map(x=>`<div class="mini-row"><span>${COIN_REASONS[x.reason]||''}</span>${x.key?`<em>${escapeHtml(x.reason==='buy'?FRAME_NAMES[x.key]||x.key:x.key)}</em>`:''}<strong class="${x.amount>0?'is-up':'is-down'}">${x.amount>0?'+':'−'}${coins(Math.abs(x.amount))}</strong></div>`).join(''):note('No coins yet. Finish a game to earn some.'));
   }
@@ -1099,6 +1100,159 @@
   $('#endBeta')?.addEventListener('click',async()=>{if(!confirm('End the beta? New players will not get the Beta Founder frame. This cannot be undone here.'))return;const {error}=await supabaseClient.rpc('end_beta');if(error)alert(error.message);await loadShop();});
   // Other players change frames too, and coins arrive after staff decisions.
   setInterval(()=>{if(currentUser&&!document.hidden&&shopInstalled){loadWorn().catch(console.error);if(Date.now()-shopAt>55000)loadShop().catch(console.error);}},60000);
+  // ---------- Season file (season.sql): match pages, scouting, missions, clubs, seasons, countries ----------
+  let seasonInstalled=true,clubTags={},openGameId=null,gameRun=0;
+  const plusInstalled=()=>Boolean(currentUser)&&seasonInstalled;
+  const clubTag=id=>clubTags[id]?`<i class="club-tag">${escapeHtml(clubTags[id])}</i>`:'';
+  // One place for calls: a missing function switches the features off instead of showing errors.
+  async function plusRpc(name,args){
+    if(!plusInstalled())return null;const id=currentUser.id,{data,error}=await supabaseClient.rpc(name,args);if(sessionUserId!==id)return null;
+    if(error){if(votesMissing(error)){seasonInstalled=false;showPlus();return null;}console.error(name,error);return null;}
+    return data??null;
+  }
+  function showPlus(){const on=plusInstalled();$$('.dash-nav[data-dash-view="missions"],.dash-nav[data-dash-view="clubs"]').forEach(b=>{b.hidden=!on;});$('#countryPanel').hidden=$('#countryPick').hidden=!on;if(!on)$('#missionCard').hidden=$('#seasonPanel').hidden=true;}
+  async function loadTags(){const d=await plusRpc('club_tags');if(!d||typeof d!=='object')return;const same=JSON.stringify(d)===JSON.stringify(clubTags);clubTags=d;if(!same)renderMe();}
+  const flag=c=>/^[A-Z]{2}$/.test(c||'')&&COUNTRIES.includes(c)?`<span class="flag" title="${c}">${String.fromCodePoint(...[...c].map(x=>127397+x.charCodeAt(0)))}</span>`:'';
+  const COUNTRIES='AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CL CM CN CO CR CU CV CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FM FR GA GB GD GE GH GM GN GQ GR GT GW GY HK HN HR HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KI KM KN KP KR KW KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MH MK ML MM MN MO MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ OM PA PE PG PH PK PL PR PS PT PW PY QA RO RS RU RW SA SB SC SD SE SG SI SK SL SM SN SO SR SS ST SV SY SZ TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VN VU WS XK YE ZA ZM ZW'.split(' ');
+  const countryName=c=>{try{return new Intl.DisplayNames([document.documentElement.lang||'en'],{type:'region'}).of(c)||c;}catch(_error){return c;}};
+  const kdText=(k,d)=>k||d?(k/Math.max(1,d)).toFixed(2):'—';
+  const formHtml=list=>`<span class="mini-form">${Array.from({length:5},(_,i)=>`<i class="${list[i]===undefined?'':list[i]?'is-win':'is-loss'}">${list[i]===undefined?'':list[i]?'W':'L'}</i>`).join('')}</span>`;
+
+  // Finished match: its own page and link
+  {const g=new URLSearchParams(location.search).get('game');if(/^[0-9a-f-]{36}$/.test(g||'')){store('rs-game',g);try{history.replaceState(null,'',location.pathname+location.hash);}catch(_error){/* cosmetic only */}}}
+  async function openLinkedGame(){const id=store('rs-game');if(!id)return;store('rs-game','');if(/^[0-9a-f-]{36}$/.test(id))await openGame(id);}
+  async function openGame(id,fallback=false){
+    if(!plusInstalled()){if(fallback)openRoom(id);return;}
+    const run=++gameRun;openGameId=id;setHtml('#gamePage',note('Loading match…'));showView('game');
+    const g=await plusRpc('match_page',{p_id:id});if(run!==gameRun)return;
+    if(!g){if(fallback)openRoom(id);else setHtml('#gamePage',note('This match is not finished, or it does not exist.'));return;}
+    const mineIn=g.players.some(p=>p.id===currentUser.id);
+    const [people]=await Promise.all([getProfiles(g.players.map(p=>p.id)),mineIn&&Date.now()-Date.parse(g.at)<864e5?loadCommends(g.id):null]);if(run!==gameRun)return;
+    renderGame(g,Object.fromEntries(people.map(p=>[p.id,p])),mineIn);
+  }
+  function renderGame(g,people,mineIn){
+    const one=g.kind==='1v1',map=mapInfo(g.map),who=id=>people[id]||{id},teams=[1,2].map(t=>g.players.filter(p=>Number(p.team)===t));
+    const rated=p=>p.kills==null?-99:p.kills-p.deaths,best=g.players.filter(p=>Number(p.team)===g.winner&&p.kills!=null).sort((a,b)=>rated(b)-rated(a)||b.kills-a.kills)[0],mvp=one?null:best?.id;
+    const title=t=>one?`<span class="user-text">${escapeHtml(playerLabel(who(teams[t-1][0]?.id)))}</span>`:g.clubs?.[t-1]?`<i class="club-tag">${escapeHtml(g.clubs[t-1].tag)}</i><span class="user-text">${escapeHtml(g.clubs[t-1].name)}</span>`:`TEAM ${t}`;
+    const side=t=>`<div class="game-side ${g.winner===t?'is-winner':'is-out'}">${one?`<span class="avatar vs-avatar">${avatarInner(who(teams[t-1][0]?.id),true)}</span>`:''}<h2>${title(t)}</h2><b class="${g.winner===t?'is-up':'is-down'}">${g.winner===t?'VICTORY':'DEFEAT'}</b>${g.side1?sideBadge({side1:g.side1},t):''}</div>`;
+    const change=t=>g.change?signedNumber(g.winner===t?g.change:-g.change):'0';
+    const row=p=>`<div class="score-row ${p.id===currentUser.id?'is-me':''}"><span class="avatar avatar-s">${avatarInner(who(p.id))}</span><span class="score-name">${nameLink(who(p.id))}${mvp===p.id?'<b class="mvp">MVP</b>':''}${!one&&g.captains?.includes(p.id)?'<small>CAPTAIN</small>':''}</span><span class="score-num">${p.kills==null?'—':p.kills}</span><span class="score-num">${p.deaths==null?'—':p.deaths}</span><span class="score-num">${p.kills==null?'—':kdText(p.kills,p.deaths)}</span><span class="score-num ${g.winner===Number(p.team)?'is-up':'is-down'}">${change(Number(p.team))}</span>${mineIn&&Date.now()-Date.parse(g.at)<864e5?`<span class="score-end">${commendButton(g.id,p.id)}</span>`:p.commends?`<span class="score-end is-count"><svg><use href="#i-thumb"/></svg>${Number(p.commends)}</span>`:'<span class="score-end"></span>'}</div>`;
+    const min=Math.max(1,Math.round((Date.parse(g.at)-Date.parse(g.started))/60000)),step=(b,i)=>`<li><span class="match-thumb">${mapImage(mapInfo(b.map))}</span><div><strong>${escapeHtml(b.map)}</strong><small><b class="is-down">BAN</b> ${one?`<span class="user-text">${escapeHtml(playerLabel(who(g.captains[b.team-1])))}</span>`:`<span>TEAM ${Number(b.team)}</span>`}</small></div></li>`;
+    setHtml('#gamePage',`<div class="room-head game-head">${map?mapImage(map):''}${side(1)}<div class="room-status"><span class="tag">${one?'1V1 DUEL':'COMPETITIVE 5V5'}</span><h2>${map?escapeHtml(map.name).toUpperCase():'—'}</h2><p>${escapeHtml(new Date(g.at).toLocaleString(document.documentElement.lang||'en',{dateStyle:'medium',timeStyle:'short'}))} · ${min} min</p></div>${side(2)}</div>
+      <div class="social-actions game-actions"><button type="button" class="btn btn-primary" id="copyGame">COPY LINK</button>${!one&&mineIn?`<button type="button" class="btn btn-ghost" data-open-room="${escapeHtml(g.id)}">MATCH ROOM</button>`:''}</div>
+      ${[1,2].sort((a,b)=>(b===g.winner)-(a===g.winner)).map(t=>`<div class="panel score-panel"><div class="score-row score-head"><h3>${title(t)}</h3><span class="score-num">K</span><span class="score-num">D</span><span class="score-num">K/D</span><span class="score-num">ELO</span><span class="score-end"></span></div>${teams[t-1].map(row).join('')}</div>`).join('')}
+      <p class="dash-note">Players enter their own kills and deaths.</p>
+      ${g.bans.length?`<div class="panel"><div class="panel-head"><h3>MAP VETO</h3></div><ol class="veto-steps">${g.bans.map(step).join('')}${map?`<li class="is-picked"><span class="match-thumb">${mapImage(map)}</span><div><strong>${escapeHtml(map.name)}</strong><small><b class="is-up">PLAYED</b></small></div></li>`:''}</ol></div>`:''}`);
+  }
+  $('#gamePage')?.addEventListener('click',async e=>{
+    const b=e.target.closest('#copyGame');if(!b)return;const url=`${location.origin}${location.pathname}?game=${openGameId}`;
+    try{await navigator.clipboard.writeText(url);b.textContent='COPIED';}catch(_error){const x=document.createElement('input');x.value=url;x.readOnly=true;b.after(x);x.select();b.textContent=document.execCommand?.('copy')?'COPIED':'SELECTED';}
+    setTimeout(()=>{if(b.isConnected)b.textContent='COPY LINK';},2500);
+  });
+  document.addEventListener('click',e=>{const g=e.target.closest('[data-open-game]'),r=e.target.closest('[data-open-room]');if(g&&!e.target.closest('[data-open-player]'))openGame(g.dataset.openGame);else if(r)openRoom(r.dataset.openRoom);});
+
+  // Before a game: win chance, last 5 results, K/D and best map
+  const scouts={};
+  async function loadScout(key,ids,kind,done){
+    const old=scouts[key];if(!plusInstalled()||old&&Date.now()-old.at<180000||!ids.length)return;
+    scouts[key]={at:Date.now(),data:old?.data||null};const d=await plusRpc('scout',{p_ids:ids,p_kind:kind});if(d&&scouts[key]){scouts[key].data=d;done();}
+  }
+  function scoutHtml(d,teams,people,elos,names){
+    if(!d||!elos[0]||!elos[1])return '';
+    const left=Math.min(99,Math.max(1,Math.round(100/(1+10**((elos[1]-elos[0])/400)))));
+    const line=id=>{const x=d[id]||{form:[],games:0,wins:0};return `<div class="scout-row"><div class="scout-who">${nameLink(people[id]||{id})}${formHtml(x.form)}</div><dl><div><dt>WIN RATE</dt><dd>${x.games?Math.round(x.wins/x.games*100)+'%':'—'}</dd></div><div><dt>K/D</dt><dd>${kdText(x.kills,x.deaths)}</dd></div><div><dt>BEST MAP</dt><dd>${x.best?.rate>0?`${escapeHtml(x.best.map)} <small>${Number(x.best.rate)}%</small>`:'—'}</dd></div></dl></div>`;};
+    return `<div class="panel-head"><h3>WIN CHANCE</h3></div><div class="chance"><b>${left}%</b><div class="chance-bar"><i style="width:${left}%"></i></div><b>${100-left}%</b></div><div class="scout-teams">${teams.map((t,i)=>`<div>${names?`<h4>${names[i]}</h4>`:''}${t.map(line).join('')}</div>`).join('')}</div>`;
+  }
+
+  // Missions
+  let missions=null,missionsAt=0;
+  const MISSIONS={play:'Finish games',win:'Win games',duel_win:'Win 1v1 duels',team:'Finish 5v5 matches',rivals:'Play 1v1 against different players',map_win:'Win on this map',days:'Play on different days'};
+  async function loadMissions(){missionsAt=Date.now();const d=await plusRpc('my_missions');if(d?.day&&d.week){missions={...d,at:Date.now()};renderMissions();}}
+  const leftText=sec=>{const m=Math.max(0,Math.floor(sec/60)),d=Math.floor(m/1440),h=Math.floor(m/60)%24;return d?`${d}d ${h}h`:h?`${h}h ${m%60}m`:`${m%60}m`;};
+  function renderMissions(){
+    $('#missionCard').hidden=!missions;$('#missionBody').hidden=!missions;$('#missionEmpty').hidden=Boolean(missions);if(!missions)return;
+    const all=[...missions.day,...missions.week],done=all.filter(x=>x.done>=x.need).length,gone=(Date.now()-missions.at)/1000;
+    setHtml('#missionCard',`<svg><use href="#i-target"/></svg><strong>MISSIONS</strong><span><b>${done}/${all.length}</b></span>`);
+    const item=x=>{const ok=x.done>=x.need,m=x.map&&mapInfo(x.map);return `<article class="mission ${ok?'is-done':''}">${m?`<span class="match-thumb">${mapImage(m)}</span>`:'<span class="mission-icon"><svg><use href="#i-target"/></svg></span>'}<div><strong><span>${MISSIONS[x.id]||''}</span>${m?` <em>${escapeHtml(m.name)}</em>`:''}</strong><div class="bar"><i style="width:${Math.round(x.done/x.need*100)}%"></i></div><small>${x.done} / ${x.need}</small></div><b class="mission-coins">${ok?'<svg class="tick"><use href="#i-check"/></svg>':COIN}+${coins(x.coins)}</b></article>`;};
+    for(const [k,left] of [['day',missions.day_left],['week',missions.week_left]]){setHtml(`#missions-${k}`,missions[k].map(item).join(''));setHtml(`#missions-${k}-left`,`<span>NEW IN</span> <b>${leftText(left-gone)}</b>`);}
+  }
+
+  // Clubs
+  let clubs=null,clubPeople={},clubRun=0,clubBusy=false,clubOpen=null;
+  const CLUB_COLORS=['#ff642f','#378add','#1d9e75','#7f77dd','#d4537e','#e24b4a','#ba7517','#5e6b7a'];
+  const clubLogo=(c,big='')=>`<span class="club-logo ${big}" style="--c:${CLUB_COLORS[c.color]||CLUB_COLORS[0]}">${escapeHtml(c.tag)}</span>`;
+  async function loadClubs(){
+    const run=++clubRun,d=await plusRpc('clubs_state');if(run!==clubRun)return;if(!d?.clubs){renderClubs();return;}
+    const people=await getProfiles([...new Set([...d.clubs.flatMap(c=>c.members),...d.requests])]);if(run!==clubRun)return;
+    clubPeople=Object.fromEntries(people.map(p=>[p.id,p]));clubs=d;renderClubs();
+  }
+  function renderClubs(){
+    $('#clubBody').hidden=!clubs;$('#clubEmpty').hidden=Boolean(clubs);if(!clubs||!currentUser)return;
+    const byId=Object.fromEntries(clubs.clubs.map(c=>[c.id,c])),mine=byId[clubs.mine],me=currentUser.id,owner=mine?.owner===me,who=id=>clubPeople[id]||{id};
+    $('#clubForm').hidden=Boolean(mine);
+    setHtml('#clubMine',!mine?'':`<div class="panel club-mine"><div class="club-top">${clubLogo(mine,'is-big')}<div><h2 class="user-text">${escapeHtml(mine.name)}</h2><p><b>${mine.elo.toLocaleString('en-US')}</b> <span>CLUB ELO</span> · ${mine.wins}W ${mine.losses}L</p></div></div>
+      ${clubs.incoming.map(id=>byId[id]).filter(Boolean).map(c=>`<div class="club-call">${clubLogo(c)}<div><strong class="user-text">${escapeHtml(c.name)}</strong><small>wants to play 5v5 against your club.</small></div><div class="social-actions"><button type="button" class="btn btn-primary social-small" data-club-answer="yes" data-club="${c.id}">ACCEPT</button><button type="button" class="btn btn-ghost social-small" data-club-answer="no" data-club="${c.id}">DECLINE</button></div></div>`).join('')}
+      <p class="dash-note">Club match: make a party of 5 players from your club. The party leader presses CHALLENGE or ACCEPT.</p>
+      ${owner&&clubs.requests.length?`<h3>JOIN REQUESTS</h3>${clubs.requests.map(id=>`<div class="mini-row"><span class="avatar avatar-s">${avatarInner(who(id))}</span>${nameLink(who(id))}${levelBadge(who(id).elo)}<button type="button" class="btn btn-primary social-small" data-club-request="yes" data-user="${escapeHtml(id)}">ACCEPT</button><button type="button" class="btn btn-ghost social-small" data-club-request="no" data-user="${escapeHtml(id)}">DECLINE</button></div>`).join('')}`:''}
+      <h3>MEMBERS <span>${mine.members.length}/20</span></h3>${mine.members.map(id=>`<div class="mini-row ${id===me?'is-me':''}"><span class="avatar avatar-s">${avatarInner(who(id))}</span>${nameLink(who(id))}${id===mine.owner?'<span class="tag">OWNER</span>':''}${levelBadge(who(id).elo)}<strong>${Number(who(id).elo||0).toLocaleString('en-US')}</strong>${owner&&id!==me?`<button type="button" class="icon-button" data-club-kick="${escapeHtml(id)}" aria-label="Remove">×</button>`:''}</div>`).join('')}
+      ${clubs.matches.length?`<h3>CLUB MATCHES</h3>${clubs.matches.map(x=>`<button type="button" class="mini-row club-game" data-open-game="${escapeHtml(x.id)}"><strong class="${x.won?'is-up':'is-down'}">${x.won?'WIN':'LOSS'}</strong><span class="user-text">${byId[x.rival]?escapeHtml(byId[x.rival].name):'—'}</span><strong>${signedNumber(x.won?x.change:-x.change)}</strong></button>`).join('')}`:''}
+      <div class="social-actions"><button type="button" class="btn btn-ghost social-small" data-club-leave>LEAVE CLUB</button></div></div>`);
+    setHtml('#clubList',clubs.clubs.length?clubs.clubs.map((c,i)=>`<article class="club ${c.id===clubs.mine?'is-mine':''}"><button type="button" class="club-row" data-club-open="${c.id}" aria-expanded="${clubOpen===c.id}"><b>${i+1}</b>${clubLogo(c)}<span class="club-name"><strong class="user-text">${escapeHtml(c.name)}</strong><small>${c.members.length}/20 · ${c.wins}W ${c.losses}L</small></span><span class="club-elo"><strong>${c.elo.toLocaleString('en-US')}</strong><small>CLUB ELO</small></span></button>
+      ${clubOpen===c.id?`<div class="club-more">${c.members.map(id=>`<div class="mini-row"><span class="avatar avatar-s">${avatarInner(who(id))}</span>${nameLink(who(id))}${levelBadge(who(id).elo)}</div>`).join('')}<div class="social-actions">${!mine?clubs.asked.includes(c.id)?`<button type="button" class="btn btn-ghost" data-club-ask="no" data-club="${c.id}">CANCEL REQUEST</button>`:`<button type="button" class="btn btn-primary" data-club-ask="yes" data-club="${c.id}">ASK TO JOIN</button>`:c.id!==clubs.mine?clubs.sent.includes(c.id)?'<span class="tag">CHALLENGE SENT</span>':`<button type="button" class="btn btn-primary" data-club-challenge data-club="${c.id}">CHALLENGE</button>`:''}${currentRole&&currentRole!=='member'?`<button type="button" class="btn btn-ghost" data-club-close data-club="${c.id}">DELETE CLUB</button>`:''}</div></div>`:''}</article>`).join(''):note('No clubs yet. Make the first one.'));
+    $$('[data-view="clubs"] button').forEach(b=>{b.disabled=clubBusy;});
+  }
+  async function clubCall(name,args){
+    if(clubBusy)return false;clubBusy=true;setSocialMessage('#clubMessage','');renderClubs();const {data,error}=await supabaseClient.rpc(name,args);clubBusy=false;
+    if(error)setSocialMessage('#clubMessage',error.message,true);else{(data?.notify||[]).filter(x=>x!==currentUser?.id).forEach(tellPlayer);sendPushes();if(data?.match_id)recoverQueue();}
+    await Promise.all([loadClubs(),loadTags()]);renderClubs();return !error;
+  }
+  $('[data-view="clubs"]')?.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+    if(d.clubOpen){clubOpen=clubOpen===d.clubOpen?null:d.clubOpen;renderClubs();}
+    else if(d.clubAsk)clubCall('request_club',{p_club:d.club,p_on:d.clubAsk==='yes'});
+    else if(d.clubRequest)clubCall('answer_club_request',{p_user:d.user,p_accept:d.clubRequest==='yes'});
+    else if(d.clubKick){if(confirm('Remove this player from the club?'))clubCall('kick_club_member',{p_user:d.clubKick});}
+    else if('clubLeave' in d){if(confirm('Leave this club?'))clubCall('leave_club',{});}
+    else if('clubChallenge' in d)clubCall('challenge_club',{p_club:d.club});
+    else if(d.clubAnswer)clubCall('answer_club_challenge',{p_club:d.club,p_accept:d.clubAnswer==='yes'});
+    else if('clubClose' in d){if(confirm('Delete this club? This cannot be undone.'))clubCall('close_club',{p_club:d.club});}
+  });
+  $('#clubForm')?.addEventListener('submit',async e=>{e.preventDefault();const color=Number($('#clubForm [name=clubColor]:checked')?.value||0);if(await clubCall('create_club',{p_name:$('#clubName').value,p_tag:$('#clubTagInput').value,p_color:color}))e.target.reset();});
+
+  // Seasons
+  let seasonNow=null,seasonPeople={};
+  async function loadSeason(){
+    const d=await plusRpc('season_state');if(!d||!Array.isArray(d.rows))return;
+    const people=await getProfiles([...new Set([...d.rows,...d.last_rows].map(x=>x.user_id))]);if(!currentUser)return;
+    seasonPeople=Object.fromEntries(people.map(p=>[p.id,p]));seasonNow={...d,at:Date.now()};renderSeason();renderLadder();
+  }
+  const frameName=id=>{const m=/^s(\d+)_(\w+)$/.exec(id||'');return m?`Season ${m[1]} ${m[2][0].toUpperCase()+m[2].slice(1)}`:FRAME_NAMES[id]||id;};
+  const frameShow=(id,p)=>`<span class="avatar season-frame">${avatarInner(p||myProfile,false,id)}</span>`;
+  function renderSeason(){
+    const s=seasonNow,run=s?.no,box=$('#seasonBody');$('#seasonPanel').hidden=currentRole!=='server_leader'||!plusInstalled()||!s;$('#seasonStart').hidden=Boolean(run);$('#seasonEnd').hidden=!run;if(!s||!myProfile)return;
+    const who=id=>seasonPeople[id]||{id},n=run||s.last,mine=s.me,reward=l=>l>=10?'elite':l>=7?'gold':l>=4?'silver':'bronze';
+    const row=(r,old)=>`<div class="mini-row ${r.user_id===currentUser.id?'is-me':''}"><b>${r.place}</b><span class="avatar avatar-s">${avatarInner(who(r.user_id))}</span>${nameLink(who(r.user_id))}${old?'':`<span class="duel-map">${r.wins}W ${r.games-r.wins}L</span>`}<strong>${r.points}</strong></div>`;
+    setHtml(box,`${run?`<div class="ladder-head"><div id="seasonMe">${mine?`<span>YOUR PLACE</span><b>#${mine.place}</b><span>${mine.points} PTS</span>`:'<span>Win a game to enter.</span>'}</div><p><span>ENDS IN</span> <b>${leftText(s.left-(Date.now()-s.at)/1000)}</b></p></div>`:'<div class="panel empty-page"><svg><use href="#i-cup"/></svg><strong>NO SEASON NOW</strong><p>The next season starts soon.</p></div>'}
+      ${n?`<div class="panel"><div class="panel-head"><h3>SEASON REWARDS</h3>${mine?`<span class="tag">${Math.min(10,mine.games)}/10 <span>GAMES</span></span>`:''}</div><div class="season-rewards">${[['bronze','1–3'],['silver','4–6'],['gold','7–9'],['elite','10']].map(([t,l])=>`<div class="${run&&mine&&reward(mine.level)===t?'is-mine':''}">${frameShow(`s${n}_${t}`)}<strong>${t.toUpperCase()}</strong><small><span>LEVEL</span> ${l}</small></div>`).join('')}</div><p class="dash-note">Finish 10 games in the season to get the frame of your level. The first three also get 1,000, 600 and 300 coins. ELO is not reset.</p></div>`:''}
+      ${s.rows.length?`<div class="panel mini-board">${s.rows.map(r=>row(r)).join('')}</div>`:''}
+      ${s.last_rows.length?`<div class="panel mini-board"><div class="panel-head"><h3><span>LAST SEASON</span> ${s.last}</h3></div>${s.last_rows.map(r=>row(r,true)).join('')}</div>`:''}`);
+  }
+  async function seasonCall(name,args){const {error}=await supabaseClient.rpc(name,args);setSocialMessage('#seasonMessage',error?error.message:'Saved.',Boolean(error));await loadSeason();loadShop().catch(console.error);}
+  $('#seasonStart')?.addEventListener('click',()=>{const days=Number($('#seasonDays').value);if(confirm('Start a new season?'))seasonCall('start_season',{p_days:days});});
+  $('#seasonEnd')?.addEventListener('click',()=>{if(confirm('End the season now and give the rewards? This cannot be undone.'))seasonCall('end_season',{});});
+
+  // Countries
+  let countryFilter='',countries=[];
+  function countryOptions(){
+    const sel=$('#countrySelect');if(!sel)return;const lang=document.documentElement.lang||'en';
+    if(sel.dataset.lang!==lang){sel.dataset.lang=lang;setHtml(sel,'<option value="">—</option>'+COUNTRIES.map(c=>[c,countryName(c)]).sort((a,b)=>a[1].localeCompare(b[1],lang)).map(([c,n])=>`<option value="${c}">${escapeHtml(n)}</option>`).join(''));}
+    sel.value=COUNTRIES.includes(myProfile?.country)?myProfile.country:'';
+  }
+  async function loadCountries(){const d=await plusRpc('country_list');if(!Array.isArray(d))return;countries=d;if(!countries.some(x=>x.code===countryFilter))countryFilter='';const p=$('#countryPick');setHtml(p,'<option value="">ALL COUNTRIES</option>'+countries.map(x=>`<option value="${escapeHtml(x.code)}">${escapeHtml(countryName(x.code))} (${Number(x.players)})</option>`).join(''));p.value=countryFilter;}
+  $('#countryPick')?.addEventListener('change',e=>{countryFilter=e.target.value;loadLeaderboard();});
+  $('#countrySelect')?.addEventListener('change',async e=>{const {error}=await supabaseClient.rpc('set_country',{p_code:e.target.value});setSocialMessage('#countryMessage',error?error.message:'Saved.',Boolean(error));await refreshMe();countryOptions();});
+  setInterval(()=>{if(!plusInstalled()||document.hidden)return;loadTags().catch(console.error);if(currentParty&&clubTags[currentUser.id]&&!queueActive&&!queueBusy)recoverQueue();const v=$('.dash-view:not([hidden])')?.dataset.view;if(v==='clubs'&&!clubBusy)loadClubs().catch(console.error);if((v==='missions'||v==='overview')&&Date.now()-missionsAt>55000)loadMissions().catch(console.error);},30000);
+  function resetPlus(){seasonInstalled=true;clubTags={};missions=clubs=seasonNow=null;clubPeople={};clubOpen=null;clubRun++;gameRun++;countryFilter='';Object.keys(scouts).forEach(k=>delete scouts[k]);['#gamePage','#clubMine','#clubList','#seasonBody','#roomScout','#duelScout','#missions-day','#missions-week'].forEach(x=>setHtml(x,''));renderMissions();renderClubs();}
   const NO_STATS={total:null,wins:null,losses:null,winRate:null,kd:null,avgKills:null};
   async function loadMyStats(force=false){
     if(!currentUser||(!force&&Date.now()-myStatsAt<STATS_MAX_AGE_MS))return;
@@ -1145,7 +1299,7 @@
       const [medals,cover,duelElo,profiles,role,s]=await Promise.all([loadMedals(id),loadCover(id),loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero">${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${cardBadges(s.card)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${p.country?`<span class="tag user-text">${escapeHtml(p.country)}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero">${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${cardBadges(s.card)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${flag(p.country)?`<span class="tag user-text">${flag(p.country)} ${escapeHtml(countryName(p.country))}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
   const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
@@ -1167,7 +1321,7 @@
     if(!e.target.closest('#globalSearchForm'))closeSearch();
     const player=e.target.closest('[data-open-player]'),match=e.target.closest('[data-open-match]');
     if(player){closeSearch();if(searchInput)searchInput.value='';openPlayer(player.dataset.openPlayer);}
-    else if(match)openRoom(match.dataset.openMatch);
+    else if(match){if(match.classList.contains('is-live'))openRoom(match.dataset.openMatch);else openGame(match.dataset.openMatch,true);}
   });
 
   // ---------- Map cards (public page, map pool, match room vote) ----------
@@ -1242,7 +1396,7 @@
     put('#outcomeTitle',won?'VICTORY':'DEFEAT');put('#outcomeMap',map||'');put('#outcomeLabel',label);
     put('#outcomeChange',rated?signedNumber(change):'NO ELO');$('#outcomeChange').className=change>0?'is-up':change<0?'is-down':'';
     $('#outcomeElo').hidden=!rated;$('#outcomeCoins').hidden=true;
-    loadShop().then(gain=>{if(run===outcomeRun&&gain>0){setHtml('#outcomeCoins',`${COIN}<b>+${coins(gain)}</b>`);$('#outcomeCoins').hidden=false;}}).catch(console.error);
+    loadMissions().catch(console.error);loadShop().then(gain=>{if(run===outcomeRun&&gain>0){setHtml('#outcomeCoins',`${COIN}<b>+${coins(gain)}</b>`);$('#outcomeCoins').hidden=false;}}).catch(console.error);
     const up=$('#outcomeLevel');up.hidden=true;up.textContent=b.level>a.level?'LEVEL UP':'LEVEL DOWN';
     const again=$('#outcomeRematch');again.hidden=!rival;if(rival)again.dataset.challenge=rival;else delete again.dataset.challenge;
     const paint=value=>{$('#outcomeNumber').textContent=Math.round(value).toLocaleString('en-US');setHtml('#outcomeBadge',levelBadge(value));$('#outcomeBar').style.width=`${levelInfo(value).progress}%`;};
@@ -1378,6 +1532,8 @@
     if(atEnd)box.scrollTop=box.scrollHeight;
     $('#matchChatForm').hidden=!room.isPlayer;
     if(finished&&room.isPlayer&&room.result?.status==='final'&&!commended[m.id])loadCommends(m.id).then(()=>{if(room)renderRoom();}).catch(console.error);
+    const before=!finished&&m.status!=='cancelled'&&players.length===10;if(before)loadScout(m.id,players.map(p=>p.user_id),'5v5',()=>{if(room?.match.id===m.id)renderRoom();}).catch(console.error);
+    const sc=before?scoutHtml(scouts[m.id]?.data,teams.map(t=>t.slice().sort((a,b)=>elo(b)-elo(a)).map(p=>p.user_id)),people,mean,['TEAM 1','TEAM 2']):'';setHtml('#roomScout',sc);$('#roomScout').hidden=!sc;
     renderSide('#roomSide',room.side,m.id,['TEAM 1','TEAM 2'],live);
     renderCode();
     renderResult();
@@ -1651,7 +1807,7 @@
     button.classList.toggle('btn-primary',!searching);button.classList.toggle('btn-ghost',searching);
     const r=duel?.me;setHtml('#duelRating',r?`<div class="elo-block">${levelBadge(r.elo)}<div><strong>${Number(r.elo).toLocaleString('en-US')} <small>1V1 ELO</small></strong><small>${r.wins}W ${r.losses}L</small></div></div>`:'');
     $('#duelNav').classList.toggle('nav-live',active);$('#duelTab').classList.toggle('is-live',active);
-    setHtml('#duelHistory',duel?.history?.length?duel.history.map(h=>`<div class="mini-row"><strong class="${h.won?'is-up':'is-down'}">${h.won?'WIN':'LOSS'}</strong>${nameLink(duelPeople[h.opponent]||{id:h.opponent})}<span class="duel-map">${escapeHtml(h.map_name||'')}</span><strong>${h.elo_change?signedNumber(h.won?h.elo_change:-h.elo_change):'0'}</strong></div>`).join(''):note('No duels yet.'));
+    setHtml('#duelHistory',duel?.history?.length?duel.history.map(h=>`<div class="mini-row is-link" data-open-game="${escapeHtml(h.id)}"><strong class="${h.won?'is-up':'is-down'}">${h.won?'WIN':'LOSS'}</strong>${nameLink(duelPeople[h.opponent]||{id:h.opponent})}<span class="duel-map">${escapeHtml(h.map_name||'')}</span><strong>${h.elo_change?signedNumber(h.won?h.elo_change:-h.elo_change):'0'}</strong></div>`).join(''):note('No duels yet.'));
     // Accept window
     const wait=d?.status==='accepting',answered=wait&&d.accepted.includes(me),box=$('#duelWindow');box.hidden=!wait;
     if(wait){
@@ -1672,6 +1828,8 @@
       const me1=d.player1===me||d.player2!==me,left=me1?side(d.player1,d.elo1,d.elo2):side(d.player2,d.elo2,d.elo1),right=me1?side(d.player2,d.elo2,d.elo1):side(d.player1,d.elo1,d.elo2);
       if(live&&vsShown!==d.id){vsShown=d.id;const head=$('#duelHead');head.classList.add('vs-intro');setTimeout(()=>head.classList.remove('vs-intro'),1600);}
       setHtml('#duelHead',`${map?mapImage(map):''}${left}<div class="vs-mid"><span class="tag ${live?'tag-live':''}">${status}</span><b class="vs-word" aria-hidden="true">VS</b>${map?`<h2>${escapeHtml(map.name).toUpperCase()}</h2>`:''}</div>${right}`);
+      if(live)loadScout(d.id,[d.player1,d.player2],'1v1',()=>{if(duel?.duel?.id===d.id)renderDuel();}).catch(console.error);
+      {const p=[d.player1,d.player2],e=[d.elo1,d.elo2],o=me1?[0,1]:[1,0],sc=live?scoutHtml(scouts[d.id]?.data,o.map(i=>[p[i]]),duelPeople,o.map(i=>Number(e[i]))):'';setHtml('#duelScout',sc);$('#duelScout').hidden=!sc;}
       renderDuelChat();
       const again=$('#duelRematch'),rival=me1?d.player2:d.player1;again.hidden=d.status!=='completed';again.dataset.challenge=rival;again.disabled=duelBusy;
       if(d.status==='completed'&&d.winner&&!commended[d.id])loadCommends(d.id).then(()=>renderDuel()).catch(console.error);setHtml('#duelCommend',d.status==='completed'&&d.winner?commendButton(d.id,rival):'');
@@ -1834,6 +1992,11 @@
     showView(name);closeDashMenu();
     const log=e=>console.error(e);
     if(name==='friends'){loadSocialData();renderInviteLink();$('#invitePanel').hidden=!communityInstalled;}
+    if(name==='missions'){renderMissions();loadMissions().catch(log);}
+    if(name==='clubs'){setSocialMessage('#clubMessage','');renderClubs();loadClubs().catch(log);}
+    if(name==='settings'){setSocialMessage('#countryMessage','');countryOptions();}
+    if(name==='ranking'){loadCountries().catch(log);loadSeason().catch(log);}
+    if(name==='admin')loadSeason().catch(log);
     if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);}
     if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
     if(name==='admin')$('#discordPanel').hidden=currentRole!=='server_leader'||!communityInstalled;
@@ -2684,6 +2847,78 @@
     ["You already have this frame.", "У вас уже есть эта рамка.", "Bu çerçeve zaten sende var."],
     ["You do not have enough coins.", "Недостаточно монет.", "Yeterli coinin yok."],
     ["You do not have this frame.", "У вас нет этой рамки.", "Bu çerçeve sende yok."],
+    ["Missions", "Задания", "Görevler"],
+    ["MISSIONS", "ЗАДАНИЯ", "GÖREVLER"],
+    ["Clubs", "Клубы", "Kulüpler"],
+    ["CLUBS", "КЛУБЫ", "KULÜPLER"],
+    ["DAILY MISSIONS", "ЕЖЕДНЕВНЫЕ ЗАДАНИЯ", "GÜNLÜK GÖREVLER"],
+    ["WEEKLY MISSIONS", "ЗАДАНИЯ НЕДЕЛИ", "HAFTALIK GÖREVLER"],
+    ["NEW IN", "НОВЫЕ ЧЕРЕЗ", "YENİLENME"],
+    ["Finish games", "Завершите игры", "Oyun bitir"],
+    ["Win games", "Выиграйте игры", "Oyun kazan"],
+    ["Win 1v1 duels", "Выиграйте дуэли 1 на 1", "1v1 düello kazan"],
+    ["Finish 5v5 matches", "Завершите матчи 5 на 5", "5v5 maç bitir"],
+    ["Play 1v1 against different players", "Сыграйте 1 на 1 с разными игроками", "Farklı oyunculara karşı 1v1 oyna"],
+    ["Win on this map", "Победите на карте", "Bu haritada kazan"],
+    ["Play on different days", "Играйте в разные дни", "Farklı günlerde oyna"],
+    ["Missions change at 00:00 UTC. Coins arrive by themselves. Only confirmed results count.", "Задания меняются в 00:00 UTC. Монеты приходят сами. Считаются только подтверждённые результаты.", "Görevler 00:00 UTC'de değişir. Coinler kendiliğinden gelir. Yalnızca onaylanan sonuçlar sayılır."],
+    ["COPY LINK", "КОПИРОВАТЬ ССЫЛКУ", "BAĞLANTIYI KOPYALA"],
+    ["PLAYED", "СЫГРАНА", "OYNANDI"],
+    ["Players enter their own kills and deaths.", "Игроки сами вводят убийства и смерти.", "Öldürme ve ölüm sayılarını oyuncular kendisi girer."],
+    ["This match is not finished, or it does not exist.", "Этот матч не завершён или не существует.", "Bu maç bitmedi veya yok."],
+    ["WIN CHANCE", "ШАНС НА ПОБЕДУ", "KAZANMA ŞANSI"],
+    ["BEST MAP", "ЛУЧШАЯ КАРТА", "EN İYİ HARİTA"],
+    ["NEW CLUB", "НОВЫЙ КЛУБ", "YENİ KULÜP"],
+    ["CREATE CLUB", "СОЗДАТЬ КЛУБ", "KULÜP KUR"],
+    ["Club name", "Название клуба", "Kulüp adı"],
+    ["TAG", "ТЕГ", "ETİKET"],
+    ["CLUB RANKING", "РЕЙТИНГ КЛУБОВ", "KULÜP SIRALAMASI"],
+    ["CLUB ELO", "ELO КЛУБА", "KULÜP ELO"],
+    ["wants to play 5v5 against your club.", "хочет сыграть 5 на 5 с вашим клубом.", "kulübünle 5v5 oynamak istiyor."],
+    ["Club match: make a party of 5 players from your club. The party leader presses CHALLENGE or ACCEPT.", "Матч клубов: соберите группу из 5 игроков своего клуба. Лидер группы нажимает ВЫЗВАТЬ или ПРИНЯТЬ.", "Kulüp maçı: kulübünden 5 oyuncuyla takım kur. Takım lideri MEYDAN OKU veya KABUL ET'e basar."],
+    ["JOIN REQUESTS", "ЗАЯВКИ", "KATILMA İSTEKLERİ"],
+    ["MEMBERS", "УЧАСТНИКИ", "ÜYELER"],
+    ["OWNER", "ВЛАДЕЛЕЦ", "SAHİP"],
+    ["CLUB MATCHES", "МАТЧИ КЛУБА", "KULÜP MAÇLARI"],
+    ["LEAVE CLUB", "ПОКИНУТЬ КЛУБ", "KULÜPTEN AYRIL"],
+    ["ASK TO JOIN", "ПОДАТЬ ЗАЯВКУ", "KATILMAK İSTE"],
+    ["CANCEL REQUEST", "ОТМЕНИТЬ ЗАЯВКУ", "İSTEĞİ İPTAL ET"],
+    ["DELETE CLUB", "УДАЛИТЬ КЛУБ", "KULÜBÜ SİL"],
+    ["No clubs yet. Make the first one.", "Клубов пока нет. Создайте первый.", "Henüz kulüp yok. İlkini sen kur."],
+    ["SEASON", "СЕЗОН", "SEZON"],
+    ["NO SEASON NOW", "СЕЙЧАС НЕТ СЕЗОНА", "ŞU AN SEZON YOK"],
+    ["The next season starts soon.", "Следующий сезон скоро начнётся.", "Sonraki sezon yakında başlıyor."],
+    ["SEASON REWARDS", "НАГРАДЫ СЕЗОНА", "SEZON ÖDÜLLERİ"],
+    ["GAMES", "ИГР", "OYUN"],
+    ["BRONZE", "БРОНЗА", "BRONZ"],
+    ["SILVER", "СЕРЕБРО", "GÜMÜŞ"],
+    ["GOLD", "ЗОЛОТО", "ALTIN"],
+    ["ELITE", "ЭЛИТА", "ELİT"],
+    ["Finish 10 games in the season to get the frame of your level. The first three also get 1,000, 600 and 300 coins. ELO is not reset.", "Завершите 10 игр за сезон, чтобы получить рамку своего уровня. Первые трое также получают 1000, 600 и 300 монет. ELO не сбрасывается.", "Seviyenin çerçevesini almak için sezonda 10 oyun bitir. İlk üç oyuncu ayrıca 1.000, 600 ve 300 coin alır. ELO sıfırlanmaz."],
+    ["LAST SEASON", "ПРОШЛЫЙ СЕЗОН", "GEÇEN SEZON"],
+    ["Season reward: 10 games and the right level.", "Награда сезона: 10 игр и нужный уровень.", "Sezon ödülü: 10 oyun ve doğru seviye."],
+    ["Mission", "Задание", "Görev"],
+    ["Season reward", "Награда сезона", "Sezon ödülü"],
+    ["START SEASON", "НАЧАТЬ СЕЗОН", "SEZONU BAŞLAT"],
+    ["END SEASON", "ЗАВЕРШИТЬ СЕЗОН", "SEZONU BİTİR"],
+    ["Players with 10 games get the season frame of their level. ELO is not reset.", "Игроки с 10 играми получают сезонную рамку своего уровня. ELO не сбрасывается.", "10 oyunu olan oyuncular seviyelerinin sezon çerçevesini alır. ELO sıfırlanmaz."],
+    ["Days", "Дней", "Gün"],
+    ["SEASONS", "СЕЗОНЫ", "SEZONLAR"],
+    ["ALL COUNTRIES", "ВСЕ СТРАНЫ", "TÜM ÜLKELER"],
+    ["Your flag shows on your profile and in the rankings.", "Ваш флаг виден в профиле и рейтинге.", "Bayrağın profilinde ve sıralamada görünür."],
+    ["Choose a country from the list.", "Выберите страну из списка.", "Listeden bir ülke seç."],
+    ["You are already in a club.", "Вы уже в клубе.", "Zaten bir kulüptesin."],
+    ["The club name needs 3 to 24 characters.", "Название клуба: от 3 до 24 символов.", "Kulüp adı 3-24 karakter olmalı."],
+    ["The club tag needs 2 to 5 letters or numbers.", "Тег клуба: от 2 до 5 латинских букв или цифр.", "Kulüp etiketi 2-5 harf veya rakam olmalı."],
+    ["This club name or tag is taken.", "Это название или тег заняты.", "Bu ad veya etiket alınmış."],
+    ["Make a party of 5 players from your club first. The party leader starts club matches.", "Сначала соберите группу из 5 игроков своего клуба. Матчи клубов начинает лидер группы.", "Önce kulübünden 5 oyuncuyla takım kur. Kulüp maçını takım lideri başlatır."],
+    ["All 5 players in the party must be in your club.", "Все 5 игроков группы должны быть в вашем клубе.", "Takımdaki 5 oyuncunun hepsi kulübünde olmalı."],
+    ["This challenge is over.", "Этот вызов уже закончился.", "Bu meydan okuma sona erdi."],
+    ["Only the club owner can do this.", "Это может только владелец клуба.", "Bunu yalnızca kulüp sahibi yapabilir."],
+    ["Only the club owner or a party leader can do this.", "Это может владелец клуба или лидер группы.", "Bunu kulüp sahibi veya takım lideri yapabilir."],
+    ["This player is already in a club.", "Этот игрок уже в клубе.", "Bu oyuncu zaten bir kulüpte."],
+    ["A club can have 20 members.", "В клубе может быть 20 участников.", "Bir kulüpte 20 üye olabilir."],
+    ["You can ask 5 clubs at the same time.", "Можно подать 5 заявок одновременно.", "Aynı anda 5 kulübe istek gönderebilirsin."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]

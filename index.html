@@ -25,7 +25,7 @@
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></symbol>
-    <symbol id="i-duel" viewBox="0 0 24 24"><path d="M4 4l11 11M20 4L9 15M13 18l5-5M6 13l5 5M16 16l4 4M8 16l-4 4"/></symbol><symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.6 1.2 2.3 2.8L12.7 9H19a1.8 1.8 0 0 1 1.8 2.2l-1.5 7A2.2 2.2 0 0 1 17.100 20H7"/></symbol><symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.200"/><circle cx="12" cy="12" r="5.800"/><path d="M12 9v6"/></symbol><symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 9.500V20h16V9.500M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM9.500 20v-5.500h5V20"/></symbol><symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
+    <symbol id="i-duel" viewBox="0 0 24 24"><path d="M4 4l11 11M20 4L9 15M13 18l5-5M6 13l5 5M16 16l4 4M8 16l-4 4"/></symbol><symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.6 1.2 2.3 2.8L12.7 9H19a1.8 1.8 0 0 1 1.8 2.2l-1.5 7A2.2 2.2 0 0 1 17.100 20H7"/></symbol><symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.200"/><circle cx="12" cy="12" r="5.800"/><path d="M12 9v6"/></symbol><symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 9.500V20h16V9.500M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM9.500 20v-5.500h5V20"/></symbol><symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.200"/></symbol><symbol id="i-club" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol><symbol id="i-room" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14M6.5 10h2M15.500 10h2M6.500 14h2M15.500 14h2"/></symbol>
     <symbol id="i-party" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M15.500 5a3.500 3.500 0 010 6.500M18 14.500c2.300.8 3.500 2.700 3.500 5.500"/></symbol>
     <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 1.500 0 2.800.3 4 .9M18 14v6M15 17h6"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4"/></symbol>
@@ -137,6 +137,8 @@
       <button class="dash-nav" data-dash-view="ranking"><svg><use href="#i-rank"/></svg><span>Rankings</span></button>
       <hr>
       <button class="dash-nav" data-dash-view="tournaments"><svg><use href="#i-cup"/></svg><span>Tournaments</span></button>
+      <button class="dash-nav" data-dash-view="clubs" hidden><svg><use href="#i-club"/></svg><span>Clubs</span></button>
+      <button class="dash-nav" data-dash-view="missions" hidden><svg><use href="#i-target"/></svg><span>Missions</span></button>
       <button class="dash-nav" data-dash-view="shop"><svg><use href="#i-shop"/></svg><span>Shop</span></button>
       <button class="dash-nav" data-dash-view="achievements"><svg><use href="#i-medal"/></svg><span>Achievements</span></button>
       <button class="dash-nav" data-dash-view="chat"><svg><use href="#i-chat"/></svg><span>Chat</span></button>
@@ -155,6 +157,7 @@
           <div id="homeHero"></div>
           <div class="install-card" id="installCard" hidden><img src="icon-192.png" alt="" width="46" height="46"><div><strong>GET THE APP</strong><p id="installText"></p></div><button class="btn btn-primary social-small" type="button" id="installButton" hidden>INSTALL</button><button class="icon-button" type="button" id="installClose" aria-label="Close">×</button></div>
           <div class="install-card" id="pushCard" hidden><svg><use href="#i-bell"/></svg><div><strong>NOTIFICATIONS</strong><p id="pushCardText"></p></div><button class="btn btn-primary social-small" type="button" id="pushCardOn">TURN ON</button><button class="icon-button" type="button" id="pushCardClose" aria-label="Close">×</button></div>
+          <button type="button" class="shop-card" id="missionCard" data-go-view="missions" hidden></button>
           <button type="button" class="shop-card" id="shopCard" data-go-view="shop" hidden><svg><use href="#i-shop"/></svg><strong>SHOP</strong><span><svg class="coin"><use href="#i-coin"/></svg><b data-coins>0</b></span></button>
           <button type="button" class="ladder-card" hidden></button>
           <div class="home-head"><h3>LAST MATCHES</h3><button class="link-button" type="button" id="homeAll">VIEW ALL</button></div>
@@ -202,6 +205,7 @@
       <section class="dash-view" data-view="lobby" id="lobbyRoom" data-pane="room" hidden>
         <div class="room-head" id="roomHead"><p class="dash-note">Loading match…</p></div>
         <div class="room-tabs" data-tabs="lobbyRoom" role="group"><button type="button" data-pane-tab="room" aria-pressed="true">MATCH</button><button type="button" data-pane-tab="chat" aria-pressed="false">CHAT<i class="tab-dot" hidden></i></button><button type="button" data-pane-tab="result" aria-pressed="false">RESULT</button></div>
+        <section class="panel scout" data-in="room" id="roomScout" hidden></section>
         <section class="panel side-panel" data-in="room" id="roomSide" aria-live="polite" hidden></section>
         <section class="panel code-panel" data-in="room" id="roomCode" hidden>
           <h2>LOBBY CODE</h2><div class="code-value" id="roomCodeValue"></div>
@@ -244,6 +248,7 @@
           <div class="room-head versus" id="duelHead"></div>
           <p class="dash-note" id="duelRoomMessage" aria-live="polite"></p>
           <div class="room-tabs" data-tabs="duelRoom" role="group"><button type="button" data-pane-tab="room" aria-pressed="true">MATCH</button><button type="button" data-pane-tab="chat" aria-pressed="false">CHAT<i class="tab-dot" hidden></i></button><button type="button" data-pane-tab="result" aria-pressed="false">RESULT</button></div>
+          <section class="panel scout" data-in="room" id="duelScout" hidden></section>
           <section class="panel side-panel" data-in="room" id="duelSide" aria-live="polite" hidden></section>
           <section class="panel code-panel" data-in="room" id="duelCode" hidden>
             <h2>LOBBY CODE</h2><div class="code-value" id="duelCodeValue"></div>
@@ -319,14 +324,15 @@
       </section>
 
       <section class="dash-view" data-view="ranking" hidden>
-        <div class="mode-switch rank-switch" role="group"><button type="button" data-rank-tab="weekly" aria-pressed="true">WEEKLY LADDER</button><button type="button" data-rank-tab="all" aria-pressed="false">ALL TIME</button></div>
+        <div class="mode-switch rank-switch" role="group"><button type="button" data-rank-tab="weekly" aria-pressed="true">WEEKLY LADDER</button><button type="button" data-rank-tab="season" aria-pressed="false" hidden></button><button type="button" data-rank-tab="all" aria-pressed="false">ALL TIME</button></div>
         <div class="ladder" id="ladderPanel">
           <div class="ladder-head"><div id="ladderMe"></div><p><span>ENDS IN</span> <b data-ladder-left></b></p></div>
           <div class="podium" id="ladderPodium"></div>
           <div class="panel"><div id="ladderRows" class="mini-board"></div><div id="ladderLast"></div><p class="dash-note">5v5 win: 3 points. 5v5 loss: 1 point. Rated 1v1 win: 1 point. A new week starts every Monday, and the first three keep a medal.</p></div>
         </div>
+        <div id="seasonBody" class="season-body" hidden></div>
         <div class="panel table-panel" id="allTimePanel" hidden>
-          <div class="panel-head"><h3>TOP PLAYERS</h3><button class="btn btn-ghost social-small" id="refreshLeaderboard" type="button">REFRESH</button></div>
+          <div class="panel-head"><h3>TOP PLAYERS</h3><select id="countryPick" aria-label="Country" hidden></select><button class="btn btn-ghost social-small" id="refreshLeaderboard" type="button">REFRESH</button></div>
           <div id="leaderboardMessage" class="dash-note" aria-live="polite">Loading global rankings…</div>
           <table class="data-table">
             <thead><tr><th>#</th><th>PLAYER</th><th>LEVEL</th><th class="col-extra">RANK</th><th>ELO</th><th class="col-extra">COUNTRY</th></tr></thead>
@@ -347,7 +353,7 @@
           <div class="profile-identity">
             <h2 class="user-text" id="profileNickname">PLAYER</h2>
             <p class="profile-handle user-text" id="profileHandle"></p>
-            <div class="badge-row"><span id="profileMedals"></span><span id="profileCard"></span><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
+            <div class="badge-row"><span id="profileMedals"></span><span id="profileCard"></span><span id="profileCountry"></span><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
             <p class="dash-note" id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p>
           </div>
           <div class="profile-elo" id="profileElo"></div>
@@ -372,6 +378,24 @@
         <div id="cupList"></div>
         <div class="panel empty-page" id="cupEmpty"><svg><use href="#i-cup"/></svg><strong>NO CUPS YET</strong><p>Staff create 1v1 cups here. The bracket starts when it is full.</p></div>
       </section>
+      <section class="dash-view" data-view="game" hidden><div id="gamePage"></div></section>
+      <section class="dash-view" data-view="missions" hidden>
+        <div id="missionBody" hidden>
+          <div class="panel"><div class="panel-head"><h3>DAILY MISSIONS</h3><span class="mission-left" id="missions-day-left"></span></div><div id="missions-day" class="mission-list"></div></div>
+          <div class="panel"><div class="panel-head"><h3>WEEKLY MISSIONS</h3><span class="mission-left" id="missions-week-left"></span></div><div id="missions-week" class="mission-list"></div></div>
+          <p class="dash-note">Missions change at 00:00 UTC. Coins arrive by themselves. Only confirmed results count.</p>
+        </div>
+        <div class="panel empty-page" id="missionEmpty"><svg><use href="#i-target"/></svg><strong>NOT OPEN YET</strong></div>
+      </section>
+      <section class="dash-view" data-view="clubs" hidden>
+        <div id="clubBody" hidden>
+          <p class="dash-note" id="clubMessage" aria-live="polite"></p>
+          <div id="clubMine"></div>
+          <form id="clubForm" class="panel club-form" novalidate hidden><h3>NEW CLUB</h3><div class="club-fields"><input id="clubName" maxlength="24" placeholder="Club name" aria-label="Club name" autocomplete="off"><input id="clubTagInput" maxlength="5" placeholder="TAG" aria-label="TAG" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><div class="club-colors" role="radiogroup" aria-label="Club colour"><label style="--c:#ff642f"><input type="radio" name="clubColor" value="0" aria-label="Orange" checked><i></i></label><label style="--c:#378add"><input type="radio" name="clubColor" value="1" aria-label="Blue"><i></i></label><label style="--c:#1d9e75"><input type="radio" name="clubColor" value="2" aria-label="Green"><i></i></label><label style="--c:#7f77dd"><input type="radio" name="clubColor" value="3" aria-label="Violet"><i></i></label><label style="--c:#d4537e"><input type="radio" name="clubColor" value="4" aria-label="Pink"><i></i></label><label style="--c:#e24b4a"><input type="radio" name="clubColor" value="5" aria-label="Red"><i></i></label><label style="--c:#ba7517"><input type="radio" name="clubColor" value="6" aria-label="Gold"><i></i></label><label style="--c:#5e6b7a"><input type="radio" name="clubColor" value="7" aria-label="Grey"><i></i></label></div><button class="btn btn-primary" type="submit">CREATE CLUB</button></form>
+          <div class="panel"><div class="panel-head"><h3>CLUB RANKING</h3></div><div id="clubList"></div></div>
+        </div>
+        <div class="panel empty-page" id="clubEmpty"><svg><use href="#i-club"/></svg><strong>NOT OPEN YET</strong></div>
+      </section>
       <section class="dash-view" data-view="shop" hidden>
         <div id="shopBody" hidden>
           <div class="shop-top"><div class="panel shop-stage" id="shopStage" aria-live="polite"></div>
@@ -385,10 +409,11 @@
       </section>
       <section class="dash-view" data-view="achievements" hidden><p class="award-count" id="awardCount"></p><div class="awards" id="awardList" hidden></div><div class="panel empty-page" id="awardEmpty"><svg><use href="#i-medal"/></svg><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
       <section class="dash-view" data-view="chat" hidden><div class="panel empty-page"><svg><use href="#i-chat"/></svg><strong>GLOBAL CHAT IS NOT CONNECTED</strong><p>Party chat and match chat are available in your party and match room.</p></div></section>
-      <section class="dash-view" data-view="settings" hidden><div class="panel push-panel" id="pushPanel"><div class="panel-head"><h3>NOTIFICATIONS ON THIS DEVICE</h3></div><p class="dash-note" id="pushMessage" aria-live="polite"></p><div class="social-actions"><button class="btn btn-primary" type="button" id="pushToggle" hidden>TURN ON</button><button class="btn btn-ghost" type="button" id="pushTest" hidden>SEND TEST</button></div></div><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><div class="language-buttons"><button type="button" class="btn btn-ghost" data-language="en">English</button><button type="button" class="btn btn-ghost" data-language="ru">Русский</button><button type="button" class="btn btn-ghost" data-language="tr">Türkçe</button></div><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
+      <section class="dash-view" data-view="settings" hidden><div class="panel" id="countryPanel" hidden><div class="panel-head"><h3>COUNTRY</h3></div><select id="countrySelect" aria-label="Country"></select><p class="dash-note">Your flag shows on your profile and in the rankings.</p><p class="dash-note" id="countryMessage" aria-live="polite"></p></div><div class="panel push-panel" id="pushPanel"><div class="panel-head"><h3>NOTIFICATIONS ON THIS DEVICE</h3></div><p class="dash-note" id="pushMessage" aria-live="polite"></p><div class="social-actions"><button class="btn btn-primary" type="button" id="pushToggle" hidden>TURN ON</button><button class="btn btn-ghost" type="button" id="pushTest" hidden>SEND TEST</button></div></div><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><div class="language-buttons"><button type="button" class="btn btn-ghost" data-language="en">English</button><button type="button" class="btn btn-ghost" data-language="ru">Русский</button><button type="button" class="btn btn-ghost" data-language="tr">Türkçe</button></div><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
       <section class="dash-view" data-view="admin" hidden>
         <div id="staffTools" hidden>
           <p class="dash-note" id="staffMessage" aria-live="polite"></p>
+          <div class="panel" id="seasonPanel" hidden><div class="panel-head"><h3>SEASONS</h3></div><div class="social-actions" id="seasonStart-row"><label class="season-days"><span>Days</span> <input id="seasonDays" type="number" min="7" max="180" value="60" inputmode="numeric"></label><button class="btn btn-primary" type="button" id="seasonStart">START SEASON</button><button class="btn btn-ghost" type="button" id="seasonEnd" hidden>END SEASON</button></div><p class="dash-note">Players with 10 games get the season frame of their level. ELO is not reset.</p><p class="dash-note" id="seasonMessage" aria-live="polite"></p></div>
           <div class="panel" id="betaPanel" hidden><div class="panel-head"><h3>BETA</h3><button class="btn btn-ghost social-small" type="button" id="endBeta">END BETA</button></div><p class="dash-note">Players who finish a game during the beta get the Beta Founder frame.</p></div>
           <div class="panel" id="discordPanel" hidden><div class="panel-head"><h3>DISCORD POSTS</h3><button class="btn btn-ghost social-small" type="button" id="testDiscord">SEND TEST</button></div><p class="dash-note">Searches, results, cups and ladder winners are posted to your Discord channel.</p><p class="dash-note" id="discordMessage" aria-live="polite"></p></div>
           <div class="panel"><div class="panel-head"><h3>MATCHES TO DECIDE</h3></div><div id="staffMatches"></div></div>
