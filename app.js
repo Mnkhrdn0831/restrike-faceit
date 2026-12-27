@@ -108,7 +108,7 @@
         if(sessionUserId!==user.id)return;
         if(error)throw error;
         if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
-        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
+        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);loadEffects().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
         const publicName=p.display_name||p.username||nick;
         $('#dashNickname').textContent=publicName.toUpperCase();
         $('#profileNickname').textContent=publicName;
@@ -754,7 +754,7 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
-    resetPlus();shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
+    resetPlus();effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
@@ -1065,7 +1065,7 @@
   }
   const FRAME_NAMES={crosshair:'Crosshair',frost:'Frost',inferno:'Inferno',thunder:'Thunder',comet:'Comet',void:'Void',phoenix:'Phoenix',dragon:'Dragon',champion:'Champion',founder:'Beta Founder'};
   const COIN='<svg class="coin" aria-hidden="true"><use href="#i-coin"/></svg>',coins=n=>Number(n).toLocaleString('en-US');
-  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',mission:'Mission',season:'Season reward'};
+  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',effect:'Profile effect',mission:'Mission',season:'Season reward'};
   async function loadShop(){
     if(!currentUser||!shopInstalled){renderShop();return 0;}
     const run=++shopRun,id=currentUser.id;shopAt=Date.now();const {data,error}=await supabaseClient.rpc('shop_state');if(run!==shopRun||sessionUserId!==id)return 0;
@@ -1077,13 +1077,15 @@
     const box=$('#shopGrid');if(!box)return;$('.dash-nav[data-dash-view="shop"]').hidden=!shopInstalled;$('#shopCard').hidden=!shop;$('#coinChip').hidden=!shop;$('#shopEmpty').hidden=Boolean(shop);$('#shopBody').hidden=!shop;
     $('#betaPanel').hidden=currentRole!=='server_leader'||!shop?.beta_open;if(!shop||!myProfile)return;
     $$('[data-coins]').forEach(x=>{x.textContent=coins(shop.coins);});
+    const fx=shopTab==='effects'&&Boolean(effects);$('#shopTabs').hidden=!effects;$$('[data-shop-tab]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.shopTab==='effects')===fx)));$('#framePanel').hidden=fx;$('#effectPanel').hidden=!fx;
+    if(fx)renderEffects();
     const f=shop.frames.find(x=>x.id===shopPick)||shop.frames[0],on=shop.equipped===f.id,short=f.price-shop.coins;
     const button=f.owned?`<button type="button" class="btn ${on?'btn-ghost':'btn-primary'} btn-large" data-frame-equip="${on?'':f.id}">${on?'TAKE OFF':'EQUIP'}</button>`
       :f.kind!=='shop'?'':short>0?`<div class="shop-need"><div class="bar"><i style="width:${Math.max(0,Math.round(shop.coins/f.price*100))}%"></i></div><p><span>COINS MISSING</span> <b>${coins(short)}</b></p></div>`
       :`<button type="button" class="btn btn-primary btn-large" data-frame-buy="${f.id}">${shopSure===f.id?'CONFIRM':'BUY'}</button>`;
-    setHtml('#shopStage',`<span class="avatar shop-big">${avatarInner(myProfile,true,f.id)}</span><h2>${escapeHtml(frameName(f.id))}</h2>${f.price?`<p class="shop-price">${COIN}<b>${coins(f.price)}</b></p>`:`<p class="dash-note">${f.kind==='champion'?'Only for cup winners.':f.kind==='season'?'Season reward: 10 games and the right level.':'Only for players of the beta.'}</p>`}${button}`);
+    if(!fx)setHtml('#shopStage',`<span class="avatar shop-big">${avatarInner(myProfile,true,f.id)}</span><h2>${escapeHtml(frameName(f.id))}</h2>${f.price?`<p class="shop-price">${COIN}<b>${coins(f.price)}</b></p>`:`<p class="dash-note">${f.kind==='champion'?'Only for cup winners.':f.kind==='season'?'Season reward: 10 games and the right level.':'Only for players of the beta.'}</p>`}${button}`);
     $$('#shopStage button').forEach(b=>{b.disabled=shopBusy;});
-    setHtml(box,shop.frames.map(x=>`<button type="button" class="shop-item ${x.owned?'is-owned':''}" data-frame-pick="${x.id}"><span class="avatar">${avatarInner(myProfile,false,x.id)}</span><strong>${escapeHtml(frameName(x.id))}</strong><small>${shop.equipped===x.id?'<b>EQUIPPED</b>':x.owned?'<b>OWNED</b>':x.kind==='shop'?`${COIN}${coins(x.price)}`:x.kind==='champion'?'CUP WINNERS':x.kind==='season'?'SEASON':'BETA PLAYERS'}</small></button>`).join(''));
+    if(!fx)setHtml(box,shop.frames.map(x=>`<button type="button" class="shop-item ${x.owned?'is-owned':''}" data-frame-pick="${x.id}"><span class="avatar">${avatarInner(myProfile,false,x.id)}</span><strong>${escapeHtml(frameName(x.id))}</strong><small>${shop.equipped===x.id?'<b>EQUIPPED</b>':x.owned?'<b>OWNED</b>':x.kind==='shop'?`${COIN}${coins(x.price)}`:x.kind==='champion'?'CUP WINNERS':x.kind==='season'?'SEASON':'BETA PLAYERS'}</small></button>`).join(''));
     $$('#shopGrid [data-frame-pick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.framePick===f.id)));
     setHtml('#coinHistory',shop.history.length?shop.history.map(x=>`<div class="mini-row"><span>${COIN_REASONS[x.reason]||''}</span>${x.key?`<em>${escapeHtml(x.reason==='buy'?FRAME_NAMES[x.key]||x.key:x.key)}</em>`:''}<strong class="${x.amount>0?'is-up':'is-down'}">${x.amount>0?'+':'−'}${coins(Math.abs(x.amount))}</strong></div>`).join(''):note('No coins yet. Finish a game to earn some.'));
   }
@@ -1093,13 +1095,75 @@
   }
   $('[data-view="shop"]')?.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
-    if(d.framePick){shopPick=d.framePick;shopSure=null;setSocialMessage('#shopMessage','');renderShop();if(innerWidth<900)$('#shopStage').scrollIntoView({block:'center',behavior:stillFrames.matches?'auto':'smooth'});}
+    if(d.framePick){shopPick=d.framePick;shopSure=null;setSocialMessage('#shopMessage','');renderShop();showStage();}
     else if(d.frameBuy){if(shopSure!==d.frameBuy){shopSure=d.frameBuy;renderShop();}else shopCall('buy_frame',{p_frame:d.frameBuy}).then(ok=>{if(ok)setSocialMessage('#shopMessage','Your new frame is on.');});}
     else if('frameEquip' in d)shopCall('equip_frame',{p_frame:d.frameEquip||null});
   });
   $('#endBeta')?.addEventListener('click',async()=>{if(!confirm('End the beta? New players will not get the Beta Founder frame. This cannot be undone here.'))return;const {error}=await supabaseClient.rpc('end_beta');if(error)alert(error.message);await loadShop();});
   // Other players change frames too, and coins arrive after staff decisions.
   setInterval(()=>{if(currentUser&&!document.hidden&&shopInstalled){loadWorn().catch(console.error);if(Date.now()-shopAt>55000)loadShop().catch(console.error);}},60000);
+  // ---------- Profile effects (effects.sql + effects.js): an animation over the whole profile card ----------
+  let effects=null,effectsInstalled=true,effectPick='wolf',effectSure=null,shopTab='frames',effectRun=0;
+  const EFFECT_NAMES={smoke:'Smoke Lock',shattered:'Shattered',storm:'Thunderstorm',breach:'System Breach',slash:'Neon Slash',wolf:'Steppe Wolf',abyss:'The Abyss',dragonfire:'Dragonfire',champion:'Champion',sakura:'Sakura',frozen:'Frozen',inferno:'Firestorm',ocean:'Deep Blue',magma:'Magma',fireworks:'Fireworks',aurora:'Northern Lights',gold:'Liquid Gold',hyperspace:'Hyperspace',airstrike:'Airstrike',galaxy:'Galaxy',blackhole:'Black Hole'};
+  const effectTags=new Set(),effectSeen=new Set();let effectLoop=0,effectLast=0,effectScale=1,effectCost=0,effectGap=0,effectPrev=0;
+  const effectWatch='IntersectionObserver' in window?new IntersectionObserver(list=>list.forEach(e=>{const x=e.target;if(e.isIntersecting){if(!effectSeen.has(x))x.start=performance.now();effectSeen.add(x);}else effectSeen.delete(x);startEffects();}),{threshold:.15}):null;
+  // f: which effect. mode "still": one picture, "loop": plays again and again, otherwise it plays now and then.
+  function setEffect(tag){
+    const id=tag.getAttribute('f')||'',ok=Boolean(window.RSEffects?.has(id));tag.effect=ok?id:'';tag.parentElement?.classList.toggle('has-effect',ok&&tag.getAttribute('mode')!=='still');
+    if(!ok){tag.replaceChildren();effectWatch?.unobserve(tag);effectSeen.delete(tag);return;}
+    if(!tag.firstChild)tag.append(document.createElement('canvas'));tag.start=performance.now();tag.done=false;
+    if(effectWatch){effectWatch.unobserve(tag);effectWatch.observe(tag);}else effectSeen.add(tag);startEffects();
+  }
+  if(!customElements.get('rs-effect'))customElements.define('rs-effect',class extends HTMLElement{
+    static get observedAttributes(){return ['f'];}
+    connectedCallback(){effectTags.add(this);setEffect(this);}
+    attributeChangedCallback(){if(this.isConnected)setEffect(this);}
+    disconnectedCallback(){effectTags.delete(this);effectSeen.delete(this);effectWatch?.unobserve(this);}
+  });
+  function paintEffect(tag,now){
+    const c=tag.firstChild,W=tag.clientWidth,H=tag.clientHeight;if(!c||W<20||H<20)return;
+    const still=tag.getAttribute('mode')==='still',loop=tag.getAttribute('mode')==='loop';if(still&&tag.done)return;
+    if(!RSEffects.ready(tag.effect)){tag.start=now;return;} // the picture is still on its way
+    const k=still?Math.min(2,devicePixelRatio||1):Math.min(1.5,devicePixelRatio||1,Math.sqrt(620000/(W*H)))*effectScale,w=Math.round(W*k),h=Math.round(H*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+    const a=tag.parentElement.querySelector('.avatar')?.getBoundingClientRect(),b=tag.getBoundingClientRect(),fx=a?a.left+a.width/2-b.left:W/2,fy=a?a.top+a.height/2-b.top:H*.42;
+    const t=still||stillFrames.matches?RSEffects.still[tag.effect]:Math.max(0,(now-tag.start)/1000);
+    if(!still&&stillFrames.matches&&!loop){c.width=c.width;return;}
+    RSEffects.draw(c.getContext('2d'),tag.effect,t,W,H,fx,fy,loop||still);if(still)tag.done=true;
+  }
+  function startEffects(){
+    if(effectLoop||!effectSeen.size)return;
+    const step=now=>{
+      if(![...effectSeen].some(x=>!(x.getAttribute('mode')==='still'&&x.done))){effectLoop=0;return;}effectLoop=requestAnimationFrame(step);const gap=now-effectPrev;effectPrev=now;if(gap<400)effectGap=effectGap*.94+gap*.06;if(now-effectLast<(innerWidth<800?31:22))return;effectLast=now;
+      const s=performance.now();effectSeen.forEach(x=>paintEffect(x,now));effectCost=effectCost*.9+(performance.now()-s)*.1;
+      if((effectCost>17||effectGap>44)&&effectScale>.45){effectScale=Math.max(.45,effectScale-.15);effectCost=8;effectGap=16;RSEffects.quality(effectScale);} // slower phones get a softer picture instead of a slow one
+    };effectLoop=requestAnimationFrame(step);
+  }
+  async function loadEffects(){
+    if(!currentUser||!effectsInstalled)return;const run=++effectRun,id=currentUser.id,{data,error}=await supabaseClient.rpc('effect_state');if(run!==effectRun||sessionUserId!==id)return;
+    if(error&&!votesMissing(error)){console.error('Effects:',error);return;}
+    if(error||!Array.isArray(data?.effects)){effectsInstalled=false;effects=null;shopTab='frames';}else effects=data;
+    const mine=$('#myEffect'),on=effects?.equipped||'';if(mine&&(mine.getAttribute('f')||'')!==on)mine.setAttribute('f',on);renderShop();
+  }
+  // Effect of another player's profile
+  async function showEffect(id,run){if(!effectsInstalled)return;const {data,error}=await supabaseClient.rpc('worn_effect',{p_user:id});if(run!==playerRun||error||typeof data!=='string')return;$('#playerPage .profile-hero rs-effect')?.setAttribute('f',data);}
+  function renderEffects(){
+    const e=effects.effects.find(x=>x.id===effectPick)||effects.effects[0],on=effects.equipped===e.id,short=e.price-shop.coins;
+    const button=e.owned?`<button type="button" class="btn ${on?'btn-ghost':'btn-primary'} btn-large" data-effect-equip="${on?'':e.id}">${on?'TAKE OFF':'EQUIP'}</button>`
+      :e.kind!=='shop'?'':short>0?`<div class="shop-need"><div class="bar"><i style="width:${Math.max(0,Math.round(shop.coins/e.price*100))}%"></i></div><p><span>COINS MISSING</span> <b>${coins(short)}</b></p></div>`
+      :`<button type="button" class="btn btn-primary btn-large" data-effect-buy="${e.id}">${effectSure===e.id?'CONFIRM':'BUY'}</button>`;
+    setHtml('#shopStage',`<div class="effect-card"><span class="avatar">${avatarInner(myProfile,true)}</span><strong class="user-text">${escapeHtml(playerLabel(myProfile))}</strong><span class="effect-elo">${levelBadge(myProfile.elo)} ${Number(myProfile.elo||0).toLocaleString('en-US')} ELO</span><rs-effect f="${e.id}" mode="loop"></rs-effect></div><h2>${EFFECT_NAMES[e.id]||escapeHtml(e.id)}</h2>${e.price?`<p class="shop-price">${COIN}<b>${coins(e.price)}</b></p>`:'<p class="dash-note">Only for cup winners.</p>'}${button}`);
+    setHtml('#effectGrid',effects.effects.map(x=>`<button type="button" class="shop-item effect-item ${x.owned?'is-owned':''}" data-effect-pick="${x.id}"><span class="effect-thumb"><rs-effect f="${x.id}" mode="still"></rs-effect></span><strong>${EFFECT_NAMES[x.id]||escapeHtml(x.id)}</strong><small>${effects.equipped===x.id?'<b>EQUIPPED</b>':x.owned?'<b>OWNED</b>':x.kind==='shop'?`${COIN}${coins(x.price)}`:'CUP WINNERS'}</small></button>`).join(''));
+    $$('#effectGrid [data-effect-pick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.effectPick===e.id)));
+  }
+  $('[data-view="shop"]')?.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+    if(d.shopTab){shopTab=d.shopTab;shopSure=effectSure=null;setSocialMessage('#shopMessage','');renderShop();}
+    else if(d.effectPick){effectPick=d.effectPick;effectSure=null;setSocialMessage('#shopMessage','');renderShop();showStage();}
+    else if(d.effectBuy){if(effectSure!==d.effectBuy){effectSure=d.effectBuy;renderShop();}else effectCall('buy_effect',{p_effect:d.effectBuy}).then(ok=>{if(ok)setSocialMessage('#shopMessage','Your new effect is on. Open your profile to see it.');});}
+    else if('effectEquip' in d)effectCall('equip_effect',{p_effect:d.effectEquip||null});
+  });
+  function showStage(){$('#shopStage').scrollIntoView({block:innerWidth<900?'center':'nearest',behavior:stillFrames.matches?'auto':'smooth'});}
+  async function effectCall(name,args){effectSure=null;const ok=await shopCall(name,args);await loadEffects();return ok;}
   // ---------- Season file (season.sql): match pages, scouting, missions, clubs, seasons, countries ----------
   let seasonInstalled=true,clubTags={},openGameId=null,gameRun=0;
   const plusInstalled=()=>Boolean(currentUser)&&seasonInstalled;
@@ -1299,7 +1363,8 @@
       const [medals,cover,duelElo,profiles,role,s]=await Promise.all([loadMedals(id),loadCover(id),loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero">${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${cardBadges(s.card)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${flag(p.country)?`<span class="tag user-text">${flag(p.country)} ${escapeHtml(countryName(p.country))}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero"><rs-effect f=""></rs-effect>${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${cardBadges(s.card)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${flag(p.country)?`<span class="tag user-text">${flag(p.country)} ${escapeHtml(countryName(p.country))}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div><div class="stat-strip">${statsHtml(s)}</div><div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      showEffect(id,run).catch(console.error);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
   const searchInput=$('#globalSearchInput'),searchBox=$('#globalSearchResults');
@@ -1997,7 +2062,7 @@
     if(name==='settings'){setSocialMessage('#countryMessage','');countryOptions();}
     if(name==='ranking'){loadCountries().catch(log);loadSeason().catch(log);}
     if(name==='admin')loadSeason().catch(log);
-    if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);}
+    if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);loadEffects().catch(log);}
     if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
     if(name==='admin')$('#discordPanel').hidden=currentRole!=='server_leader'||!communityInstalled;
     if(name==='party')loadParty().catch(log);
@@ -2919,6 +2984,15 @@
     ["This player is already in a club.", "Этот игрок уже в клубе.", "Bu oyuncu zaten bir kulüpte."],
     ["A club can have 20 members.", "В клубе может быть 20 участников.", "Bir kulüpte 20 üye olabilir."],
     ["You can ask 5 clubs at the same time.", "Можно подать 5 заявок одновременно.", "Aynı anda 5 kulübe istek gönderebilirsin."],
+    ["FRAMES", "РАМКИ", "ÇERÇEVELER"],
+    ["PROFILE EFFECTS", "ЭФФЕКТЫ ПРОФИЛЯ", "PROFİL EFEKTLERİ"],
+    ["EFFECTS", "ЭФФЕКТЫ", "EFEKTLER"],
+    ["Profile effect", "Эффект профиля", "Profil efekti"],
+    ["An effect plays over your whole profile when somebody opens it.", "Эффект проигрывается поверх всего профиля, когда его открывают.", "Biri profilini açtığında efekt tüm profilin üzerinde oynar."],
+    ["Your new effect is on. Open your profile to see it.", "Новый эффект включён. Откройте профиль, чтобы увидеть его.", "Yeni efektin açık. Görmek için profilini aç."],
+    ["This effect is not for sale.", "Этот эффект не продаётся.", "Bu efekt satılık değil."],
+    ["You already have this effect.", "У вас уже есть этот эффект.", "Bu efekt zaten sende var."],
+    ["You do not have this effect.", "У вас нет этого эффекта.", "Bu efekt sende yok."],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]

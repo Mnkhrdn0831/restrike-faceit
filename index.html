@@ -348,6 +348,7 @@
 
       <section class="dash-view" data-view="profile" hidden>
         <div class="panel profile-hero">
+          <rs-effect id="myEffect" f=""></rs-effect>
           <div id="profileCover"></div>
           <div class="avatar avatar-xl" id="profileAvatar">R</div>
           <div class="profile-identity">
@@ -398,11 +399,13 @@
       </section>
       <section class="dash-view" data-view="shop" hidden>
         <div id="shopBody" hidden>
+          <div class="mode-switch rank-switch" id="shopTabs" role="group" hidden><button type="button" data-shop-tab="frames" aria-pressed="true">FRAMES</button><button type="button" data-shop-tab="effects" aria-pressed="false">EFFECTS</button></div>
           <div class="shop-top"><div class="panel shop-stage" id="shopStage" aria-live="polite"></div>
             <div class="shop-side"><div class="panel shop-balance"><span>YOUR COINS</span><strong><svg class="coin"><use href="#i-coin"/></svg><b data-coins>0</b></strong></div>
               <div class="panel shop-earn"><div class="panel-head"><h3>HOW TO EARN COINS</h3></div><div class="mini-row"><span>5v5 win</span><strong>+50</strong></div><div class="mini-row"><span>5v5 loss</span><strong>+20</strong></div><div class="mini-row"><span>1v1 win</span><strong>+20</strong></div><div class="mini-row"><span>1v1 loss</span><strong>+8</strong></div><div class="mini-row"><span>First win of the day</span><strong>+30</strong></div><div class="mini-row"><span>Achievement</span><strong>+50</strong></div><div class="mini-row"><span>Weekly ladder: 1st, 2nd, 3rd</span><strong>+300 / 200 / 100</strong></div><div class="mini-row"><span>Cup win</span><strong>+500</strong></div><p class="dash-note">Only confirmed results count. In 1v1, the first 3 rated games a day against the same player give coins.</p></div></div></div>
           <p class="dash-note" id="shopMessage" aria-live="polite"></p>
-          <div class="panel"><div class="panel-head"><h3>AVATAR FRAMES</h3></div><div class="shop-grid" id="shopGrid"></div></div>
+          <div class="panel" id="framePanel"><div class="panel-head"><h3>AVATAR FRAMES</h3></div><div class="shop-grid" id="shopGrid"></div></div>
+          <div class="panel" id="effectPanel" hidden><div class="panel-head"><h3>PROFILE EFFECTS</h3></div><p class="dash-note">An effect plays over your whole profile when somebody opens it.</p><div class="shop-grid" id="effectGrid"></div></div>
           <div class="panel"><div class="panel-head"><h3>COIN HISTORY</h3></div><div id="coinHistory"></div></div>
         </div>
         <div class="panel empty-page" id="shopEmpty"><svg><use href="#i-shop"/></svg><strong>NOT OPEN YET</strong><p>The shop opens soon.</p></div>
@@ -517,6 +520,7 @@
   <!-- Load Supabase before app.js. Keep this order. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="frames.js"></script>
+  <script src="effects.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
