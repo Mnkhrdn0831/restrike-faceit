@@ -357,12 +357,14 @@
             <h2 class="user-text" id="profileNickname">PLAYER</h2>
             <p class="profile-handle user-text" id="profileHandle"></p>
             <div class="badge-row"><span id="profileMedals"></span><span id="profileCard"></span><span id="profileCountry"></span><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
+            <button class="btn btn-primary social-small" type="button" id="openCard">SHARE PROFILE</button>
           </div>
           <div class="profile-elo" id="profileElo"></div>
         </div>
+        <div id="profileModes"></div>
         <div class="stat-strip" id="profileStats"></div>
         <div class="overview-columns">
-          <div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3><button class="link-button" type="button" data-go-view="matches">VIEW ALL</button></div><div id="profileMatches" class="match-list"></div></div>
+          <div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3><button class="link-button" type="button" id="profileAllMatches" data-go-view="matches">VIEW ALL</button></div><div id="profileMatches" class="match-list"></div></div>
           <div class="overview-side">
             <div class="panel"><div class="panel-head"><h3>ELO TREND</h3></div><div id="eloTrend"></div></div>
             <div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div><div id="profileMaps"></div></div>
@@ -448,6 +450,8 @@
       <button type="button" data-go-view="profile"><svg><use href="#i-user"/></svg><span>Profile</span></button>
     </nav>
   </main>
+
+  <dialog class="card-dialog" id="cardDialog" aria-labelledby="cardTitle"><div class="panel-head"><h3 id="cardTitle">YOUR CARD</h3><button class="btn btn-ghost social-small" type="button" id="cardClose" aria-label="Close">×</button></div><img id="cardPicture" alt="Profile card" hidden><p class="dash-note" id="cardMessage" aria-live="polite"></p><div class="social-actions"><button class="btn btn-primary" type="button" id="cardShare" hidden>SHARE</button><a class="btn btn-ghost" id="cardSave" hidden>SAVE IMAGE</a><button class="btn btn-ghost" type="button" id="cardLink">COPY INVITE LINK</button></div></dialog>
 
   <footer>
     <span class="brand-name">RS-FACEIT</span>
