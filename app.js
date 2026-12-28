@@ -123,10 +123,24 @@
       resetMyData();loadPublicLeaderboard();
     }
       }
+  // The light behind the chosen tab slides to its new place.
+  function moveTab(name){
+    const bar=$('.tabbar'),tabs=$$('.tabbar [data-go-view]'),at=tabs.findIndex(b=>b.dataset.goView===name);
+    tabs.forEach((b,i)=>{b.classList.toggle('active',i===at);if(i===at)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+    if(!bar)return;bar.dataset.tab=at<0?'none':tabs[at].classList.contains('tab-play')?'play':'side';if(at>=0)bar.style.setProperty('--tab',String(at));
+  }
+  // Phone: a glass bar over the menu while a search is running and its own page is not open.
+  function renderSearchPill(){
+    const box=$('#searchPill');if(!box)return;const view=document.body.dataset.current,five=Boolean(currentUser&&queueCard?.dataset.state==='searching'&&queueSearchStartedAt),one=Boolean(currentUser&&!five&&duel?.since&&!duelActive()),on=(five&&view!=='play'&&view!=='party')||(one&&view!=='duel');
+    box.hidden=!on;document.body.classList.toggle('has-search-pill',on);if(!on)return;box.dataset.kind=one?'1v1':'5v5';
+    const sec=Math.max(0,Math.floor((Date.now()-duel?.since)/1000));$('#searchPillTime').textContent=five?queueElapsed():`${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+    const kind=one?'1V1 DUEL':'RANKED 5V5',k=$('#searchPillKind');if(k.dataset.source!==kind){k.dataset.source=kind;k.textContent=kind;}
+    $('#searchPillStop').hidden=five&&(isPartyMember()||!$('#cancelQueueButton')||$('#cancelQueueButton').hidden);
+  }
   function showView(name){
     $$('.dash-view').forEach(v=>v.hidden=v.dataset.view!==name);document.body.dataset.current=name;
     $$('.dash-nav').forEach(b=>b.classList.toggle('active',b.dataset.dashView===name));
-    $$('.tabbar [data-go-view]').forEach(b=>b.classList.toggle('active',b.dataset.goView===name));
+    moveTab(name);renderSearchPill();
     const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',shop:'SHOP',missions:'MISSIONS',clubs:'CLUBS',game:'MATCH',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
     window.scrollTo(0,0);
@@ -528,12 +542,29 @@
     tellPlayer(id);tellParty();await loadParty().catch(console.error);
   });
   const PARTY_SQL_MISSING='Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.';
+  const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(_error){/* storage is optional */}return null;};
   // Sound and tab title when a match is found, for players looking at another tab.
   let audio=null;const pageTitleText=document.title;
   document.addEventListener('pointerdown',()=>{try{if(!audio&&window.AudioContext)audio=new AudioContext();if(audio?.state==='suspended')audio.resume();}catch(_error){/* sound is optional */}});
+  // Short sounds, made on the spot. They can be switched off in the settings.
+  let soundOn=store('rs-sound')!=='off';
+  function play(kind){
+    try{
+      if(!soundOn||audio?.state!=='running')return;const t0=audio.currentTime+.01,out=audio.createGain();out.gain.value=.8;out.connect(audio.destination);
+      const tone=(f,at,len,vol=.2,type='sine',to=f)=>{const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,t0+at);if(to!==f)o.frequency.exponentialRampToValueAtTime(to,t0+at+len);g.gain.setValueAtTime(.0001,t0+at);g.gain.exponentialRampToValueAtTime(vol,t0+at+.015);g.gain.exponentialRampToValueAtTime(.0001,t0+at+len);o.connect(g).connect(out);o.start(t0+at);o.stop(t0+at+len+.02);};
+      const noise=(at,len,vol,freq,rise=false)=>{const n=Math.round(audio.sampleRate*len),b=audio.createBuffer(1,n,audio.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(rise?(i/n)**2:(1-i/n)**3);const x=audio.createBufferSource(),q=audio.createBiquadFilter(),g=audio.createGain();x.buffer=b;q.type='lowpass';q.frequency.value=freq;g.gain.value=vol;x.connect(q).connect(g).connect(out);x.start(t0+at);};
+      if(kind==='found')[660,880,1175].forEach((f,i)=>tone(f,i*.22,.2,.25));
+      else if(kind==='vs'){noise(0,.42,.3,2400,true);tone(150,.42,.7,.5,'sine',38);noise(.42,.5,.55,1500);tone(740,.44,.5,.07,'square',370);}
+      else if(kind==='win')[523,659,784,1047].forEach((f,i)=>{tone(f,i*.11,i===3?.9:.25,.16,'triangle');tone(f*2,i*.11,.2,.04);});
+      else if(kind==='lose')[392,330,262].forEach((f,i)=>tone(f,i*.17,.4,.13,'triangle'));
+      else if(kind==='level'){noise(0,.5,.22,3200,true);tone(110,.5,.8,.45,'sine',45);[523,784,1047,1319,1568].forEach((f,i)=>tone(f,.5+i*.08,1-i*.08,.12,'triangle'));}
+    }catch(_error){/* sound is optional */}
+  }
+  function renderSound(){const b=$('#soundToggle');if(b){const t=soundOn?'TURN OFF':'TURN ON';if(b.dataset.source!==t){b.dataset.source=t;b.textContent=t;}b.classList.toggle('btn-primary',!soundOn);b.classList.toggle('btn-ghost',soundOn);$('#soundTest').hidden=!soundOn;}}
+  $('#soundToggle')?.addEventListener('click',()=>{soundOn=!soundOn;store('rs-sound',soundOn?'on':'off');renderSound();if(soundOn)setTimeout(()=>play('win'),60);});$('#soundTest')?.addEventListener('click',()=>play('level'));renderSound();
   function announceMatch(again=false){
     if(!again){lastBeep=Date.now();try{if(!pushOn&&document.visibilityState!=='visible'&&window.Notification?.permission==='granted'){const n=new Notification('RS-FACEIT',{body:'MATCH FOUND',tag:'match'});n.onclick=()=>{window.focus();n.close();};}}catch(_error){/* notifications are optional */}}
-    try{if(audio?.state==='running')[0,.22,.44].forEach((t,i)=>{const o=audio.createOscillator(),g=audio.createGain(),at=audio.currentTime+t;o.frequency.value=[660,880,1175][i];g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.25,at+.02);g.gain.exponentialRampToValueAtTime(.0001,at+.2);o.connect(g).connect(audio.destination);o.start(at);o.stop(at+.22);});}catch(_error){/* sound is optional */}
+    play('found');
     if(document.visibilityState!=='visible')document.title='● MATCH FOUND';
   }
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.title.startsWith('●'))document.title=pageTitleText;});
@@ -627,7 +658,7 @@
   function renderOnline(){
     $$('.name-link[data-open-player]').forEach(b=>b.classList.toggle('is-online',onlineIds.has(b.dataset.openPlayer)));
     const others=onlineProfiles.filter(p=>p.id!==currentUser?.id);
-    $$('[data-online-count]').forEach(x=>{x.textContent=String(onlineIds.size);x.closest('[data-online-chip]')?.toggleAttribute('hidden',!onlineReady||!onlineIds.size);});
+    renderLive();$$('[data-online-count]').forEach(x=>{x.textContent=String(onlineIds.size);x.closest('[data-online-chip]')?.toggleAttribute('hidden',!onlineReady||!onlineIds.size);});
     setHtml('#onlinePlayers',!onlineReady&&!onlineIds.size?note('Online status is connecting…'):others.length?others.slice(0,30).map(p=>`<div class="mini-row"><span class="avatar avatar-s">${avatarInner(p)}</span>${nameLink(p)}${levelBadge(p.elo)}<button class="btn btn-ghost social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE</button></div>`).join(''):note('No other players are online right now.'));
   }
   // Backup check in case the instant signal is missed.
@@ -817,7 +848,7 @@
     resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
-    closeCard();profileMode=myTrend='';myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
+    closeCard();closeVs();clearTimeout(levelTimer);if($('#levelWindow'))$('#levelWindow').hidden=true;live=null;liveInstalled=true;homeChosen=false;homeMode='5v5';vsRoom=null;$('#homeEffect')?.setAttribute('f','');['#homeTop','#homeAvatar'].forEach(x=>setHtml(x,''));profileMode=myTrend='';myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
     ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
     ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages','#partyInvitesList','#sentInvitesList','#partyInviteResults','#onlinePlayers'].forEach(id=>setHtml(id,''));
   }
@@ -833,7 +864,7 @@
     renderFriendsLeaderboard();renderHome();
   }
   // ---------- Phone home page: 5v5 and 1v1 cards, last 5 results, match cards ----------
-  let homeMode='5v5',myStats=null,myTrend='',profileMode='';
+  let homeMode='5v5',homeChosen=false,live=null,liveInstalled=true,myStats=null,myTrend='',profileMode='';
   function streakOf(results){let n=0;for(const r of results){if(r!==results[0])break;n++;}return results.length?{won:results[0],n}:null;}
   function gameCard({won,map,title,when,change,score,attrs}){
     const m=mapInfo(map);
@@ -841,13 +872,14 @@
   }
   const duelCard=h=>gameCard({won:h.won,map:h.map_name,title:`<span class="user-text">${duelName(h.opponent)}</span>`,when:new Date(h.completed_at).toLocaleDateString(document.documentElement.lang||'en',{day:'numeric',month:'short'}),change:h.elo_change?(h.won?h.elo_change:-h.elo_change):0,attrs:plusInstalled()?`data-open-game="${escapeHtml(h.id)}"`:`data-open-player="${escapeHtml(h.opponent)}"`});
   function renderHome(){
-    renderProfileStats();if(!myProfile||!$('#homeHero'))return;
+    renderProfileStats();if(!myProfile||!$('#homeHero'))return;if(!homeChosen&&myStats)homeMode=!myStats.total&&duelGames(duel?.me)?'1v1':'5v5';
     const one=homeMode==='1v1',r=duel?.me,elo=one?Number(r?.elo??1000):Number(myProfile.elo||0),l=levelInfo(elo),day=t=>new Date(t).toLocaleDateString(document.documentElement.lang||'en',{day:'numeric',month:'short'});
     const duels=duel?.history||[],games=(myStats?.list||[]).filter(x=>x.result==='win'||x.result==='loss');
     const results=one?duels.map(h=>h.won):games.map(x=>x.result==='win'),last=results.slice(0,5),streak=streakOf(results);
     const total=one?(r?r.wins+r.losses:null):myStats?.total,rate=one?(r&&r.wins+r.losses?Math.round(r.wins/(r.wins+r.losses)*100):null):myStats?.winRate;
     const cell=(k,v,c='')=>`<div><span>${k}</span><strong class="${c}">${v??'—'}</strong></div>`;
-    setHtml('#homeHero',`<div class="home-hero">${mapImage(mapInfo(myCover)||MAPS[one?0:1])}<div class="home-id"><span class="level-ring" style="--p:${l.progress}">${levelBadge(elo)}</span><div><span class="home-name user-text">${escapeHtml(playerLabel(myProfile))}</span><strong>${elo.toLocaleString('en-US')}</strong><small>${l.next===null?'Highest level reached':`${l.next} ELO to level ${l.level+1}`}</small></div></div>`
+    renderHomeTop(elo,l);
+    setHtml('#homeHero',`<div class="home-hero">`
       +`<div class="form-row"><span>LAST 5</span><div>${Array.from({length:5},(_,i)=>`<i class="${last[i]===undefined?'':last[i]?'is-win':'is-loss'}">${last[i]===undefined?'':last[i]?'W':'L'}</i>`).join('')}</div></div>`
       +`<div class="home-stats">${cell('MATCHES',total)}${cell('WIN RATE',rate==null?null:rate+'%')}${cell('STREAK',streak?`${streak.n}${streak.won?'W':'L'}`:null,streak?(streak.won?'is-up':'is-down'):'')}</div>`
       +`<button class="btn btn-primary btn-large" type="button" data-home-go="${one?'duel':'play'}">${one?'PLAY 1V1':'PLAY 5V5'}</button></div>`);
@@ -855,16 +887,37 @@
       :(myStats?.list?.length?myStats.list.slice(0,8).map(x=>{const m=x.match,mine=Number(x.team_number)===1;return gameCard({won:x.result==='win'?true:x.result==='loss'?false:null,map:m.map_name,title:isFinished(m)?'5V5':m.status==='live'?'LIVE':'PENDING',when:day(m.completed_at||m.created_at),change:x.elo_before!=null&&x.elo_after!=null?x.elo_after-x.elo_before:null,score:m.team1_score!=null&&m.team2_score!=null?(mine?`${m.team1_score} : ${m.team2_score}`:`${m.team2_score} : ${m.team1_score}`):'',attrs:`data-open-match="${escapeHtml(m.id)}"`});}).join(''):note('No finished matches yet.')));
     $$('[data-home-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.homeMode===homeMode)));
   }
-  $('#mobileHome')?.addEventListener('click',e=>{
+  // The picture at the top, live numbers, the first ten games and the three ways to play
+  function renderHomeTop(elo,l){
+    const color=LEVEL_COLORS[l.level-1];document.documentElement.style.setProperty('--lv',color);const m=mapInfo(myCover)||MAPS[1],fx=effects?.equipped||'',e=$('#homeEffect');
+    setHtml('#homeCoverImage',fx?'':mapImage(m));$('#homeCover').classList.toggle('has-fx',Boolean(fx));if((e.getAttribute('f')||'')!==fx)e.setAttribute('f',fx);
+    setHtml('#homeAvatar',avatarInner(myProfile,true));
+    setHtml('#homeTop',`<div class="home-who"><strong class="user-text">${escapeHtml(playerLabel(myProfile))}</strong><small>${flag(myProfile.country)?`<span class="user-text">${flag(myProfile.country)}</span> `:''}<span>${l.next===null?'Highest level reached':`${l.next} ELO to level ${l.level+1}`}</span></small></div><div class="home-rank"><b>${elo.toLocaleString('en-US')}</b><small>${homeMode==='1v1'?'1V1 ELO':'ELO'}</small></div><span class="level-ring" style="--p:${l.progress}">${levelBadge(elo)}</span>`);
+    const n=myStats?totalGames():10,cal=$('#calibration');cal.hidden=n>=10;if(n<10){setHtml('#calibrationBar',Array.from({length:10},(_,i)=>`<i class="${i<n?'is-on':''}"></i>`).join(''));$('#calibrationCount').textContent=`${n}/10`;}
+    renderLive();checkLevels();
+  }
+  function renderLive(){
+    if(!$('#liveStrip'))return;const cells=[[onlineReady&&onlineIds.size>1?onlineIds.size:0,'online'],[live?live.search5+live.search1:0,'searching'],[live?live.live5+live.live1:0,'live'],[live?live.today:0,'today']].filter(([n])=>n>0);
+    setHtml('#liveStrip',cells.map(([n,k])=>`<div class="live-${k}"><b>${Number(n).toLocaleString('en-US')}</b><span>${k}</span></div>`).join(''));if(!cells.length)setHtml('#liveStrip','<p>Be the first to play today</p>');$('#liveStrip').hidden=!cells.length&&!live;
+    const line=(id,n,none)=>setHtml(id,n>0?`<i></i><b>${n}</b> <span>searching now</span>`:`<span>${none}</span>`);line('#modeFive',live?.search5||0,'Ten players, one winner');line('#modeOne',live?.search1||0,'You against one rival');
+    const c=live?.cups||0;setHtml('#modeCup',c?`<i></i><b>${c}</b> <span>open now</span>`:'<span>Win the bracket</span>');
+  }
+  async function loadLive(){
+    if(!currentUser||!liveInstalled)return;const id=currentUser.id,{data,error}=await supabaseClient.rpc('live_counts');if(sessionUserId!==id)return;
+    if(error){if(votesMissing(error))liveInstalled=false;return;}live=data&&typeof data==='object'?Object.fromEntries(['search5','search1','live5','live1','today','cups'].map(k=>[k,Math.max(0,Number(data[k])||0)])):null;renderLive();
+  }
+  setInterval(()=>{if(!document.hidden&&document.body.dataset.current==='overview')loadLive().catch(console.error);},15000);
+  $('#modeCards')?.addEventListener('click',e=>{const b=e.target.closest('[data-mode-go]');if(b)goView(b.dataset.modeGo);});
+  const markScroll=()=>document.body.classList.toggle('is-scrolled',scrollY>24);addEventListener('scroll',markScroll,{passive:true});markScroll();
+  $('[data-view="overview"]')?.addEventListener('click',e=>{
     const mode=e.target.closest('[data-home-mode]'),go=e.target.closest('[data-home-go]');
-    if(mode){homeMode=mode.dataset.homeMode;renderHome();}
+    if(mode){homeMode=mode.dataset.homeMode;homeChosen=true;renderHome();}
     else if(go)goView(go.dataset.homeGo);
     else if(e.target.closest('#homeAll'))goView(homeMode==='1v1'?'duel':'matches');
   });
   document.addEventListener('click',e=>{const b=e.target.closest('[data-language]');if(b){const x=$('#languageSelect');x.value=b.dataset.language;x.dispatchEvent(new Event('change',{bubbles:true}));renderHome();}});
   // Add to Home Screen
   let installEvent=null;
-  const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(_error){/* storage is optional */}return null;};
   const isApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   function renderInstall(){
     const card=$('#installCard');if(!card)return;const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -1203,7 +1256,7 @@
     if(!currentUser||!effectsInstalled)return;const run=++effectRun,id=currentUser.id,{data,error}=await supabaseClient.rpc('effect_state');if(run!==effectRun||sessionUserId!==id)return;
     if(error&&!votesMissing(error)){console.error('Effects:',error);return;}
     if(error||!Array.isArray(data?.effects)){effectsInstalled=false;effects=null;shopTab='frames';}else effects=data;
-    const mine=$('#myEffect'),on=effects?.equipped||'';if(mine&&(mine.getAttribute('f')||'')!==on)mine.setAttribute('f',on);renderShop();
+    const mine=$('#myEffect'),on=effects?.equipped||'';if(mine&&(mine.getAttribute('f')||'')!==on)mine.setAttribute('f',on);renderShop();renderHome();
   }
   // Effect of another player's profile
   async function showEffect(id,run){if(!effectsInstalled)return;const {data,error}=await supabaseClient.rpc('worn_effect',{p_user:id});if(run!==playerRun||error||typeof data!=='string')return;$('#playerPage .profile-hero rs-effect')?.setAttribute('f',data);}
@@ -1596,15 +1649,52 @@
     const again=$('#outcomeRematch');again.hidden=!rival;if(rival)again.dataset.challenge=rival;else delete again.dataset.challenge;
     const paint=value=>{$('#outcomeNumber').textContent=Math.round(value).toLocaleString('en-US');setHtml('#outcomeBadge',levelBadge(value));$('#outcomeBar').style.width=`${levelInfo(value).progress}%`;};
     const finish=()=>{paint(to);if(rated&&a.level!==b.level)up.hidden=false;};
-    box.hidden=false;$('#outcomeClose').focus({preventScroll:true});
+    box.hidden=false;play(won?'win':'lose');$('#outcomeClose').focus({preventScroll:true});
     if(!rated||matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
     paint(from);const start=performance.now()+650;
     const step=now=>{if(run!==outcomeRun)return;const t=Math.min(1,Math.max(0,(now-start)/1300)),e=1-(1-t)**3;if(t<1){paint(from+(to-from)*e);requestAnimationFrame(step);}else finish();};
     requestAnimationFrame(step);
   }
-  function closeOutcome(){outcomeRun++;const box=$('#outcomeWindow');if(box)box.hidden=true;}
+  function closeOutcome(){outcomeRun++;const box=$('#outcomeWindow');if(box)box.hidden=true;checkLevels();}
   $('#outcomeWindow')?.addEventListener('click',e=>{if(e.target.closest('#outcomeClose,#outcomeRematch'))closeOutcome();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOutcome();});
+
+  // ---------- Big moments: level up, calibration finished, two sides crashing together ----------
+  // Sparks fly out from the middle once. One small canvas, gone after a second and a half.
+  function sparks(box,color,count=90){
+    if(stillFrames.matches)return;const c=document.createElement('canvas');c.className='sparks';box.append(c);const W=c.width=Math.min(1100,box.clientWidth),H=c.height=Math.min(1100,box.clientHeight),g=c.getContext('2d'),t0=performance.now();
+    const p=Array.from({length:count},()=>{const a=Math.random()*6.283,v=(.15+Math.random()**1.6)*Math.max(W,H)*1.1;return{x:Math.cos(a)*v,y:Math.sin(a)*v,w:1+Math.random()*3,l:.5+Math.random()*.9,h:Math.random()<.35};});
+    const step=now=>{const t=(now-t0)/1000;if(t>1.4||!c.isConnected){c.remove();return;}g.clearRect(0,0,W,H);g.globalCompositeOperation='lighter';g.lineCap='round';const e=x=>1-Math.exp(-3.2*Math.max(0,x));p.forEach(q=>{const k=1-t/q.l;if(k<=0)return;const a=e(t)/2.4,b=e(t-.05)/2.4;g.globalAlpha=k;g.strokeStyle=q.h?'#fff':color;g.lineWidth=q.w;g.beginPath();g.moveTo(W/2+q.x*b,H/2+q.y*b+260*t*t);g.lineTo(W/2+q.x*a,H/2+q.y*a+260*t*t);g.stroke();});requestAnimationFrame(step);};requestAnimationFrame(step);
+  }
+  const levelKey=mode=>`rs-level-${mode}-${currentUser?.id}`,totalGames=()=>Math.max(Number(myStats?.card?.games)||0,(myStats?.total||0)+duelGames(duel?.me));
+  let levelMode='5v5',levelTimer=null;
+  // A higher level than this device saw last time is shown once. The first visit only remembers it.
+  function checkLevels(){clearTimeout(levelTimer);levelTimer=setTimeout(()=>{
+    // never over a running game or a search
+    if(!currentUser||!myProfile||document.hidden||duelActive()||duel?.since||(queueCard&&queueCard.dataset.state!=='idle')||['#outcomeWindow','#duelWindow','#acceptWindow','#levelWindow','#vsWindow'].some(x=>$(x)&&!$(x).hidden))return;
+    let show=null;[['5v5',myProfile.elo],['1v1',duel?.me?.elo]].forEach(([mode,elo])=>{if(elo==null)return;const now=levelInfo(elo).level,old=Number(store(levelKey(mode)))||0;if(now!==old&&!(old&&now>old&&show))store(levelKey(mode),String(now));if(old&&now>old&&!show)show={mode,elo:Number(elo),level:now};});
+    if(myStats){const n=totalGames(),key=`rs-cal-${currentUser.id}`,old=store(key);if(String(n)!==old)store(key,String(n));if(old!==null&&Number(old)<10&&n>=10){const mode=duelGames(duel?.me)>(myStats.total||0)?'1v1':'5v5',elo=Number(mode==='1v1'?duel.me.elo:myProfile.elo);show={mode,elo,level:levelInfo(elo).level,calibrated:true};}}
+    if(show)showLevel(show);
+  },450);}
+  function showLevel({mode,elo,level,calibrated}){
+    const box=$('#levelWindow'),color=LEVEL_COLORS[level-1];if(!box)return;levelMode=mode;box.style.setProperty('--tone',color);$('#levelTitle').textContent=calibrated?'CALIBRATION COMPLETE':'LEVEL UP';$('#levelKind').textContent=mode==='1v1'?'1V1 DUEL':'5V5 MATCH';
+    setHtml('#levelBig',levelBadge(elo));$('#levelElo').textContent=elo.toLocaleString('en-US')+' ELO';box.hidden=false;play('level');$('#levelClose').focus({preventScroll:true});setTimeout(()=>{if(!box.hidden)sparks(box,color,130);},stillFrames.matches?0:480);
+  }
+  const closeLevel=()=>{const x=$('#levelWindow');if(x&&!x.hidden){x.hidden=true;checkLevels();}};
+  $('#levelClose')?.addEventListener('click',closeLevel);$('#levelShare')?.addEventListener('click',()=>{profileMode=levelMode;$('#levelWindow').hidden=true;renderProfileStats();openCard();});
+  // Two sides fly in and crash. Only for a game that starts while the player is watching.
+  let vsTimer=null;
+  function showVs(a,b,label){
+    const box=$('#vsWindow');if(!box||document.hidden)return;const side=(x,c)=>`<div class="vs-half ${c}">${x.map?mapImage(x.map):''}<div class="vs-who"><span class="avatar">${avatarInner(x.p,true)}</span><strong class="user-text">${escapeHtml(x.name)}</strong><span>${levelBadge(x.elo)}<b>${Math.round(x.elo).toLocaleString('en-US')}</b> <span>ELO</span></span></div></div>`;
+    setHtml('#vsStage',side(a,'is-left')+side(b,'is-right'));$('#vsLabel').textContent=label;box.classList.remove('go');void box.offsetWidth;box.hidden=false;box.classList.add('go');play('vs');clearTimeout(vsTimer);setTimeout(()=>{if(!box.hidden)sparks(box,'#ffb27a',150);},stillFrames.matches?0:430);vsTimer=setTimeout(closeVs,2700);
+  }
+  function closeVs(){clearTimeout(vsTimer);const x=$('#vsWindow');if(x&&!x.hidden)x.hidden=true;}
+  $('#vsWindow')?.addEventListener('click',closeVs);document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeVs();closeLevel();}});
+  let vsRoom=null;
+  function roomVs(){
+    const m=room?.match;if(!m||m.status!=='live'||!room.isPlayer||vsRoom===m.id)return;vsRoom=m.id;if(promptedMatchId!==m.id||m.map_name)return;
+    const mine=Number(room.players.find(x=>x.user_id===currentUser.id)?.team_number)||1,team=n=>{const list=room.players.filter(x=>Number(x.team_number)===n).map(x=>room.people[x.user_id]).filter(Boolean).sort((x,y)=>Number(y.elo||0)-Number(x.elo||0));return list.length?{p:list[0],name:'TEAM '+playerLabel(list[0]),elo:list.reduce((x,y)=>x+Number(y.elo||0),0)/list.length,map:MAPS[n]}:null;},a=team(mine),b=team(3-mine);if(a&&b)showVs(a,b,'5V5 MATCH');
+  }
 
   // CT / T choice after the veto, for matches and duels (side-pick.sql).
   let sidesInstalled=true,sideBusy=false;const finalSides={};
@@ -1665,7 +1755,7 @@
       if(run!==roomRun)return;
       room={match:match.data,veto,side,...outcome,players:rows,accepts:accepts.data||[],votes:votes.data||[],messages,people:Object.fromEntries(profiles.map(p=>[p.id,p])),
         isPlayer:rows.some(x=>x.user_id===currentUser.id),voteLoadError:votes.error&&!votesMissing(votes.error)?votes.error.message:'',chatError:chat.error?.message||''};
-      renderRoom();
+      renderRoom();roomVs();
       if(voteState().due)await settleVote();
     }catch(error){
       if(run!==roomRun)return;
@@ -2021,7 +2111,7 @@
       const side=(id,elo,other)=>`<div class="vs-side ${d.winner?d.winner===id?'is-winner':'is-out':''}">${d.winner===id?'<b class="winner-tag">WINNER</b>':''}<span class="avatar vs-avatar">${avatarInner(duelPeople[id],true)}</span>${nameLink(duelPeople[id]||{id})}<span class="vs-elo">${levelBadge(elo)}<b>${Number(elo).toLocaleString('en-US')}</b> <span>1V1 ELO</span></span><span class="vs-line">${sideBadge(d.side,id===d.player1?1:2)}${live?d.rated?`<span class="stakes"><b class="is-up">+${stake(elo,other)}</b> <b class="is-down">−${stake(other,elo)}</b> <span>ELO</span></span>`:'<span>NO ELO</span>':''}</span></div>`;
       const status=live?(d.map?'DUEL LIVE':'MAP VETO'):d.status==='review'?'STAFF REVIEW':'DUEL FINISHED';
       const me1=d.player1===me||d.player2!==me,left=me1?side(d.player1,d.elo1,d.elo2):side(d.player2,d.elo2,d.elo1),right=me1?side(d.player2,d.elo2,d.elo1):side(d.player1,d.elo1,d.elo2);
-      if(live&&vsShown!==d.id){vsShown=d.id;const head=$('#duelHead');head.classList.add('vs-intro');setTimeout(()=>head.classList.remove('vs-intro'),1600);}
+      if(live&&vsShown!==d.id){vsShown=d.id;if(duelPrompted===d.id&&!d.map){const x=(id,elo,m)=>({p:duelPeople[id]||{id},name:duelPeople[id]?playerLabel(duelPeople[id]):'PLAYER',elo:Number(elo),map:m});const l=x(d.player1,d.elo1,MAPS[2]),r=x(d.player2,d.elo2,MAPS[1]);if(me1)showVs(l,r,'1V1 DUEL');else showVs({...r,map:MAPS[2]},{...l,map:MAPS[1]},'1V1 DUEL');}}
       setHtml('#duelHead',`${map?mapImage(map):''}${left}<div class="vs-mid"><span class="tag ${live?'tag-live':''}">${status}</span><b class="vs-word" aria-hidden="true">VS</b>${map?`<h2>${escapeHtml(map.name).toUpperCase()}</h2>`:''}</div>${right}`);
       if(live)loadScout(d.id,[d.player1,d.player2],'1v1',()=>{if(duel?.duel?.id===d.id)renderDuel();}).catch(console.error);
       {const p=[d.player1,d.player2],e=[d.elo1,d.elo2],o=me1?[0,1]:[1,0],sc=live?scoutHtml(scouts[d.id]?.data,o.map(i=>[p[i]]),duelPeople,o.map(i=>Number(e[i]))):'';setHtml('#duelScout',sc);$('#duelScout').hidden=!sc;}
@@ -2193,7 +2283,7 @@
     if(name==='ranking'){loadCountries().catch(log);loadSeason().catch(log);}
     if(name==='admin')loadSeason().catch(log);
     if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);loadEffects().catch(log);loadGifts().catch(log);}
-    if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
+    if(name==='overview')loadLive().catch(log);if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
     if(name==='admin')$('#discordPanel').hidden=currentRole!=='server_leader'||!communityInstalled;
     if(name==='party')loadParty().catch(log);
     if(name==='ranking'){loadLeaderboard();renderLadder();}
@@ -2333,6 +2423,7 @@
     const timer=$('#queueTimer'),chipText=$('#queueChipText'),on=Boolean(queueSearchStartedAt&&queueCard?.dataset.state==='searching');
     if(timer){timer.hidden=!on;timer.textContent=queueElapsed();}
     if(on&&chipText)chipText.textContent=queueElapsed();
+    renderSearchPill();
     renderPartyQueue();
   }
   function hideMatchActions(){const actions=$('#matchAcceptActions');if(actions)actions.hidden=true;}
@@ -2350,6 +2441,9 @@
     queuePollTimer=queueActive?setTimeout(()=>pollMatchmaking(recovering),delay):null;
   }
   function pollNow(recovering=false){stopQueuePolling();return pollMatchmaking(recovering);}
+  $('#searchPillOpen')?.addEventListener('click',()=>goView($('#searchPill').dataset.kind==='1v1'?'duel':'play'));
+  $('#searchPillStop')?.addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;try{if($('#searchPill').dataset.kind==='1v1')await duelCall('stop_duel_search');else $('#cancelQueueButton')?.click();}finally{b.disabled=false;renderSearchPill();}});
+  setInterval(()=>{if(!document.hidden)renderSearchPill();},1000);
   // Back to "not queued": the player can press JOIN QUEUE again.
   function resetQueueUi(text){
     queueActive=false;wasFound=false;stopQueuePolling();stopQueueClock();
@@ -3195,6 +3289,25 @@
     ["The picture could not be made.", "Не удалось создать картинку.", "Resim oluşturulamadı."],
     ["Invite link copied.", "Ссылка скопирована.", "Davet linki kopyalandı."],
     ["1V1 LEVEL", "УРОВЕНЬ 1V1", "1V1 SEVİYE"],
+    ["Searching", "Поиск", "Aranıyor"],
+    ["RANKED 5V5", "РЕЙТИНГ 5V5", "DERECELİ 5V5"],
+    ["Cancel search", "Отменить поиск", "Aramayı iptal et"],
+    ["Be the first to play today", "Сыграйте сегодня первым", "Bugün oynayan ilk kişi ol"],
+    ["searching", "в поиске", "arıyor"],
+    ["today", "сегодня", "bugün"],
+    ["searching now", "ищут сейчас", "şu an arıyor"],
+    ["open now", "открыто", "şu an açık"],
+    ["Ten players, one winner", "Десять игроков, один победитель", "On oyuncu, tek kazanan"],
+    ["You against one rival", "Вы против одного соперника", "Sen ve tek rakip"],
+    ["Win the bracket", "Выиграйте сетку", "Turnuvayı kazan"],
+    ["MODES", "РЕЖИМЫ", "MODLAR"],
+    ["CALIBRATION", "КАЛИБРОВКА", "KALİBRASYON"],
+    ["Finish your first 10 games to show your real level.", "Сыграйте первые 10 игр, чтобы показать свой настоящий уровень.", "Gerçek seviyeni göstermek için ilk 10 maçını tamamla."],
+    ["SOUND", "ЗВУК", "SES"],
+    ["Match found, victory and level up sounds.", "Звуки найденного матча, победы и нового уровня.", "Maç bulundu, zafer ve seviye sesleri."],
+    ["PLAY SOUND", "ПРОСЛУШАТЬ", "SESİ DİNLE"],
+    ["YOUR STATS", "ВАША СТАТИСТИКА", "İSTATİSTİKLERİN"],
+    ["Tap to skip", "Нажмите, чтобы пропустить", "Geçmek için dokun"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]

@@ -153,15 +153,25 @@
       <h1 id="dashPageTitle" tabindex="-1">PLAYER OVERVIEW</h1>
 
       <section class="dash-view" data-view="overview">
+        <div class="home-cover mobile-home" id="homeCover"><div id="homeCoverImage"></div><rs-effect id="homeEffect" f=""></rs-effect><div class="home-cover-row"><span class="avatar" id="homeAvatar"></span><div id="homeTop"></div></div></div>
+        <div class="live-strip" id="liveStrip" hidden></div>
+        <div class="calibration" id="calibration" hidden><div><svg><use href="#i-target"/></svg><strong>CALIBRATION</strong><b id="calibrationCount">0/10</b></div><div class="calibration-bar" id="calibrationBar" aria-hidden="true"></div><p>Finish your first 10 games to show your real level.</p></div>
+        <div class="home-head mode-head"><h3>MODES</h3></div>
+        <div class="mode-cards" id="modeCards">
+          <button type="button" class="mode-card" data-mode-go="play"><img src="dust2.webp" alt="" style="object-position:62% 50%"><span class="mode-tag">5V5</span><span class="mode-text"><strong>RANKED 5V5</strong><small id="modeFive"></small></span><span class="mode-play" aria-hidden="true"><svg><use href="#i-play"/></svg></span></button>
+          <button type="button" class="mode-card" data-mode-go="duel"><img src="mirage.webp" alt="" style="object-position:40% 50%"><span class="mode-tag">1V1</span><span class="mode-text"><strong>1V1 DUEL</strong><small id="modeOne"></small></span><span class="mode-play" aria-hidden="true"><svg><use href="#i-duel"/></svg></span></button>
+          <button type="button" class="mode-card" data-mode-go="tournaments"><img src="cobblestone.webp" alt="" style="object-position:100% 40%"><span class="mode-tag">CUP</span><span class="mode-text"><strong>TOURNAMENTS</strong><small id="modeCup"></small></span><span class="mode-play" aria-hidden="true"><svg><use href="#i-cup"/></svg></span></button>
+        </div>
         <!-- Phone home page. Hidden on larger screens. -->
         <div class="mobile-home" id="mobileHome">
-          <div class="mode-switch" role="group"><button type="button" data-home-mode="5v5" aria-pressed="true">5V5</button><button type="button" data-home-mode="1v1" aria-pressed="false">1V1</button></div>
-          <div id="homeHero"></div>
           <div class="install-card" id="installCard" hidden><img src="icon-192.png" alt="" width="46" height="46"><div><strong>GET THE APP</strong><p id="installText"></p></div><button class="btn btn-primary social-small" type="button" id="installButton" hidden>INSTALL</button><button class="icon-button" type="button" id="installClose" aria-label="Close">×</button></div>
           <div class="install-card" id="pushCard" hidden><svg><use href="#i-bell"/></svg><div><strong>NOTIFICATIONS</strong><p id="pushCardText"></p></div><button class="btn btn-primary social-small" type="button" id="pushCardOn">TURN ON</button><button class="icon-button" type="button" id="pushCardClose" aria-label="Close">×</button></div>
           <button type="button" class="shop-card" id="missionCard" data-go-view="missions" hidden></button>
           <button type="button" class="shop-card" id="shopCard" data-go-view="shop" hidden><svg><use href="#i-shop"/></svg><strong>SHOP</strong><span><svg class="coin"><use href="#i-coin"/></svg><b data-coins>0</b></span></button>
           <button type="button" class="ladder-card" hidden></button>
+          <div class="home-head"><h3>YOUR STATS</h3></div>
+          <div class="mode-switch" role="group"><button type="button" data-home-mode="5v5" aria-pressed="true">5V5</button><button type="button" data-home-mode="1v1" aria-pressed="false">1V1</button></div>
+          <div id="homeHero"></div>
           <div class="home-head"><h3>LAST MATCHES</h3><button class="link-button" type="button" id="homeAll">VIEW ALL</button></div>
           <div id="homeMatches" class="game-list"></div>
         </div>
@@ -417,7 +427,7 @@
       </section>
       <section class="dash-view" data-view="achievements" hidden><p class="award-count" id="awardCount"></p><div class="awards" id="awardList" hidden></div><div class="panel empty-page" id="awardEmpty"><svg><use href="#i-medal"/></svg><strong>NO MEDALS YET</strong><p>Achievements unlock as verified matches are recorded.</p></div></section>
       <section class="dash-view" data-view="chat" hidden><div class="panel empty-page"><svg><use href="#i-chat"/></svg><strong>GLOBAL CHAT IS NOT CONNECTED</strong><p>Party chat and match chat are available in your party and match room.</p></div></section>
-      <section class="dash-view" data-view="settings" hidden><div class="panel" id="countryPanel" hidden><div class="panel-head"><h3>COUNTRY</h3></div><select id="countrySelect" aria-label="Country"></select><p class="dash-note">Your flag shows on your profile and in the rankings.</p><p class="dash-note" id="countryMessage" aria-live="polite"></p></div><div class="panel push-panel" id="pushPanel"><div class="panel-head"><h3>NOTIFICATIONS ON THIS DEVICE</h3></div><p class="dash-note" id="pushMessage" aria-live="polite"></p><div class="social-actions"><button class="btn btn-primary" type="button" id="pushToggle" hidden>TURN ON</button><button class="btn btn-ghost" type="button" id="pushTest" hidden>SEND TEST</button></div></div><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><div class="language-buttons"><button type="button" class="btn btn-ghost" data-language="en">English</button><button type="button" class="btn btn-ghost" data-language="ru">Русский</button><button type="button" class="btn btn-ghost" data-language="tr">Türkçe</button></div><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
+      <section class="dash-view" data-view="settings" hidden><div class="panel" id="countryPanel" hidden><div class="panel-head"><h3>COUNTRY</h3></div><select id="countrySelect" aria-label="Country"></select><p class="dash-note">Your flag shows on your profile and in the rankings.</p><p class="dash-note" id="countryMessage" aria-live="polite"></p></div><div class="panel push-panel" id="pushPanel"><div class="panel-head"><h3>NOTIFICATIONS ON THIS DEVICE</h3></div><p class="dash-note" id="pushMessage" aria-live="polite"></p><div class="social-actions"><button class="btn btn-primary" type="button" id="pushToggle" hidden>TURN ON</button><button class="btn btn-ghost" type="button" id="pushTest" hidden>SEND TEST</button></div></div><div class="panel push-panel"><div class="panel-head"><h3>SOUND</h3></div><p class="dash-note">Match found, victory and level up sounds.</p><div class="social-actions"><button class="btn btn-ghost" type="button" id="soundToggle">TURN OFF</button><button class="btn btn-ghost" type="button" id="soundTest">PLAY SOUND</button></div></div><div class="panel"><div class="panel-head"><h3>LANGUAGE</h3></div><div class="language-buttons"><button type="button" class="btn btn-ghost" data-language="en">English</button><button type="button" class="btn btn-ghost" data-language="ru">Русский</button><button type="button" class="btn btn-ghost" data-language="tr">Türkçe</button></div><div class="panel-head"><h3>ACCOUNT SECURITY</h3></div><p class="dash-note">Discord authentication and Supabase account security.</p><div class="panel-head"><h3>IMAGE CREDITS</h3></div><p class="dash-note">Dust 2 artwork: @shreyasfineart</p></div></section>
       <section class="dash-view" data-view="admin" hidden>
         <div id="staffTools" hidden>
           <p class="dash-note" id="staffMessage" aria-live="polite"></p>
@@ -442,7 +452,10 @@
       </section>
     </section>
 
-    <nav class="tabbar" aria-label="Quick navigation">
+    <div class="tab-fade" aria-hidden="true"></div>
+    <div class="search-pill glass" id="searchPill" hidden><button type="button" class="search-pill-open" id="searchPillOpen"><i><svg><use href="#i-search"/></svg></i><span><strong><span>Searching</span> · <b id="searchPillTime">00:00</b></strong><small id="searchPillKind"></small></span></button><button type="button" class="search-pill-stop" id="searchPillStop" aria-label="Cancel search">×</button></div>
+    <nav class="tabbar glass" aria-label="Quick navigation" data-tab="side">
+      <span class="tab-light" aria-hidden="true"></span>
       <button type="button" data-go-view="overview" class="active"><svg><use href="#i-home"/></svg><span>Home</span></button>
       <button type="button" data-go-view="duel" id="duelTab"><svg><use href="#i-duel"/></svg><span>Duel</span></button>
       <button type="button" data-go-view="play" class="tab-play"><svg><use href="#i-play"/></svg><span>Play</span></button>
@@ -470,6 +483,9 @@
       <p class="accept-status" id="acceptStatus" aria-live="polite"></p>
     </div>
   </section>
+
+  <section class="vs-window" id="vsWindow" aria-label="VS" hidden><div id="vsStage"></div><svg class="vs-bolt" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 62 14 56 19 60 33 50 40 56 52 45 60 51 71 41 80 46 100 36"/></svg><div class="vs-word-big" aria-hidden="true">VS</div><p id="vsLabel"></p><small>Tap to skip</small></section>
+  <section class="outcome level-window" id="levelWindow" role="alertdialog" aria-modal="true" aria-labelledby="levelTitle" hidden><div class="level-rays" aria-hidden="true"></div><div class="outcome-box"><p class="outcome-top" id="levelKind"></p><div id="levelBig"></div><h2 id="levelTitle">LEVEL UP</h2><strong id="levelElo"></strong><div class="outcome-actions"><button class="btn btn-primary btn-large" type="button" id="levelShare">SHARE</button><button class="btn btn-ghost btn-large" type="button" id="levelClose">CONTINUE</button></div></div></section>
 
   <section class="outcome" id="outcomeWindow" role="alertdialog" aria-modal="true" aria-labelledby="outcomeTitle" hidden>
     <div class="outcome-box">
