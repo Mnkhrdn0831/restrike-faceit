@@ -599,3 +599,12 @@ body.is-authenticated footer{display:none}
 @keyframes half-left{from{transform:translate(-100%,18%)}}@keyframes half-right{from{transform:translate(100%,-18%)}}@keyframes bolt-in{0%,30%,60%{opacity:0}15%,45%,100%{opacity:1}}@keyframes vs-big{from{opacity:0;transform:translate(-50%,-50%) skewX(-8deg) scale(3)}}@keyframes vs-shake{0%{transform:none}15%{transform:translate(-14px,9px)}30%{transform:translate(12px,-8px)}45%{transform:translate(-8px,5px)}60%{transform:translate(6px,-3px)}80%{transform:translate(-2px,1px)}100%{transform:none}}
 @media (min-width:900px){.vs-half.is-left{clip-path:polygon(0 0,58% 0,42% 100%,0 100%)}.vs-half.is-right{clip-path:polygon(58% 0,100% 0,100% 100%,42% 100%)}.vs-who{top:34%;max-width:34vw}.is-right .vs-who{bottom:auto;top:34%}.vs-bolt{transform:rotate(-72deg) scale(1.1,.5)}}
 @media (prefers-reduced-motion:reduce){.vs-window *,.vs-window.go,.level-window *{animation:none!important}}
+
+/* ---------- Round level badges: dark disc, coloured arc that fills with the level ---------- */
+.level.level{--c:#a5a7b2;--n:1;aspect-ratio:1;height:auto;padding:0;border-radius:50%;clip-path:none;color:var(--c);font-weight:900;letter-spacing:-.03em;background:radial-gradient(circle closest-side,#131315 74%,#13131500 77%),conic-gradient(from 225deg,var(--c) calc(var(--n)*27deg),#3a3a41 0 270deg,#131315 0);box-shadow:0 0 0 1px #0a0a0b}
+.level.level-2{--c:#ced2dc;--n:2}.level.level-3{--c:#5fc792;--n:3}.level.level-4{--c:#43bfd0;--n:4}.level.level-5{--c:#6aa2ff;--n:5}.level.level-6{--c:#9d90ff;--n:6}.level.level-7{--c:#d57df8;--n:7}.level.level-8{--c:#ffd257;--n:8}.level.level-9{--c:#ff8b3d;--n:9}
+.level.level-10{--c:#ff5a3c;--n:10;background:radial-gradient(circle closest-side,#1c0d09 74%,#1c0d0900 77%),conic-gradient(from 225deg,#ffd257,#ff8b3d 100deg,#ff3d2e 270deg,#1c0d09 0);box-shadow:0 0 0 1px #0a0a0b,0 0 .7em #ff4b2e80}
+.level.level{min-width:24px}.user-chip .level.level,.mini-row .level.level{width:24px;font-size:12px}
+/* inside the progress ring the ring itself is the arc */
+.level-ring .level.level{background:none;box-shadow:none;width:auto;aspect-ratio:auto;font-size:34px}.home-cover .level-ring .level.level{font-size:25px}
+#allTimePanel .level.level{width:24px;height:auto}#levelBig .level.level{width:min(56vw,240px);height:auto;font-size:min(27vw,116px);box-shadow:none}
