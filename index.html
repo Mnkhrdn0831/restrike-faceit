@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="format-detection" content="telephone=no,date=no,address=no,email=no" />
+  <meta name="chrome" content="nointentdetection" />
   <meta name="theme-color" content="#0f0f10" />
   <meta name="description" content="RE:STRIKE — community competitive arena. Queue up, compete, and climb the ranks." />
   <!-- Lets phones add the site to the Home Screen and open it like an app -->
@@ -122,7 +124,7 @@
     <aside class="dash-sidebar" id="dashSidebar" aria-label="Player navigation">
       <div class="dash-user">
         <div class="avatar avatar-m" id="dashAvatar">R</div>
-        <div><strong class="user-text" id="dashNickname">PLAYER</strong><small id="dashEmail">SIGNED IN</small></div>
+        <div><strong class="user-text" id="dashNickname">PLAYER</strong><small>SIGNED IN</small></div>
       </div>
       <button class="dash-nav active" data-dash-view="overview"><svg><use href="#i-home"/></svg><span>Overview</span></button>
       <button class="dash-nav" data-dash-view="play"><svg><use href="#i-play"/></svg><span>Play 5v5</span></button>
@@ -355,7 +357,6 @@
             <h2 class="user-text" id="profileNickname">PLAYER</h2>
             <p class="profile-handle user-text" id="profileHandle"></p>
             <div class="badge-row"><span id="profileMedals"></span><span id="profileCard"></span><span id="profileCountry"></span><span id="profileRoleBadge" class="role-badge role-member">MEMBER</span><span class="role-badge role-verified" id="profileVerified" hidden>DISCORD VERIFIED</span></div>
-            <p class="dash-note" id="profileEmail">—</p><p id="discordIdentity" class="dash-note">Discord identity will appear after Discord login.</p>
           </div>
           <div class="profile-elo" id="profileElo"></div>
         </div>

@@ -38,7 +38,7 @@
     const meta=user.user_metadata||{};
     const identity=(user.identities||[]).find(item=>item.provider==='discord');
     const discord=identity?.identity_data||{};
-    const fallback=(meta.global_name||meta.full_name||meta.nickname||meta.username||discord.global_name||discord.username||(user.email||'PLAYER').split('@')[0]||'PLAYER').trim();
+    const fallback=(meta.global_name||meta.full_name||meta.nickname||meta.username||discord.global_name||discord.username||'PLAYER').trim();
     const {data:existing,error:readError}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url').eq('id',user.id).maybeSingle();
     if(readError)throw readError;
     const safeBase=fallback.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,12)||'player';
@@ -87,7 +87,7 @@
       const meta=user.user_metadata||{};
       const discordIdentity=(user.identities||[]).find(identity=>identity.provider==='discord');
       const discordData=discordIdentity?.identity_data||{};
-      const nick=meta.global_name||meta.full_name||meta.nickname||meta.username||meta.name||discordData.global_name||discordData.username||discordData.name||(user.email||'PLAYER').split('@')[0];
+      const nick=meta.global_name||meta.full_name||meta.nickname||meta.username||meta.name||discordData.global_name||discordData.username||discordData.name||'PLAYER';
       const avatarUrl=meta.avatar_url||meta.picture||meta.avatar||discordData.avatar_url||discordData.picture||'';
       const avatarMarkup=avatarUrl?`<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(nick)} avatar" referrerpolicy="no-referrer">`:DEFAULT_AVATAR;
       $('#dashNickname').textContent=nick.toUpperCase();
@@ -95,10 +95,6 @@
       $('#profileNickname').textContent=nick;
       $('#profileAvatar').innerHTML=avatarMarkup;
       $('#profileRoleBadge').outerHTML=roleBadgeMarkup(currentRole).replace('<span class="role-badge ', '<span id="profileRoleBadge" class="role-badge ');
-      $('#dashEmail').textContent=user.email||'DISCORD ACCOUNT';
-      $('#profileEmail').textContent=user.email||'Email not shared by Discord';
-      const discordId=discordData.sub||discordData.id||discordIdentity?.id||meta.provider_id||'';
-      const discordLabel=$('#discordIdentity'); if(discordLabel)discordLabel.textContent=discordIdentity?`DISCORD CONNECTED${discordId?' · ID '+discordId:''}`:'Signed-in account';
       $('#profileVerified').hidden=!discordIdentity;
       const partyOwner=$('#partyOwner'); if(partyOwner) partyOwner.textContent=nick+' · Party leader';
       document.body.classList.add('is-authenticated');
@@ -3134,7 +3130,7 @@
   const originalTextNodes=new WeakMap();
   const originalAttributes=new WeakMap();
   // Text typed by players (names, chat, email) must never be "translated".
-  const USER_TEXT='.user-text,.chat-line,#outcomeMap,.lobby-name,.leaderboard-player strong,.social-player strong,#dashNickname,#profileNickname,#dashEmail,#profileEmail';
+  const USER_TEXT='.user-text,.chat-line,#outcomeMap,.lobby-name,.leaderboard-player strong,.social-player strong,#dashNickname,#profileNickname';
   const normalizeText=value=>value.replace(/\s+/g,' ').trim();
   function applyLanguage(lang){
     const dict=languageDictionaries[lang]||{};
