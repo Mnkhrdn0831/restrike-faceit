@@ -130,8 +130,22 @@
     if(!bar)return;bar.dataset.tab=at<0?'none':tabs[at].classList.contains('tab-play')?'play':'side';if(at>=0)bar.style.setProperty('--tab',String(at));
   }
   // Phone: a glass bar over the menu while a search is running and its own page is not open.
+  // How many players are searching right now, shown while you search. The numbers come from live-stats.sql.
+  let countAsked=0,countMode='';
+  const searchMode=()=>!currentUser||duelActive()?'':queueCard?.dataset.state==='searching'&&queueSearchStartedAt?'5v5':duel?.since?'1v1':'';
+  const inQueue=mode=>live&&mode?Math.max(1,mode==='5v5'?live.search5:live.search1):0;
+  function renderQueueCount(){
+    const mode=searchMode(),now=Date.now();if(mode!==countMode){countMode=mode;countAsked=0;}
+    if(mode&&!document.hidden&&now-countAsked>4000){countAsked=now;loadLive().then(renderQueueCount).catch(console.error);}
+    const n=inQueue(mode);
+    [['#queueCount','5v5'],['#duelCount','1v1']].forEach(([id,m])=>{const box=$(id);if(!box)return;const on=mode===m&&n>0;box.hidden=!on;if(!on)return;
+      setHtml(id,`${m==='5v5'?`<p><b>${n}</b><em>/10</em> <span>In queue</span></p>`:''}<small>${m==='1v1'?'The next player to join is your rival':n===1?'You are first in the queue':'The match starts when 10 players are in'}</small>`);});
+    // one part of the ring lights up for every player
+    const stage=$('#searchStage');if(stage){stage.classList.toggle('is-blind',!n);stage.querySelectorAll('.seg').forEach((x,i)=>x.classList.toggle('is-on',mode==='5v5'&&i<n));}
+    const p=$('#searchPillCount');if(p){p.hidden=!n;if(n)$('#searchPillNumber').textContent=mode==='5v5'?`${n}/10`:String(n);}
+  }
   function renderSearchPill(){
-    const box=$('#searchPill');if(!box)return;const view=document.body.dataset.current,five=Boolean(currentUser&&queueCard?.dataset.state==='searching'&&queueSearchStartedAt),one=Boolean(currentUser&&!five&&duel?.since&&!duelActive()),on=(five&&view!=='play'&&view!=='party')||(one&&view!=='duel');
+    renderQueueCount();const box=$('#searchPill');if(!box)return;const view=document.body.dataset.current,five=Boolean(currentUser&&queueCard?.dataset.state==='searching'&&queueSearchStartedAt),one=Boolean(currentUser&&!five&&duel?.since&&!duelActive()),on=(five&&view!=='play'&&view!=='party')||(one&&view!=='duel');
     box.hidden=!on;document.body.classList.toggle('has-search-pill',on);if(!on)return;box.dataset.kind=one?'1v1':'5v5';
     const sec=Math.max(0,Math.floor((Date.now()-duel?.since)/1000));$('#searchPillTime').textContent=five?queueElapsed():`${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
     const kind=one?'1V1 DUEL':'RANKED 5V5',k=$('#searchPillKind');if(k.dataset.source!==kind){k.dataset.source=kind;k.textContent=kind;}
@@ -2089,7 +2103,7 @@
     const d=duel?.duel,me=currentUser?.id,active=duelActive(),searching=Boolean(duel?.since)&&!active;
     $('#duelMissing').hidden=duelsInstalled;button.disabled=duelBusy||active||!duelsInstalled;
     const label=searching?'CANCEL SEARCH':'FIND DUEL';if(button.dataset.source!==label){button.dataset.source=label;button.textContent=label;}
-    button.classList.toggle('btn-primary',!searching);button.classList.toggle('btn-ghost',searching);
+    button.classList.toggle('btn-primary',!searching);button.classList.toggle('btn-ghost',searching);$('#duelHome').classList.toggle('is-searching',searching);if(searching&&myProfile)setHtml('#duelMe',avatarInner(myProfile,true));renderSearchPill();
     const r=duel?.me;setHtml('#duelRating',r?`<div class="elo-block">${levelBadge(r.elo)}<div><strong>${Number(r.elo).toLocaleString('en-US')} <small>1V1 ELO</small></strong><small>${r.wins}W ${r.losses}L</small></div></div>`:'');
     $('#duelNav').classList.toggle('nav-live',active);$('#duelTab').classList.toggle('is-live',active);
     setHtml('#duelHistory',duel?.history?.length?duel.history.map(h=>`<div class="mini-row is-link" data-open-game="${escapeHtml(h.id)}"><strong class="${h.won?'is-up':'is-down'}">${h.won?'WIN':'LOSS'}</strong>${nameLink(duelPeople[h.opponent]||{id:h.opponent})}<span class="duel-map">${escapeHtml(h.map_name||'')}</span><strong>${h.elo_change?signedNumber(h.won?h.elo_change:-h.elo_change):'0'}</strong></div>`).join(''):note('No duels yet.'));
@@ -2384,7 +2398,7 @@
   function queueStatus(text,isError=false){
     if(!queueMessage||lastQueueStatus===text)return;
     lastQueueStatus=text;queueErrorUntil=isError?Date.now()+5000:0;
-    queueMessage.textContent=text;queueMessage.classList.toggle('is-error',isError);
+    queueMessage.textContent=text;queueMessage.classList.toggle('is-error',isError);queueMessage.classList.toggle('is-plain',!isError&&/^(Searching for players|Press JOIN QUEUE)/.test(text));
     setSocialMessage('#partyQueueMessage',text===queueDefaultText?'':text,isError);
     setSocialMessage('#acceptStatus',text,isError);
   }
@@ -3308,6 +3322,12 @@
     ["PLAY SOUND", "ПРОСЛУШАТЬ", "SESİ DİNLE"],
     ["YOUR STATS", "ВАША СТАТИСТИКА", "İSTATİSTİKLERİN"],
     ["Tap to skip", "Нажмите, чтобы пропустить", "Geçmek için dokun"],
+    ["CALIBRATION COMPLETE", "КАЛИБРОВКА ЗАВЕРШЕНА", "KALİBRASYON TAMAM"],
+    ["In queue", "В очереди", "Sırada"],
+    ["You are first in the queue", "Вы первый в очереди", "Sırada ilk sensin"],
+    ["The match starts when 10 players are in", "Матч начнётся, когда соберутся 10 игроков", "10 oyuncu olunca maç başlar"],
+    ["The next player to join is your rival", "Следующий игрок станет вашим соперником", "Sıradaki oyuncu rakibin olacak"],
+    ["SEARCHING", "ПОИСК", "ARANIYOR"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]

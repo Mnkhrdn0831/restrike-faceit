@@ -204,9 +204,10 @@
             <h2>STANDARD 5V5</h2>
             <p>Two teams. Five players each. Play to win and earn your place on the leaderboard.</p>
             <dl class="queue-meta"><div><dt>MODE</dt><dd>5 vs 5</dd></div><div><dt>REGION</dt><dd>EUROPE</dd></div><div><dt>MAPS</dt><dd>4</dd></div></dl>
-            <strong class="queue-timer" id="queueTimer" hidden>00:00</strong>
+            <div class="search-stage" id="searchStage"><i class="wave" aria-hidden="true"></i><i class="wave" aria-hidden="true"></i><i class="sweep" aria-hidden="true"></i><svg viewBox="0 0 300 300" aria-hidden="true"><path class="seg" d="M157.5 16.2A134 134 0 0 1 222.6 37.4"/><path class="seg" d="M234.7 46.2A134 134 0 0 1 274.9 101.5"/><path class="seg" d="M279.6 115.8A134 134 0 0 1 279.6 184.2"/><path class="seg" d="M274.9 198.5A134 134 0 0 1 234.7 253.8"/><path class="seg" d="M222.6 262.6A134 134 0 0 1 157.5 283.8"/><path class="seg" d="M142.5 283.8A134 134 0 0 1 77.4 262.6"/><path class="seg" d="M65.3 253.8A134 134 0 0 1 25.1 198.5"/><path class="seg" d="M20.4 184.2A134 134 0 0 1 20.4 115.8"/><path class="seg" d="M25.1 101.5A134 134 0 0 1 65.3 46.2"/><path class="seg" d="M77.4 37.4A134 134 0 0 1 142.5 16.2"/></svg><div><small>SEARCHING</small><strong class="queue-timer" id="queueTimer" hidden>00:00</strong></div></div>
+            <div class="queue-count" id="queueCount" hidden></div>
             <div class="queue-buttons"><button id="queueButton" class="btn btn-primary btn-large" type="button">JOIN QUEUE</button><button class="btn btn-ghost btn-large" type="button" data-go-view="duel">1V1 DUEL</button></div>
-            <p id="queueMessage" class="queue-message" aria-live="polite">Press JOIN QUEUE to search for a match.</p>
+            <p id="queueMessage" class="queue-message is-plain" aria-live="polite">Press JOIN QUEUE to search for a match.</p>
           </div>
         </div>
         <div class="section-title"><h2>MAP POOL</h2><p id="mapVoteMessage">After all 10 accept, the captains ban maps until one is left.</p></div>
@@ -286,7 +287,7 @@
         </div>
         <div class="panel duel-home" id="duelHome">
           <div><h2>1V1 DUEL</h2><p>Fight one player. Duel ELO is separate from your 5v5 ELO.</p>
-            <div class="party-queue"><button class="btn btn-primary btn-large" type="button" id="findDuel">FIND DUEL</button><strong id="duelTimer" hidden>00:00</strong></div>
+            <div class="party-queue"><div class="duel-stage" id="duelStage"><span class="avatar" id="duelMe"></span><div><small>SEARCHING</small><strong id="duelTimer" hidden>00:00</strong></div><span class="duel-unknown" aria-hidden="true"><i class="wave"></i><i class="wave"></i><b>?</b></span></div><div class="queue-count" id="duelCount" hidden></div><button class="btn btn-primary btn-large" type="button" id="findDuel">FIND DUEL</button></div>
             <p class="dash-note" id="duelMessage" aria-live="polite"></p></div>
           <div id="duelRating"></div>
         </div>
@@ -453,7 +454,7 @@
     </section>
 
     <div class="tab-fade" aria-hidden="true"></div>
-    <div class="search-pill glass" id="searchPill" hidden><button type="button" class="search-pill-open" id="searchPillOpen"><i><svg><use href="#i-search"/></svg></i><span><strong><span>Searching</span> · <b id="searchPillTime">00:00</b></strong><small id="searchPillKind"></small></span></button><button type="button" class="search-pill-stop" id="searchPillStop" aria-label="Cancel search">×</button></div>
+    <div class="search-pill glass" id="searchPill" hidden><button type="button" class="search-pill-open" id="searchPillOpen"><i><svg><use href="#i-search"/></svg></i><span><strong><span>Searching</span> · <b id="searchPillTime">00:00</b></strong><small><span id="searchPillKind"></span><span id="searchPillCount" hidden> · <span>In queue</span> <b id="searchPillNumber"></b></span></small></span></button><button type="button" class="search-pill-stop" id="searchPillStop" aria-label="Cancel search">×</button></div>
     <nav class="tabbar glass" aria-label="Quick navigation" data-tab="side">
       <span class="tab-light" aria-hidden="true"></span>
       <button type="button" data-go-view="overview" class="active"><svg><use href="#i-home"/></svg><span>Home</span></button>
