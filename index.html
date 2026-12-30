@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Both fonts include Cyrillic and Turkish letters -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sofia+Sans+Condensed:wght@700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Play:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -39,7 +39,7 @@
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l5 5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6" fill="currentColor"/><circle cx="6" cy="12" r="2.6" fill="currentColor"/><circle cx="18" cy="19" r="2.6" fill="currentColor"/><path d="m8.4 10.7 7.2-4.3M8.4 13.3l7.2 4.3"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l5 5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   </svg>
 
@@ -66,6 +66,7 @@
 
     <div class="top-actions">
       <button class="online-chip online-top signed-only" type="button" data-go-view="overview" data-online-chip hidden><i></i><b data-online-count>0</b> <span>online</span></button>
+      <div class="top-links signed-only"><button class="icon-button" type="button" data-go-view="duel" aria-label="1v1 Duel"><b>VS</b></button><button class="icon-button" type="button" data-go-view="party" aria-label="Party / Lobby"><svg><use href="#i-party"/></svg><b class="notification-badge" data-invite-count hidden>0</b></button><button class="icon-button" type="button" data-go-view="friends" aria-label="Friends"><svg><use href="#i-friends"/></svg></button></div>
       <button class="queue-chip signed-only" id="queueChip" type="button" data-go-view="play" hidden><i></i><span id="queueChipText"></span></button>
       <label class="language-picker" aria-label="Language"><select id="languageSelect"><option value="en">EN</option><option value="ru">RU</option><option value="tr">TR</option></select></label>
       <button class="icon-button bell-button signed-only" type="button" data-go-view="notifications" aria-label="Notifications"><svg><use href="#i-bell"/></svg><b class="notification-badge" data-notification-count hidden>0</b></button>
@@ -153,7 +154,10 @@
       <h1 id="dashPageTitle" tabindex="-1">PLAYER OVERVIEW</h1>
 
       <section class="dash-view" data-view="overview">
-        <div class="home-cover mobile-home" id="homeCover"><div id="homeCoverImage"></div><rs-effect id="homeEffect" f=""></rs-effect><div class="home-cover-row"><span class="avatar" id="homeAvatar"></span><div id="homeTop"></div></div></div>
+        <div class="mobile-home" id="homeBar"><button type="button" class="home-search" id="homeSearch"><svg><use href="#i-search"/></svg><span>Search players</span></button>
+          <div class="home-sheet"><h2>Home</h2><span>EU</span><div class="mode-switch" role="group"><button type="button" data-home-mode="5v5" aria-pressed="true">5V5</button><button type="button" data-home-mode="1v1" aria-pressed="false">1V1</button></div></div>
+          <div id="homeTop"></div>
+          <div id="homeMatches" class="game-list tile-row"></div></div>
         <div class="live-strip" id="liveStrip" hidden></div>
         <div class="calibration" id="calibration" hidden><div><svg><use href="#i-target"/></svg><strong>CALIBRATION</strong><b id="calibrationCount">0/10</b></div><div class="calibration-bar" id="calibrationBar" aria-hidden="true"></div><p>Finish your first 10 games to show your real level.</p></div>
         <div class="home-head mode-head"><h3>MODES</h3></div>
@@ -166,15 +170,12 @@
         <div class="mobile-home" id="mobileHome">
           <div class="install-card" id="installCard" hidden><img src="icon-192.png" alt="" width="46" height="46"><div><strong>GET THE APP</strong><p id="installText"></p></div><button class="btn btn-primary social-small" type="button" id="installButton" hidden>INSTALL</button><button class="icon-button" type="button" id="installClose" aria-label="Close">×</button></div>
           <div class="install-card" id="pushCard" hidden><svg><use href="#i-bell"/></svg><div><strong>NOTIFICATIONS</strong><p id="pushCardText"></p></div><button class="btn btn-primary social-small" type="button" id="pushCardOn">TURN ON</button><button class="icon-button" type="button" id="pushCardClose" aria-label="Close">×</button></div>
-          <button type="button" class="shop-card" id="missionCard" data-go-view="missions" hidden></button>
+          <div class="quick-row"><button type="button" class="shop-card" id="missionCard" data-go-view="missions" hidden></button>
           <button type="button" class="shop-card" id="shopCard" data-go-view="shop" hidden><svg><use href="#i-shop"/></svg><strong>SHOP</strong><span><svg class="coin"><use href="#i-coin"/></svg><b data-coins>0</b></span></button>
-          <button type="button" class="ladder-card" hidden></button>
-          <div class="home-head"><h3>YOUR STATS</h3></div>
-          <div class="mode-switch" role="group"><button type="button" data-home-mode="5v5" aria-pressed="true">5V5</button><button type="button" data-home-mode="1v1" aria-pressed="false">1V1</button></div>
+          <button type="button" class="ladder-card" hidden></button></div>
+          <div class="home-head"><h3>YOUR STATS</h3><button class="link-button" type="button" id="homeAll">VIEW ALL</button></div>
           <div id="homeHero"></div>
-          <div class="home-head"><h3>LAST MATCHES</h3><button class="link-button" type="button" id="homeAll">VIEW ALL</button></div>
-          <div id="homeMatches" class="game-list"></div>
-        </div>
+</div>
         <div class="overview-top">
           <div class="panel player-card" id="overviewCard"><p class="dash-note">Loading your profile…</p></div>
           <div class="play-cta">
@@ -198,6 +199,7 @@
       <section class="dash-view" data-view="play" hidden>
         <div class="mode-switch phone-only" role="group"><button type="button" data-go-view="play" aria-pressed="true">5V5</button><button type="button" data-go-view="duel" aria-pressed="false">1V1</button></div>
         <div class="ban-notice" id="banNotice" role="status" hidden></div>
+        <div class="skill-slot"></div>
         <div class="queue-card" id="queueCard" data-state="idle">
           <img src="mirage.webp" alt="" width="1200" height="675">
           <div class="queue-info">
@@ -301,13 +303,14 @@
       <section class="dash-view" data-view="party" hidden>
         <div class="social-grid" id="partyLobby" data-pane="room">
           <div class="lobby span-all">
-            <div class="lobby-back" id="lobbyBack" aria-hidden="true"></div>
+            <b class="queue-name">EUROPE 5V5 QUEUE</b><div class="skill-slot"></div>
             <div class="lobby-top"><span class="tag" id="partyStatus">SOLO</span><p id="lobbyInfo"></p></div>
             <div class="lobby-cards" id="partySlots"></div>
             <div class="party-queue" id="partyQueue" data-state="idle"><strong id="partyQueueTimer" hidden>00:00</strong><button class="btn btn-primary btn-large" id="partyQueueButton" type="button">FIND MATCH</button><p id="partyQueueMessage" aria-live="polite"></p></div>
             <div class="social-actions"><button class="btn btn-ghost" id="createPartyButton" type="button">CREATE PARTY</button><button class="btn btn-ghost" id="leavePartyButton" type="button" hidden>LEAVE PARTY</button></div>
             <p class="dash-note" id="partyMessage" aria-live="polite">Party size limit: 5 players.</p>
           </div>
+          <div class="match-types span-all"><div class="match-type is-on"><strong><svg><use href="#i-play"/></svg>Standard Match <small>• 5v5</small></strong><ul><li>All party sizes</li><li>Captains ban maps</li><li>Win ELO and coins</li></ul></div><button type="button" class="match-type" data-go-view="duel"><strong><svg><use href="#i-duel"/></svg>1v1 Duel <small>• 1v1</small></strong><ul><li>One rival</li><li>Separate 1v1 ELO</li></ul></button><button type="button" class="match-type" data-go-view="tournaments"><strong><svg><use href="#i-cup"/></svg>Tournaments <small>• 1v1</small></strong><ul><li>Win the bracket</li></ul></button></div>
           <div class="room-tabs span-all" data-tabs="partyLobby" role="group"><button type="button" data-pane-tab="room" aria-pressed="true">INVITE</button><button type="button" data-pane-tab="chat" aria-pressed="false">CHAT</button></div>
           <div class="panel" data-in="room" id="partyInvitePanel">
             <div class="panel-head"><h3>PENDING PARTY INVITES</h3></div><p class="dash-note" id="partyInvitesMessage" aria-live="polite"></p><div id="partyInvitesList" class="social-list"><p class="dash-note">No pending invitations.</p></div>
@@ -355,11 +358,12 @@
       </section>
 
       <section class="dash-view" data-view="matches" hidden>
+        <div id="historyModes"></div>
         <div class="stat-strip" id="historyStats"></div>
         <div class="panel"><div class="panel-head"><h3>MATCH HISTORY</h3></div><div id="matchHistoryList" class="match-list"></div></div>
       </section>
 
-      <section class="dash-view" data-view="profile" hidden>
+      <section class="dash-view" data-view="profile" id="myPage" data-pshow="overview" hidden>
         <div class="panel profile-hero">
           <rs-effect id="myEffect" f=""></rs-effect>
           <div id="profileCover"></div>
@@ -372,17 +376,20 @@
           </div>
           <div class="profile-elo" id="profileElo"></div>
         </div>
-        <div id="profileModes"></div>
-        <div class="stat-strip" id="profileStats"></div>
-        <div class="overview-columns">
-          <div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3><button class="link-button" type="button" id="profileAllMatches" data-go-view="matches">VIEW ALL</button></div><div id="profileMatches" class="match-list"></div></div>
+        <div class="profile-tabs" role="group"><button type="button" data-ptab="overview" aria-pressed="true">OVERVIEW</button><button type="button" data-ptab="matches" aria-pressed="false">MATCHES</button><button type="button" data-ptab="maps" aria-pressed="false">MAPS</button><button type="button" data-ptab="edit" aria-pressed="false">EDIT</button></div>
+        <div id="profileModes" data-p="overview matches maps"></div>
+        <div class="stat-strip" id="profileStats" data-p="overview"></div>
+        <div id="profileForm" data-p="overview"></div>
+        <div class="panel" data-p="matches"><div class="panel-head"><h3>MATCH HISTORY</h3></div><div id="profileHistory" class="match-list"></div></div>
+        <div class="panel" data-p="maps"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div><div id="profileMaps"></div></div>
+        <div class="overview-columns" data-p="overview">
+          <div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3><button class="link-button" type="button" id="profileAllMatches" data-ptab="matches">VIEW ALL</button></div><div id="profileMatches" class="match-list"></div></div>
           <div class="overview-side">
             <div class="panel"><div class="panel-head"><h3>ELO TREND</h3></div><div id="eloTrend"></div></div>
-            <div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div><div id="profileMaps"></div></div>
-          </div>
+            </div>
         </div>
-        <div class="panel duel-gap" id="coverPanel" hidden><div class="panel-head"><h3>PROFILE COVER</h3></div><p class="dash-note">Choose a map for the top of your profile. Everyone can see it.</p><div class="cover-choices" id="coverChoices"></div><p class="dash-note" id="coverMessage" aria-live="polite"></p></div>
-        <div class="panel edit-profile-panel"><div class="panel-head"><h3>EDIT FACEIT PROFILE</h3></div><form id="editProfileForm" class="profile-edit-form"><label>FACEIT NAME<input id="faceitNameInput" name="faceitName" minlength="3" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" placeholder="Choose a unique name" required></label><label>DISPLAY NAME<input id="displayNameInput" name="displayName" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Your display name" required></label><button class="btn btn-primary" type="submit" id="saveProfileButton">SAVE PROFILE</button></form><p id="profileEditMessage" class="dash-note" aria-live="polite">Your Discord login stays connected. You can change your public FACEIT name here.</p></div>
+        <div class="panel" data-p="edit" id="coverPanel" hidden><div class="panel-head"><h3>PROFILE COVER</h3></div><p class="dash-note">Choose a map for the top of your profile. Everyone can see it.</p><div class="cover-choices" id="coverChoices"></div><p class="dash-note" id="coverMessage" aria-live="polite"></p></div>
+        <div class="panel edit-profile-panel" data-p="edit"><div class="panel-head"><h3>EDIT FACEIT PROFILE</h3></div><form id="editProfileForm" class="profile-edit-form"><label>FACEIT NAME<input id="faceitNameInput" name="faceitName" minlength="3" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" placeholder="Choose a unique name" required></label><label>DISPLAY NAME<input id="displayNameInput" name="displayName" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Your display name" required></label><button class="btn btn-primary" type="submit" id="saveProfileButton">SAVE PROFILE</button></form><p id="profileEditMessage" class="dash-note" aria-live="polite">Your Discord login stays connected. You can change your public FACEIT name here.</p></div>
       </section>
 
       <section class="dash-view" data-view="player" hidden><div id="playerPage"></div></section>

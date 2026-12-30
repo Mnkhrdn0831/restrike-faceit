@@ -154,7 +154,7 @@
   function showView(name){
     $$('.dash-view').forEach(v=>v.hidden=v.dataset.view!==name);document.body.dataset.current=name;
     $$('.dash-nav').forEach(b=>b.classList.toggle('active',b.dataset.dashView===name));
-    moveTab(name);renderSearchPill();
+    moveTab(name);renderSearchPill();if(name==='party'){lobbyCentred='';centreLobby(0);}
     const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',shop:'SHOP',missions:'MISSIONS',clubs:'CLUBS',game:'MATCH',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
     window.scrollTo(0,0);
@@ -278,13 +278,19 @@
   }
   // Lobby cards. The leader is first here and stands in the middle on screen (CSS order).
   function lobbyHtml(people,canInvite){
-    return people.map((x,i)=>`<div class="lobby-card spot-${i} ${x.leader?'is-leader':''}">${/^https:\/\//.test(x.p?.avatar_url||'')?`<span class="lobby-art" aria-hidden="true">${avatarInner(x.p,true)}</span>`:''}<span class="avatar lobby-avatar">${avatarInner(x.p)}</span><span class="lobby-level">${levelBadge(x.p?.elo)}</span>${x.link?nameLink(x.p):`<span class="user-text lobby-name">${escapeHtml(playerLabel(x.p))}</span>`}<small>${Number(x.p?.elo??1000).toLocaleString('en-US')} ELO</small><em>${x.role}</em>${x.kick?`<button type="button" class="kick" data-kick="${escapeHtml(x.p.id)}" aria-label="Remove player">×</button>`:''}</div>`).join('')
+    return people.map((x,i)=>`<div class="lobby-card spot-${i} ${x.leader?'is-leader':''}"><span class="avatar lobby-avatar">${avatarInner(x.p,true)}</span><span class="lobby-who">${x.link?nameLink(x.p):`<span class="user-text lobby-name">${escapeHtml(playerLabel(x.p))}</span>`}${flag(x.p?.country)?`<span class="user-text">${flag(x.p.country)}</span>`:''}</span><span class="elo-pill">${levelBadge(x.p?.elo)}<b>${Number(x.p?.elo??1000).toLocaleString('en-US')}</b></span><em>${x.role}</em>${x.kick?`<button type="button" class="kick" data-kick="${escapeHtml(x.p.id)}" aria-label="Remove player">×</button>`:''}</div>`).join('')
       +Array.from({length:Math.max(0,5-people.length)},(_,i)=>`<button type="button" class="lobby-card is-empty spot-${people.length+i}" data-lobby-add ${canInvite?'':'disabled'}><b>+</b><span>${canInvite?'INVITE':'EMPTY'}</span></button>`).join('');
+  }
+  // On a phone the five cards scroll sideways; the leader's card starts in the middle.
+  let lobbyCentred='';
+  function centreLobby(n){
+    const box=$('#partySlots'),card=$('.spot-0',box);if(!box||!card||!box.offsetWidth)return;const key=`${n}|${box.offsetWidth}`;if(lobbyCentred===key)return;lobbyCentred=key;
+    requestAnimationFrame(()=>{const a=box.getBoundingClientRect(),b=card.getBoundingClientRect();box.scrollLeft+=b.left+b.width/2-a.left-a.width/2;});
   }
   function renderLobbyInfo(people){
     const avg=people.length?Math.round(people.reduce((n,x)=>n+Number(x.p?.elo??1000),0)/people.length):null;
     setHtml('#lobbyInfo',avg===null?'':`<span>AVG ELO</span> <b>${avg.toLocaleString('en-US')}</b>`);
-    setHtml('#lobbyBack',mapImage(mapInfo(myCover)||MAPS[1]));
+    centreLobby(people.length);
   }
   $('#partySlots')?.addEventListener('click',async e=>{
     const b=e.target.closest('[data-lobby-add]');if(!b||b.disabled)return;
@@ -779,6 +785,37 @@
       return `<button type="button" class="match-row is-${live?'live':x.result||'none'}" data-open-match="${escapeHtml(m.id)}"><span class="match-thumb">${map?mapImage(map):''}</span><span class="match-main"><strong>${map?escapeHtml(map.name):escapeHtml(m.map_name||'—')}</strong><small>${escapeHtml(date)}</small></span><span class="match-result">${label}</span><span class="match-score">${score}</span><span class="match-kda">${x.kills==null?'—':`${x.kills} / ${x.deaths??0} / ${x.assists??0}`}</span><span class="match-elo ${change>0?'up':change<0?'down':''}">${change===null?'—':signedNumber(change)}</span></button>`;
     }).join('');
   }
+  const levelText=l=>l.next===null?'Highest level reached':`${l.next} ELO to level ${l.level+1}`;
+  const lastChange=one=>{if(one){const h=duel?.history?.[0];return h&&h.elo_change?(h.won?h.elo_change:-h.elo_change):null;}const x=(myStats?.list||[]).find(x=>x.elo_before!=null&&x.elo_after!=null);return x?x.elo_after-x.elo_before:null;};
+  function skillCard(elo,o={}){
+    const l=levelInfo(elo),from=LEVELS[l.level-1],to=LEVELS[l.level];
+    return `<div class="skill-card" style="--lc:${LEVEL_COLORS[l.level-1]}">${levelBadge(l.elo)}<div class="skill-main"><div class="skill-top"><strong>${l.elo.toLocaleString('en-US')}</strong><small>${o.one?'1V1 ELO':'ELO'}</small>${o.change?`<b class="skill-change ${o.change>0?'is-up':'is-down'}">${signedNumber(o.change)}</b>`:''}${o.end||''}</div><div class="skill-bar"><i style="width:${l.progress}%"></i></div><div class="skill-ends"><span>${from.toLocaleString('en-US')}</span><span>${levelText(l)}</span><span>${to===undefined?'':to.toLocaleString('en-US')}</span></div></div></div>`;
+  }
+  const levelPanel=elo=>skillCard(elo);
+  const SHARE='<button type="button" class="skill-share" data-share-card aria-label="SHARE PROFILE"><svg><use href="#i-share"/></svg></button>';
+  document.addEventListener('click',e=>{if(e.target.closest('[data-share-card]'))openCard();if(e.target.closest('#homeSearch'))$('#globalSearchInput').focus();});
+  // My place by ELO: in my country when it is set, otherwise everywhere
+  let myPlace=null,placeAt=0;
+  async function loadPlace(){
+    if(!myProfile||Date.now()-placeAt<120000)return;placeAt=Date.now();const id=myProfile.id,country=myProfile.country;
+    let q=supabaseClient.from('profiles').select('id',{count:'exact',head:true}).gt('elo',Number(myProfile.elo||0));if(country)q=q.eq('country',country);
+    const {count,error}=await q;if(error||typeof count!=='number'||sessionUserId!==id)return;myPlace={n:count+1,country};renderSkill();
+  }
+  function renderSkill(){
+    if(!myProfile)return;const place=myPlace?`<span class="skill-place">#${myPlace.n.toLocaleString('en-US')} ${myPlace.country&&flag(myPlace.country)?`<span class="user-text">${flag(myPlace.country)}</span>`:''}</span>`:'';
+    $$('.skill-slot').forEach(x=>setHtml(x,skillCard(Number(myProfile.elo||0),{change:lastChange(false),end:place})));
+  }
+  // Last results, the streak now and the best streak
+  function formPanelHtml(results){
+    const now=streakOf(results);let best=0,run=0;results.forEach(r=>{run=r?run+1:0;best=Math.max(best,run);});
+    return `<div class="panel form-panel"><div class="panel-head"><h3>RECENT FORM</h3></div><div class="form-ten">${Array.from({length:10},(_,i)=>`<i class="${results[i]===undefined?'':results[i]?'is-win':'is-loss'}">${results[i]===undefined?'':results[i]?'W':'L'}</i>`).join('')}</div><dl><div><dt>STREAK</dt><dd class="${now?(now.won?'is-up':'is-down'):''}">${now?`${now.n}${now.won?'W':'L'}`:'—'}</dd></div><div><dt>BEST WIN STREAK</dt><dd>${results.length?best:'—'}</dd></div></dl></div>`;
+  }
+  const playedResults=s=>(s?.list||[]).filter(x=>x.result==='win'||x.result==='loss').map(x=>x.result==='win');
+  // Tabs on a profile page
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-ptab]');if(!b)return;const box=b.closest('[data-pshow]');if(!box)return;box.dataset.pshow=b.dataset.ptab;
+    box.querySelectorAll('.profile-tabs [data-ptab]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.ptab===box.dataset.pshow)));
+  });
   function mapStatsHtml(list){
     const rows=MAPS.map(m=>{const x=list.filter(r=>r.result&&mapInfo(r.match.map_name)===m),w=x.filter(r=>r.result==='win').length;return {m,n:x.length,w,pct:x.length?Math.round(w/x.length*100):0};}).filter(r=>r.n);
     return rows.length?rows.map(r=>`<div class="map-stat"><span class="match-thumb">${mapImage(r.m)}</span><div><strong>${escapeHtml(r.m.name)}</strong><div class="bar"><i style="width:${r.pct}%"></i></div></div><b>${r.pct}%</b><small>${r.w} / ${r.n}</small></div>`).join(''):note('Map results appear after your first finished match.');
@@ -794,9 +831,11 @@
   const profileModeNow=()=>!duelsInstalled?'5v5':profileMode||(myStats&&!myStats.total&&duelGames(duel?.me)?'1v1':'5v5');
   function renderProfileStats(){
     if(!myProfile||!$('#profileStats'))return;const mode=profileModeNow(),r=duel?.me,one=mode==='1v1',list=duel?.history||[];
-    setHtml('#profileModes',duelsInstalled?modeTabs(mode):'');$('#profileAllMatches').hidden=one;
-    if(!one){const s=myStats;setHtml('#profileStats',statsHtml(s||NO_STATS));if(s){setHtml('#profileMatches',matchListHtml(s.list.slice(0,8)));setHtml('#profileMaps',mapStatsHtml(s.list));setHtml('#eloTrend',myTrend);}return;}
-    setHtml('#profileStats',duelStatsHtml(r));setHtml('#profileMatches',list.length?list.slice(0,8).map(duelCard).join(''):note('No duels yet.'));
+    setHtml('#historyModes',duelsInstalled?modeTabs(mode):'');if(one||myStats){setHtml('#historyStats',one?duelStatsHtml(r):statsHtml(myStats));const all=one?(list.length?list.map(duelCard).join(''):note('No duels yet.')):matchListHtml(myStats.list.slice(0,50));setHtml('#matchHistoryList',all);setHtml('#profileHistory',all);}
+    setHtml('#profileForm',formPanelHtml(one?list.map(x=>x.won):playedResults(myStats)));
+    setHtml('#profileModes',duelsInstalled?modeTabs(mode):'');
+    if(!one){const s=myStats;setHtml('#profileStats',statsHtml(s||NO_STATS));if(s){setHtml('#profileMatches',matchListHtml(s.list.slice(0,5)));setHtml('#profileMaps',mapStatsHtml(s.list));setHtml('#eloTrend',myTrend);}return;}
+    setHtml('#profileStats',duelStatsHtml(r));setHtml('#profileMatches',list.length?list.slice(0,5).map(duelCard).join(''):note('No duels yet.'));
     setHtml('#profileMaps',mapStatsHtml(list.map(h=>({result:h.won?'win':'loss',match:h}))));
     const points=r?[Number(r.elo)]:[];list.forEach(h=>points.unshift(points[0]-(h.elo_change?(h.won?h.elo_change:-h.elo_change):0)));setHtml('#eloTrend',trendHtml(points));
   }
@@ -807,7 +846,7 @@
   });
 
   // ---------- Profile card: a picture of the profile to post anywhere ----------
-  const LEVEL_COLORS=['#92949e','#bfc3cf','#5fc792','#43bfd0','#6aa2ff','#9d90ff','#d57df8','#ffd257','#ff8b3d','#ff642c'];
+  const LEVEL_COLORS=['#e8e8ea','#54d858','#54d858','#ffcf33','#ffcf33','#ffcf33','#ffcf33','#ff7a22','#ff7a22','#ff3131'];
   let cardUrl='',cardFile=null,cardRun=0;
   const cardImage=(url,cors)=>new Promise(done=>{const i=new Image();if(cors){i.crossOrigin='anonymous';i.referrerPolicy='no-referrer';}const t=setTimeout(()=>done(null),6000);i.onload=()=>{clearTimeout(t);done(i);};i.onerror=()=>{clearTimeout(t);done(null);};i.src=url;});
   async function drawCard(){
@@ -862,7 +901,7 @@
     resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
-    closeCard();closeVs();clearTimeout(levelTimer);if($('#levelWindow'))$('#levelWindow').hidden=true;live=null;liveInstalled=true;homeChosen=false;homeMode='5v5';vsRoom=null;$('#homeEffect')?.setAttribute('f','');['#homeTop','#homeAvatar'].forEach(x=>setHtml(x,''));profileMode=myTrend='';myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
+    closeCard();closeVs();myPlace=null;placeAt=0;$$('.skill-slot').forEach(x=>setHtml(x,''));clearTimeout(levelTimer);if($('#levelWindow'))$('#levelWindow').hidden=true;live=null;liveInstalled=true;homeChosen=false;homeMode='5v5';vsRoom=null;setHtml('#homeTop','');profileMode=myTrend='';myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
     ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
     ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages','#partyInvitesList','#sentInvitesList','#partyInviteResults','#onlinePlayers'].forEach(id=>setHtml(id,''));
   }
@@ -870,7 +909,7 @@
     if(!myProfile)return;
     const p=myProfile;
     setHtml('#overviewCard',`<div class="avatar avatar-l">${avatarInner(p)}</div><div class="player-card-copy"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${roleBadgeMarkup(currentRole)}<span class="tag">${escapeHtml(rankText(p))}</span></div></div>${eloBlock(p)}`);
-    setHtml('#profileElo',eloBlock(p)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(rankText(p))}</b></p>${duelLine(duel?.me)}`);
+    setHtml('#profileElo',levelPanel(p.elo)+`<p class="rank-line"><span>RANK</span> <b>${escapeHtml(rankText(p))}</b></p>${duelLine(duel?.me)}`);
     setHtml('#profileCountry',flag(p.country)?`<span class="tag user-text">${flag(p.country)} ${escapeHtml(countryName(p.country))}</span>`:'');setHtml('#chipAvatar',avatarInner(p));setHtml('#profileAvatar',avatarInner(p,true));
     $('#chipName').textContent=playerLabel(p);
     setHtml('#chipElo',`${levelBadge(p.elo)}${Number(p.elo||0).toLocaleString('en-US')} ELO`);
@@ -885,9 +924,20 @@
     return `<button type="button" class="game-card ${won===true?'is-win':won===false?'is-loss':''}" ${attrs}>${m?mapImage(m):''}<b class="game-letter">${won===true?'W':won===false?'L':'—'}</b><span class="game-main"><strong>${title}</strong><small>${m?escapeHtml(m.name):'—'} · ${escapeHtml(when)}</small></span><span class="game-end"><strong class="${change>0?'is-up':change<0?'is-down':''}">${change==null?'—':signedNumber(change)}</strong><small>${score||'ELO'}</small></span></button>`;
   }
   const duelCard=h=>gameCard({won:h.won,map:h.map_name,title:`<span class="user-text">${duelName(h.opponent)}</span>`,when:new Date(h.completed_at).toLocaleDateString(document.documentElement.lang||'en',{day:'numeric',month:'short'}),change:h.elo_change?(h.won?h.elo_change:-h.elo_change):0,attrs:plusInstalled()?`data-open-game="${escapeHtml(h.id)}"`:`data-open-player="${escapeHtml(h.opponent)}"`});
+  // Wide match card of the home page
+  function matchTile({won,map,title,when,foot,attrs}){
+    const m=mapInfo(map),t=when?new Date(when):null,lang=document.documentElement.lang||'en',date=t?`${t.toLocaleDateString(lang,{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}, ${t.toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit',hour12:false})}`:'';
+    return `<button type="button" class="game-card match-tile ${won===true?'is-win':won===false?'is-loss':''}" ${attrs}>${m?mapImage(m):''}<small class="tile-date">${escapeHtml(date)}</small><strong class="tile-title">${title}</strong><small class="tile-map">${m?escapeHtml(m.name):'—'}</small><span class="tile-foot"><b class="game-letter">${won===true?'W':won===false?'L':'—'}</b>${foot}</span></button>`;
+  }
+  const eloFoot=n=>n==null?'':`<strong class="${n>0?'is-up':n<0?'is-down':''}">${n?signedNumber(n):'0'}</strong> <small>ELO</small>`;
+  const duelTile=h=>matchTile({won:h.won,map:h.map_name,title:`<span class="user-text">${duelName(h.opponent)}</span>`,when:h.completed_at,foot:eloFoot(h.elo_change?(h.won?h.elo_change:-h.elo_change):0),attrs:plusInstalled()?`data-open-game="${escapeHtml(h.id)}"`:`data-open-player="${escapeHtml(h.opponent)}"`});
+  function fiveTile(x){
+    const m=x.match,mine=Number(x.team_number)===1,a=mine?m.team1_score:m.team2_score,b=mine?m.team2_score:m.team1_score,won=x.result==='win'?true:x.result==='loss'?false:null;
+    return matchTile({won,map:m.map_name,title:isFinished(m)?'RANKED 5V5':m.status==='live'?'LIVE':'PENDING',when:m.completed_at||m.created_at,foot:a!=null&&b!=null?`<strong class="${won?'is-up':''}">${a}</strong> <i>:</i> <strong class="${won===false?'is-down':''}">${b}</strong>`:eloFoot(x.elo_before!=null&&x.elo_after!=null?x.elo_after-x.elo_before:null),attrs:`data-open-match="${escapeHtml(m.id)}"`});
+  }
   function renderHome(){
     renderProfileStats();if(!myProfile||!$('#homeHero'))return;if(!homeChosen&&myStats)homeMode=!myStats.total&&duelGames(duel?.me)?'1v1':'5v5';
-    const one=homeMode==='1v1',r=duel?.me,elo=one?Number(r?.elo??1000):Number(myProfile.elo||0),l=levelInfo(elo),day=t=>new Date(t).toLocaleDateString(document.documentElement.lang||'en',{day:'numeric',month:'short'});
+    const one=homeMode==='1v1',r=duel?.me,elo=one?Number(r?.elo??1000):Number(myProfile.elo||0),l=levelInfo(elo);
     const duels=duel?.history||[],games=(myStats?.list||[]).filter(x=>x.result==='win'||x.result==='loss');
     const results=one?duels.map(h=>h.won):games.map(x=>x.result==='win'),last=results.slice(0,5),streak=streakOf(results);
     const total=one?(r?r.wins+r.losses:null):myStats?.total,rate=one?(r&&r.wins+r.losses?Math.round(r.wins/(r.wins+r.losses)*100):null):myStats?.winRate;
@@ -897,16 +947,13 @@
       +`<div class="form-row"><span>LAST 5</span><div>${Array.from({length:5},(_,i)=>`<i class="${last[i]===undefined?'':last[i]?'is-win':'is-loss'}">${last[i]===undefined?'':last[i]?'W':'L'}</i>`).join('')}</div></div>`
       +`<div class="home-stats">${cell('MATCHES',total)}${cell('WIN RATE',rate==null?null:rate+'%')}${cell('STREAK',streak?`${streak.n}${streak.won?'W':'L'}`:null,streak?(streak.won?'is-up':'is-down'):'')}</div>`
       +`<button class="btn btn-primary btn-large" type="button" data-home-go="${one?'duel':'play'}">${one?'PLAY 1V1':'PLAY 5V5'}</button></div>`);
-    setHtml('#homeMatches',one?(duels.length?duels.slice(0,8).map(duelCard).join(''):note('No duels yet.'))
-      :(myStats?.list?.length?myStats.list.slice(0,8).map(x=>{const m=x.match,mine=Number(x.team_number)===1;return gameCard({won:x.result==='win'?true:x.result==='loss'?false:null,map:m.map_name,title:isFinished(m)?'5V5':m.status==='live'?'LIVE':'PENDING',when:day(m.completed_at||m.created_at),change:x.elo_before!=null&&x.elo_after!=null?x.elo_after-x.elo_before:null,score:m.team1_score!=null&&m.team2_score!=null?(mine?`${m.team1_score} : ${m.team2_score}`:`${m.team2_score} : ${m.team1_score}`):'',attrs:`data-open-match="${escapeHtml(m.id)}"`});}).join(''):note('No finished matches yet.')));
+    setHtml('#homeMatches',one?(duels.length?duels.slice(0,8).map(duelTile).join(''):note('No duels yet.')):(myStats?.list?.length?myStats.list.slice(0,8).map(fiveTile).join(''):note('No finished matches yet.')));
     $$('[data-home-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.homeMode===homeMode)));
   }
   // The picture at the top, live numbers, the first ten games and the three ways to play
   function renderHomeTop(elo,l){
-    const color=LEVEL_COLORS[l.level-1];document.documentElement.style.setProperty('--lv',color);const m=mapInfo(myCover)||MAPS[1],fx=effects?.equipped||'',e=$('#homeEffect');
-    setHtml('#homeCoverImage',fx?'':mapImage(m));$('#homeCover').classList.toggle('has-fx',Boolean(fx));if((e.getAttribute('f')||'')!==fx)e.setAttribute('f',fx);
-    setHtml('#homeAvatar',avatarInner(myProfile,true));
-    setHtml('#homeTop',`<div class="home-who"><strong class="user-text">${escapeHtml(playerLabel(myProfile))}</strong><small>${flag(myProfile.country)?`<span class="user-text">${flag(myProfile.country)}</span> `:''}<span>${l.next===null?'Highest level reached':`${l.next} ELO to level ${l.level+1}`}</span></small></div><div class="home-rank"><b>${elo.toLocaleString('en-US')}</b><small>${homeMode==='1v1'?'1V1 ELO':'ELO'}</small></div><span class="level-ring" style="--p:${l.progress}">${levelBadge(elo)}</span>`);
+    const one=homeMode==='1v1';document.documentElement.style.setProperty('--lv',LEVEL_COLORS[l.level-1]);
+    setHtml('#homeTop',skillCard(elo,{one,change:lastChange(one),end:SHARE}));renderSkill();loadPlace().catch(console.error);
     const n=myStats?totalGames():10,cal=$('#calibration');cal.hidden=n>=10;if(n<10){setHtml('#calibrationBar',Array.from({length:10},(_,i)=>`<i class="${i<n?'is-on':''}"></i>`).join(''));$('#calibrationCount').textContent=`${n}/10`;}
     renderLive();checkLevels();
   }
@@ -1393,6 +1440,12 @@
     const [people]=await Promise.all([getProfiles(g.players.map(p=>p.id)),mineIn&&Date.now()-Date.parse(g.at)<864e5?loadCommends(g.id):null]);if(run!==gameRun)return;
     renderGame(g,Object.fromEntries(people.map(p=>[p.id,p])),mineIn);
   }
+  function perfHtml(g,people,mvp){
+    const p=g.players.find(x=>x.id===currentUser.id&&x.kills!=null)||g.players.find(x=>x.id===mvp&&x.kills!=null);if(!p)return '';
+    const who=people[p.id]||{id:p.id},kd=Number(p.kills)/Math.max(1,Number(p.deaths)),won=Number(p.team)===g.winner,diff=p.kills-p.deaths,change=g.change?(won?g.change:-g.change):0,word=kd>=1.5?'High impact':kd>=1?'Good game':'Hard game';
+    const cell=(v,k,c='')=>`<div><strong class="${c}">${v}</strong><span>${k}</span></div>`;
+    return `<section class="perf"><div class="perf-card"><span class="avatar">${avatarInner(who,true)}</span>${nameLink(who)}<span class="elo-pill">${levelBadge(who.elo)}<b>${Number(who.elo||0).toLocaleString('en-US')}</b></span></div><div class="perf-rate ${kd>=1.5?'is-high':kd>=1?'is-good':'is-low'}"><b>${kd.toFixed(2)}</b><strong>${word}</strong></div><p>K/D RATIO</p><div class="perf-grid">${cell(change?signedNumber(change):'0','ELO',change>0?'is-up':change<0?'is-down':'')}${cell(`${p.kills}/${p.deaths}`,'KILLS / DEATHS')}${cell(diff>0?'+'+diff:diff,'DIFFERENCE',diff>0?'is-up':diff<0?'is-down':'')}${cell(won?'VICTORY':'DEFEAT','RESULT',won?'is-up':'is-down')}</div></section>`;
+  }
   function renderGame(g,people,mineIn){
     const one=g.kind==='1v1',map=mapInfo(g.map),who=id=>people[id]||{id},teams=[1,2].map(t=>g.players.filter(p=>Number(p.team)===t));
     const rated=p=>p.kills==null?-99:p.kills-p.deaths,best=g.players.filter(p=>Number(p.team)===g.winner&&p.kills!=null).sort((a,b)=>rated(b)-rated(a)||b.kills-a.kills)[0],mvp=one?null:best?.id;
@@ -1402,6 +1455,7 @@
     const row=p=>`<div class="score-row ${p.id===currentUser.id?'is-me':''}"><span class="avatar avatar-s">${avatarInner(who(p.id))}</span><span class="score-name">${nameLink(who(p.id))}${mvp===p.id?'<b class="mvp">MVP</b>':''}${!one&&g.captains?.includes(p.id)?'<small>CAPTAIN</small>':''}</span><span class="score-num">${p.kills==null?'—':p.kills}</span><span class="score-num">${p.deaths==null?'—':p.deaths}</span><span class="score-num">${p.kills==null?'—':kdText(p.kills,p.deaths)}</span><span class="score-num ${g.winner===Number(p.team)?'is-up':'is-down'}">${change(Number(p.team))}</span>${mineIn&&Date.now()-Date.parse(g.at)<864e5?`<span class="score-end">${commendButton(g.id,p.id)}</span>`:p.commends?`<span class="score-end is-count"><svg><use href="#i-thumb"/></svg>${Number(p.commends)}</span>`:'<span class="score-end"></span>'}</div>`;
     const min=Math.max(1,Math.round((Date.parse(g.at)-Date.parse(g.started))/60000)),step=(b,i)=>`<li><span class="match-thumb">${mapImage(mapInfo(b.map))}</span><div><strong>${escapeHtml(b.map)}</strong><small><b class="is-down">BAN</b> ${one?`<span class="user-text">${escapeHtml(playerLabel(who(g.captains[b.team-1])))}</span>`:`<span>TEAM ${Number(b.team)}</span>`}</small></div></li>`;
     setHtml('#gamePage',`<div class="room-head game-head">${map?mapImage(map):''}${side(1)}<div class="room-status"><span class="tag">${one?'1V1 DUEL':'COMPETITIVE 5V5'}</span><h2>${map?escapeHtml(map.name).toUpperCase():'—'}</h2><p>${escapeHtml(new Date(g.at).toLocaleString(document.documentElement.lang||'en',{dateStyle:'medium',timeStyle:'short'}))} · ${min} min</p></div>${side(2)}</div>
+      ${perfHtml(g,people,mvp)}
       <div class="social-actions game-actions"><button type="button" class="btn btn-primary" id="copyGame">COPY LINK</button>${!one&&mineIn?`<button type="button" class="btn btn-ghost" data-open-room="${escapeHtml(g.id)}">MATCH ROOM</button>`:''}</div>
       ${[1,2].sort((a,b)=>(b===g.winner)-(a===g.winner)).map(t=>`<div class="panel score-panel"><div class="score-row score-head"><h3>${title(t)}</h3><span class="score-num">K</span><span class="score-num">D</span><span class="score-num">K/D</span><span class="score-num">ELO</span><span class="score-end"></span></div>${teams[t-1].map(row).join('')}</div>`).join('')}
       <p class="dash-note">Players enter their own kills and deaths.</p>
@@ -1525,12 +1579,12 @@
       const [s,history]=await Promise.all([loadPlayerStats(id),
         supabaseClient.from('elo_history').select('old_elo,new_elo,created_at').eq('user_id',id).order('created_at',{ascending:false}).limit(20)]);
       if(sessionUserId!==id)return;
-      ['#overviewStats','#historyStats'].forEach(el=>setHtml(el,statsHtml(s)));
+      setHtml('#overviewStats',statsHtml(s));
       const h=(history.data||[]).reverse();
       myTrend=history.error?note(`Could not load ELO history: ${history.error.message}`):trendHtml(h.length?[h[0].old_elo,...h.map(x=>x.new_elo)]:[]);
       myStats=s;renderHome();renderAwards(s.card);
       setHtml('#overviewMatches',matchListHtml(s.list.slice(0,6)));
-      setHtml('#matchHistoryList',matchListHtml(s.list.slice(0,50)));
+      
     }catch(error){
       if(sessionUserId!==id)return;
       myStatsAt=0;console.error('Statistics load:',error);
@@ -1555,12 +1609,12 @@
     if(!currentUser||!id)return;
     if(id===currentUser.id){goView('profile');return;}
     const run=++playerRun;
-    setHtml('#playerPage',note('Loading player…'));showView('player');
+    $('#playerPage').dataset.pshow='overview';setHtml('#playerPage',note('Loading player…'));showView('player');
     try{
       const [medals,cover,duelElo,profiles,role,s]=await Promise.all([loadMedals(id),loadCover(id),loadDuelRating(id),getProfiles([id]),supabaseClient.from('user_roles').select('role').eq('user_id',id).maybeSingle(),loadPlayerStats(id)]);
       if(run!==playerRun)return;
       const p=profiles[0];if(!p)throw new Error('Player not found.');
-      setHtml('#playerPage',`<div class="panel profile-hero"><rs-effect f=""></rs-effect>${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${cardBadges(s.card)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${flag(p.country)?`<span class="tag user-text">${flag(p.country)} ${escapeHtml(countryName(p.country))}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${eloBlock(p)}${duelLine(duelElo)}</div></div>${duelElo?modeTabs(!s.total&&duelGames(duelElo)?'1v1':'5v5'):''}<div class="stat-strip" data-stats="5v5" ${duelElo&&!s.total&&duelGames(duelElo)?'hidden':''}>${statsHtml(s)}</div>${duelElo?`<div class="stat-strip" data-stats="1v1" ${!s.total&&duelGames(duelElo)?'':'hidden'}>${duelStatsHtml(duelElo)}</div>`:''}<div class="overview-columns"><div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,10)):note('This player has no recorded matches yet.')}</div></div><div class="overview-side"><div class="panel"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div></div></div>`);
+      setHtml('#playerPage',`<div class="panel profile-hero"><rs-effect f=""></rs-effect>${coverHtml(cover)}<div class="avatar avatar-xl">${avatarInner(p,true)}</div><div class="profile-identity"><h2 class="user-text">${escapeHtml(playerLabel(p))}</h2><p class="profile-handle user-text">@${escapeHtml(p.username||'')}</p><div class="badge-row">${medalHtml(medals)}${cardBadges(s.card)}${roleBadgeMarkup(role.data?.role)}<span class="tag">${escapeHtml(rankText(p))}</span>${flag(p.country)?`<span class="tag user-text">${flag(p.country)} ${escapeHtml(countryName(p.country))}</span>`:''}</div><div class="social-actions"><button class="btn btn-primary social-small" type="button" data-invite-player="${escapeHtml(p.id)}">INVITE TO PARTY</button><button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}">1V1 DUEL</button><button class="btn btn-ghost social-small" type="button" data-open-report>REPORT</button>${canModerate()?`<button class="btn btn-danger social-small" type="button" data-ban="${escapeHtml(p.id)}">PERMANENT BAN</button>`:''}</div><p class="dash-note" id="playerInviteMessage" aria-live="polite"></p>${reportFormHtml(p.id).replace('<form ','<form hidden ')}</div><div class="profile-elo">${levelPanel(p.elo)}${duelLine(duelElo)}</div></div><div class="profile-tabs" role="group"><button type="button" data-ptab="overview" aria-pressed="true">OVERVIEW</button><button type="button" data-ptab="matches" aria-pressed="false">MATCHES</button><button type="button" data-ptab="maps" aria-pressed="false">MAPS</button></div><div data-p="overview">${duelElo?modeTabs(!s.total&&duelGames(duelElo)?'1v1':'5v5'):''}<div class="stat-strip" data-stats="5v5" ${duelElo&&!s.total&&duelGames(duelElo)?'hidden':''}>${statsHtml(s)}</div>${duelElo?`<div class="stat-strip" data-stats="1v1" ${!s.total&&duelGames(duelElo)?'':'hidden'}>${duelStatsHtml(duelElo)}</div>`:''}${playedResults(s).length?formPanelHtml(playedResults(s)):''}<div class="panel"><div class="panel-head"><h3>RECENT MATCHES</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,5)):note('This player has no recorded matches yet.')}</div></div></div><div class="panel" data-p="matches"><div class="panel-head"><h3>MATCH HISTORY</h3></div><div class="match-list">${s.list.length?matchListHtml(s.list.slice(0,50)):note('This player has no recorded matches yet.')}</div></div><div class="panel" data-p="maps"><div class="panel-head"><h3>MAP PERFORMANCE</h3></div>${s.list.some(x=>x.result)?mapStatsHtml(s.list):note('No finished matches yet.')}</div>`);
       showEffect(id,run).catch(console.error);
     }catch(error){if(run===playerRun)setHtml('#playerPage',note(`Could not load player: ${error.message}`));}
   }
@@ -1809,19 +1863,20 @@
     const status=finished?'MATCH FINISHED':m.status==='cancelled'?'MATCH CANCELLED':live?(m.map_name?'MATCH LIVE':room.veto?'MAP VETO':'MAP VOTE'):'WAITING FOR PLAYERS';
     const scored=m.team1_score!=null&&m.team2_score!=null;
     const mean=teams.map(t=>t.length?t.reduce((n,p)=>n+elo(p),0)/t.length:null),rated=mean[0]!==null&&mean[1]!==null&&!finished&&m.status!=='cancelled';
+    const lead=i=>{const id=room.veto?.[`captain${i+1}`]||teams[i].slice().sort((a,b)=>elo(b)-elo(a))[0]?.user_id;return id?`<span class="avatar room-face">${avatarInner(people[id]||{id},true)}</span>`:'<span class="avatar room-face"></span>';};
     const stakes=i=>rated?`<small class="stakes"><b class="is-up">+${stake(mean[i],mean[1-i])}</b> <b class="is-down">−${stake(mean[1-i],mean[i])}</b> <span>ELO</span></small>`:'';
-    setHtml('#roomHead',`${map?mapImage(map):''}<div class="room-side"><span>TEAM 1${sideBadge(room.side,1)}</span><strong>${scored?m.team1_score:average(teams[0])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(0)}</div><div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'COMPETITIVE 5V5'}</h2>${finished||m.status==='cancelled'?'':`<p><span>TIME IN ROOM</span> <b id="roomElapsed">${clock(Date.now()-Date.parse(m.created_at))}</b></p>`}</div><div class="room-side"><span>TEAM 2${sideBadge(room.side,2)}</span><strong>${scored?m.team2_score:average(teams[1])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(1)}</div>`);
+    setHtml('#roomHead',`${map?mapImage(map):''}<div class="room-side">${lead(0)}<span>TEAM 1${sideBadge(room.side,1)}</span><strong>${scored?m.team1_score:average(teams[0])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(0)}</div><div class="room-status"><span class="tag ${live?'tag-live':''}">${status}</span><h2>${map?escapeHtml(map.name).toUpperCase():'COMPETITIVE 5V5'}</h2>${finished||m.status==='cancelled'?'':`<p><span>TIME IN ROOM</span> <b id="roomElapsed">${clock(Date.now()-Date.parse(m.created_at))}</b></p>`}</div><div class="room-side">${lead(1)}<span>TEAM 2${sideBadge(room.side,2)}</span><strong>${scored?m.team2_score:average(teams[1])??'—'}</strong>${scored?'':'<small>AVG ELO</small>'}${stakes(1)}</div>`);
     teams.forEach((team,i)=>{
       const cap=room.veto?.[`captain${i+1}`],sorted=team.slice().sort((a,b)=>Number(b.user_id===cap)-Number(a.user_id===cap)||elo(b)-elo(a)||(a.user_id<b.user_id?-1:1));
       setHtml(`#roomTeam${i+1}`,`<div class="panel-head"><h3>TEAM ${i+1}</h3><span class="tag">${team.length}/5</span></div>`+sorted.map((p,n)=>{
         const who=people[p.user_id]||{id:p.user_id},a=room.accepts.find(x=>x.user_id===p.user_id)?.status,ready=a==='accepted'||live||finished,declined=a==='declined';
-        return `<div class="team-row ${p.user_id===currentUser.id?'is-me':''}"><span class="avatar">${avatarInner(who)}</span><span class="team-name">${nameLink(who)}<small>${n===0?`<b>${cap?'CAPTAIN':'TEAM LEADER'}</b>`:''}<span>${elo(p).toLocaleString('en-US')} ELO</span></small></span>${levelBadge(elo(p))}<em class="${declined?'is-no':ready?'is-ready':''}">${finished&&p.kills!=null?`${p.kills}/${p.deaths??0}/${p.assists??0}`:declined?'DECLINED':ready?'READY':'WAITING'}</em>${finished&&room.isPlayer&&room.result?.status==='final'?commendButton(m.id,p.user_id):''}</div>`;
+        return `<div class="team-row ${p.user_id===currentUser.id?'is-me':''} ${live||finished?'':declined?'says-no':ready?'says-ready':''}"><span class="avatar">${avatarInner(who)}</span><span class="team-name">${nameLink(who)}<small>${n===0?`<b>${cap?'CAPTAIN':'TEAM LEADER'}</b>`:''}<span>${elo(p).toLocaleString('en-US')} ELO</span></small>${!finished&&scouts[m.id]?.data?formHtml(scouts[m.id].data[p.user_id]?.form||[]):''}</span>${levelBadge(elo(p))}<em class="${declined?'is-no':ready?'is-ready':''}">${finished&&p.kills!=null?`${p.kills}/${p.deaths??0}/${p.assists??0}`:declined?'DECLINED':ready?'READY':'WAITING'}</em>${finished&&room.isPlayer&&room.result?.status==='final'?commendButton(m.id,p.user_id):''}</div>`;
       }).join('')+Array.from({length:Math.max(0,5-team.length)},()=>'<div class="team-row is-empty"><span class="avatar"></span><span class="team-name">EMPTY SLOT</span></div>').join(''));
     });
     const s=voteState();
     const v=room.veto,turnCaptain=v?.turn?(v.turn===1?v.captain1:v.captain2):null,myTurn=turnCaptain===currentUser.id;
     setHtml('[data-map-pool="room"]',v?vetoHtml(v,myTurn&&live):mapCardsHtml({mode:'room',votes:room.votes,people,myId:currentUser.id,picked:map,open:s.open&&!voteBusy}));
-    $('#voteTitle').textContent=v?'MAP VETO':'MAP VOTE';$('.room-centre>.panel').classList.toggle('is-my-turn',Boolean(myTurn));
+    $('#voteTitle').textContent=v?'MAP VETO':'MAP VOTE';$('.room-centre>.panel').classList.toggle('is-my-turn',Boolean(myTurn));$('.room-centre>.panel').classList.toggle('has-map',Boolean(map));
     $('#voteMessage').classList.toggle('is-error',Boolean(voteError||(!room.veto&&room.voteLoadError)));
     const text=voteError||(v?'':room.voteLoadError)||(v?.turn?(myTurn?'YOUR TURN: choose a map to BAN.':v.turn===1?'Team 1 captain is banning a map…':'Team 2 captain is banning a map…'):m.map_name?'The map has been selected.':finished||m.status==='cancelled'?'No map was recorded for this match.':!votesInstalled?'Map voting is not installed yet. The site owner needs to add the votes table to the database.':!live?'Voting opens after all 10 players accept.':!room.isPlayer?'Only players in this match can vote.':s.open?(s.mine?'Your vote is in. You can change it until the timer ends.':'Choose a map. A 60-second timer starts with the first vote.'):'Voting is closed. Confirming the result…');
     if($('#voteMessage').dataset.source!==text){$('#voteMessage').dataset.source=text;$('#voteMessage').textContent=text;}
@@ -2132,7 +2187,7 @@
       renderDuelChat();
       const again=$('#duelRematch'),rival=me1?d.player2:d.player1;again.hidden=d.status!=='completed';again.dataset.challenge=rival;again.disabled=duelBusy;
       if(d.status==='completed'&&d.winner&&!commended[d.id])loadCommends(d.id).then(()=>renderDuel()).catch(console.error);setHtml('#duelCommend',d.status==='completed'&&d.winner?commendButton(d.id,rival):'');
-      $('#duelVeto').hidden=!live;$('#duelVeto').classList.toggle('is-my-turn',mine);
+      $('#duelVeto').hidden=!live;$('#duelVeto').classList.toggle('is-my-turn',mine);$('#duelVeto').classList.toggle('has-map',Boolean(map));
       setHtml('#duelMaps',vetoHtml({bans:d.bans,map:d.map},mine&&!duelBusy,b=>`<span class="user-text">${duelName(b.team===1?d.player1:d.player2)}</span>`));
       const vt=mine?'YOUR TURN: choose a map to BAN.':d.turn?'Your opponent is banning a map…':'Play this map in RE:STRIKE, then send your screenshot here.';if($('#duelVetoText').dataset.source!==vt){$('#duelVetoText').dataset.source=vt;$('#duelVetoText').textContent=vt;}
       renderSide('#duelSide',d.side,d.id,[duelName(d.player1),duelName(d.player2)],live,d.player2===me?2:1);
@@ -3328,6 +3383,21 @@
     ["The match starts when 10 players are in", "Матч начнётся, когда соберутся 10 игроков", "10 oyuncu olunca maç başlar"],
     ["The next player to join is your rival", "Следующий игрок станет вашим соперником", "Sıradaki oyuncu rakibin olacak"],
     ["SEARCHING", "ПОИСК", "ARANIYOR"],
+    ["RECENT FORM", "ПОСЛЕДНИЕ ИГРЫ", "SON FORM"],
+    ["BEST WIN STREAK", "ЛУЧШАЯ СЕРИЯ ПОБЕД", "EN İYİ GALİBİYET SERİSİ"],
+    ["OVERVIEW", "ОБЗОР", "GENEL"],
+    ["Good game", "Хорошая игра", "İyi maç"],
+    ["High impact", "Сильная игра", "Yüksek etki"],
+    ["Hard game", "Тяжёлая игра", "Zor maç"],
+    ["DIFFERENCE", "РАЗНИЦА", "FARK"],
+    ["KILLS / DEATHS", "УБИЙСТВА / СМЕРТИ", "LEŞ / ÖLÜM"],
+    ["EUROPE 5V5 QUEUE", "ОЧЕРЕДЬ 5V5 ЕВРОПА", "AVRUPA 5V5 SIRASI"],
+    ["Standard Match", "Обычный матч", "Standart maç"],
+    ["Tournaments", "Турниры", "Turnuvalar"],
+    ["All party sizes", "Группа любого размера", "Her parti boyutu"],
+    ["Win ELO and coins", "Получай ELO и монеты", "ELO ve jeton kazan"],
+    ["One rival", "Один соперник", "Tek rakip"],
+    ["Separate 1v1 ELO", "Отдельный ELO 1 на 1", "Ayrı 1v1 ELO"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
