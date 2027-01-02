@@ -266,10 +266,11 @@
     $('#friendRequestsList').innerHTML=incoming.length?incoming.map(r=>{const p=byId[r.requested_by];return `<div class="social-row"><div class="avatar">${avatarInner(p)}</div><div class="social-player"><strong>${nameLink(p)}</strong><small>WANTS TO BE YOUR FRIEND</small></div><button class="btn btn-primary social-small" data-accept-friend="${r.id}">ACCEPT</button><button class="btn btn-ghost social-small" data-decline-friend="${r.id}">DECLINE</button></div>`;}).join(''):'<p class="dash-note">No new friend requests.</p>';
   }
   function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-  async function searchProfiles(term){
+  async function searchProfiles(term,withMe=false){
     const q=term.trim().replace(/^@/,'').replace(/[,%()"*\\]/g,'').trim();
     if(q.length<2)throw new Error('Enter at least 2 characters.');
-    const {data,error}=await supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank').or(`username.ilike.%${q}%,display_name.ilike.%${q}%`).neq('id',currentUser.id).limit(50);
+    let find=supabaseClient.from('profiles').select('id,username,display_name,avatar_url,elo,rank').or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);if(!withMe)find=find.neq('id',currentUser.id);
+    const {data,error}=await find.limit(50);
     if(error)throw error;
     // "_" is a wildcard in the database, so confirm the match here. Best matches come first.
     const needle=q.toLowerCase(),names=p=>[p.username,p.display_name].map(x=>(x||'').toLowerCase());
@@ -1548,7 +1549,7 @@
   let eloFound=[];
   $('#eloSearch')?.addEventListener('submit',async e=>{
     e.preventDefault();$('#eloForm').hidden=true;eloPick=null;
-    try{eloFound=await searchProfiles($('#eloName').value);setHtml('#eloFound',eloFound.length?eloFound.map(p=>`<button type="button" class="mini-row" data-elo-pick="${escapeHtml(p.id)}"><span class="avatar avatar-s">${avatarInner(p)}</span><strong class="user-text">${escapeHtml(playerLabel(p))}</strong><b>${Number(p.elo||0)}</b></button>`).join(''):note('No players found.'));}
+    try{eloFound=await searchProfiles($('#eloName').value,true);setHtml('#eloFound',eloFound.length?eloFound.map(p=>`<button type="button" class="mini-row" data-elo-pick="${escapeHtml(p.id)}"><span class="avatar avatar-s">${avatarInner(p)}</span><strong class="user-text">${escapeHtml(playerLabel(p))}</strong><b>${Number(p.elo||0)}</b></button>`).join(''):note('No players found.'));}
     catch(error){setHtml('#eloFound',note(error.message));}
   });
   $('#eloFound')?.addEventListener('click',e=>{const b=e.target.closest('[data-elo-pick]'),p=b&&eloFound.find(x=>x.id===b.dataset.eloPick);if(p)pickElo(p).catch(console.error);});
