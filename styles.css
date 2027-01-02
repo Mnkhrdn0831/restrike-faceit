@@ -836,3 +836,11 @@ body.is-authenticated :is(.topbar,.modal,.invite-popup,.card-dialog,.global-sear
   .dash-sidebar .dash-logout{grid-column:1/-1;margin:2px 0 0;min-height:46px;border:0;background:none;color:var(--muted);font-size:13px}
 }
 @media (max-width:360px){.dash-sidebar .dash-nav{font-size:12px;min-height:84px}.dash-sidebar .dash-nav span{font-size:11px}.menu-me{gap:10px;padding:12px 10px}.menu-me .avatar{width:48px;height:48px}}
+
+/* v39: every menu tile has its own colour */
+@media (max-width:900px){
+  .dash-nav[data-dash-view=friends]{--t:#4da3ff}.dash-nav[data-dash-view=matches]{--t:#a98bff}.dash-nav[data-dash-view=ranking]{--t:#4fd67a}.dash-nav[data-dash-view=tournaments]{--t:#ffc93c}.dash-nav[data-dash-view=clubs]{--t:#3fd0e0}.dash-nav[data-dash-view=missions]{--t:#ff5d6c}.dash-nav[data-dash-view=clips]{--t:#ff7a3c}.dash-nav[data-dash-view=shop]{--t:#ff6fc1}.dash-nav[data-dash-view=achievements]{--t:#b8e04a}
+  .dash-sidebar .dash-nav:is([data-dash-view=friends],[data-dash-view=matches],[data-dash-view=ranking],[data-dash-view=tournaments],[data-dash-view=clubs],[data-dash-view=missions],[data-dash-view=clips],[data-dash-view=shop],[data-dash-view=achievements]){background:linear-gradient(160deg,color-mix(in srgb,var(--t) 24%,transparent),color-mix(in srgb,var(--t) 7%,transparent));color:#fff}
+  .dash-sidebar .dash-nav:is([data-dash-view=friends],[data-dash-view=matches],[data-dash-view=ranking],[data-dash-view=tournaments],[data-dash-view=clubs],[data-dash-view=missions],[data-dash-view=clips],[data-dash-view=shop],[data-dash-view=achievements]) svg{color:var(--t);width:30px;height:30px}
+  .dash-sidebar .dash-nav:is([data-dash-view=friends],[data-dash-view=matches],[data-dash-view=ranking],[data-dash-view=tournaments],[data-dash-view=clubs],[data-dash-view=missions],[data-dash-view=clips],[data-dash-view=shop],[data-dash-view=achievements]):is(.active,:active){box-shadow:inset 0 0 0 1.5px var(--t)}
+}
