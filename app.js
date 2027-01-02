@@ -104,7 +104,7 @@
         if(sessionUserId!==user.id)return;
         if(error)throw error;
         if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
-        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);loadEffects().catch(console.error);loadGifts().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
+        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadGrowth().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);loadEffects().catch(console.error);loadGifts().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
         const publicName=p.display_name||p.username||nick;
         $('#dashNickname').textContent=publicName.toUpperCase();
         $('#profileNickname').textContent=publicName;
@@ -898,7 +898,7 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
-    resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
+    growth=null;growthInstalled=true;growthAt=eloPick=null;renderGrowth();resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     closeCard();closeVs();myPlace=null;placeAt=0;$$('.skill-slot').forEach(x=>setHtml(x,''));clearTimeout(levelTimer);if($('#levelWindow'))$('#levelWindow').hidden=true;live=null;liveInstalled=true;homeChosen=false;homeMode='5v5';vsRoom=null;setHtml('#homeTop','');profileMode=myTrend='';myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
@@ -1193,6 +1193,11 @@
     else if('cupPlay' in b.dataset){if(await cupCall('play_cup_game',at)){duelLoading=false;await loadDuel();}}
   });
   $('#cupForm')?.addEventListener('submit',async e=>{e.preventDefault();const n=$('#cupName');if(await cupCall('create_cup',{p_name:n.value.trim(),p_size:Number($('#cupSize').value)}))n.value='';});
+  $('#testRoles')?.addEventListener('click',async e=>{
+    const b=e.currentTarget;b.disabled=true;let text='',bad=true;
+    try{const r=await pushCall('roles');bad=!/^(ready|updated|these players)/.test(r.roles||'');text=r.roles===undefined?'Update the push function in Supabase first.':r.roles==='off'?'Add the DISCORD_BOT_TOKEN and DISCORD_SERVER_ID secrets in Supabase first.':bad?`Discord: ${r.roles}`:'Level roles work.';}catch(error){text=error.message;}
+    b.disabled=false;setSocialMessage('#discordMessage',text,bad);
+  });
   $('#testDiscord')?.addEventListener('click',async e=>{
     const b=e.currentTarget;b.disabled=true;let text='',bad=true;
     try{const {error}=await supabaseClient.rpc('test_discord');if(error)throw new Error(error.message);const r=await pushCall('send');bad=r.discord!=='posted';text=bad?r.discord===undefined?'Update the push function in Supabase first.':r.discord==='no webhook'?'Add the DISCORD_WEBHOOK secret in Supabase first.':`Discord: ${r.discord}`:'Posted. Look at your Discord channel.';}catch(error){text=error.message;}
@@ -1240,7 +1245,7 @@
   }
   const FRAME_NAMES={crosshair:'Crosshair',frost:'Frost',inferno:'Inferno',thunder:'Thunder',comet:'Comet',void:'Void',phoenix:'Phoenix',dragon:'Dragon',champion:'Champion',founder:'Beta Founder'};
   const COIN='<svg class="coin" aria-hidden="true"><use href="#i-coin"/></svg>',coins=n=>Number(n).toLocaleString('en-US');
-  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',effect:'Profile effect',gift:'Knife or gloves',gift_back:'Refund',mission:'Mission',season:'Season reward'};
+  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',effect:'Profile effect',gift:'Knife or gloves',gift_back:'Refund',mission:'Mission',season:'Season reward',happy:'Happy Hour',revenge:'Revenge',steps:'First steps'};
   async function loadShop(){
     if(!currentUser||!shopInstalled){renderShop();return 0;}
     const run=++shopRun,id=currentUser.id;shopAt=Date.now();const {data,error}=await supabaseClient.rpc('shop_state');if(run!==shopRun||sessionUserId!==id)return 0;
@@ -1482,6 +1487,78 @@
   }
 
   // Missions
+  // ---------- Happy Hour, first steps, revenge, queue alert, ELO editing (growth.sql) ----------
+  let growth=null,growthInstalled=true,growthAt=null,growthPeople={},eloPick=null,growthFilled=false;
+  async function loadGrowth(){
+    if(!currentUser||!growthInstalled||!supabaseClient)return;const id=currentUser.id,{data,error}=await supabaseClient.rpc('growth_state');if(sessionUserId!==id)return;
+    if(error){if(votesMissing(error))growthInstalled=false;else console.error('Happy Hour:',error);growth=null;renderGrowth();return;}
+    if(!data||typeof data!=='object'||!Array.isArray(data.revenge)){growth=null;renderGrowth();return;}
+    growth=data;growthAt=Date.now();renderGrowth();
+    const need=data.revenge.map(x=>x.user).filter(x=>!growthPeople[x]);if(need.length){(await getProfiles(need)).forEach(p=>{growthPeople[p.id]=p;});if(sessionUserId===id)renderRevenge();}
+    if(data.settings)loadEloLog().catch(console.error);
+  }
+  setInterval(()=>{if(currentUser&&!document.hidden&&['overview','duel'].includes(document.body.dataset.current))loadGrowth().catch(console.error);},60000);
+  setInterval(()=>{if(growth)renderHappy();},10000);
+  function renderHappy(){
+    const box=$('#happyHour'),x=growth?.happy;if(!box)return;box.hidden=!x;if(!x)return;
+    const gone=(Date.now()-growthAt)/1000,left=(x.active?x.end_in:x.start_in)-gone;if(left<=0){box.hidden=true;if(left>-20)setTimeout(()=>loadGrowth().catch(console.error),1500);return;}
+    box.classList.toggle('is-on',x.active);const at=t=>new Date(growthAt+t*1000).toLocaleTimeString(document.documentElement.lang||'en',{hour:'2-digit',minute:'2-digit',hour12:false});
+    setHtml(box,`<svg class="coin"><use href="#i-coin"/></svg><div><strong>HAPPY HOUR</strong><p><span>${x.active?'Every game gives double coins now':'Every game gives double coins'}</span> <b>${at(x.start_in)}–${at(x.end_in)}</b></p></div><div class="happy-left"><small>${x.active?'ENDS IN':'STARTS IN'}</small><b>${leftText(left+59)}</b></div>`);
+  }
+  function renderSteps(){
+    const box=$('#firstSteps'),x=growth?.steps;if(!box)return;box.hidden=!x;if(!x)return;
+    const rows=[['country','Choose your country','settings'],['friend','Add a friend','friends'],['game','Finish your first 1v1 duel','duel']],done=rows.filter(r=>x[r[0]]).length;
+    setHtml(box,`<div class="panel-head"><h3>FIRST STEPS</h3><span class="tag">${done}/3</span></div>${rows.map(([k,t,v],i)=>`<div class="step ${x[k]?'is-done':''}"><i>${x[k]?'<svg><use href="#i-check"/></svg>':i+1}</i><span>${t}</span>${x[k]?'':`<button type="button" class="btn btn-ghost social-small" data-step-go="${v}">GO</button>`}</div>`).join('')}<button type="button" class="btn btn-primary btn-large" id="claimSteps" ${done<3?'disabled':''}>${COIN}<span>GET</span> <b>${coins(x.coins)}</b> <span>COINS</span></button><p class="dash-note" id="stepsMessage" aria-live="polite"></p>`);
+  }
+  document.addEventListener('click',async e=>{
+    const go=e.target.closest('[data-step-go]');if(go){goView(go.dataset.stepGo);return;}
+    const b=e.target.closest('#claimSteps');if(!b||b.disabled)return;b.disabled=true;const {error}=await supabaseClient.rpc('claim_first_steps');
+    if(error){b.disabled=false;setSocialMessage('#stepsMessage',error.message,true);return;}
+    play('win');await loadGrowth();loadShop().catch(console.error);
+  });
+  function renderRevenge(){
+    const box=$('#revengePanel'),list=growth?.revenge||[];if(!box)return;box.hidden=!list.length;if(!list.length)return;
+    const off=duelBusy||duelActive()||!duelsInstalled;
+    setHtml('#revengeList',list.map(x=>{const p=growthPeople[x.user]||{id:x.user};return `<div class="mini-row"><span class="avatar avatar-s">${avatarInner(p)}</span>${nameLink(p)}<span class="duel-map">${escapeHtml(x.map||'')}</span><button class="btn btn-primary social-small" type="button" data-challenge="${escapeHtml(x.user)}" ${off?'disabled':''}>REVENGE</button></div>`;}).join(''));
+  }
+  function renderGrowth(){
+    renderHappy();renderSteps();renderRevenge();
+    const a=$('#queueAlertRow');if(a){a.hidden=!growth;if(growth)$('#queueAlert').checked=growth.alerts;}
+    const g=growth?.settings,box=$('#growthAdmin');if(!box)return;box.hidden=!g;if(!g){growthFilled=false;return;}
+    if(!growthFilled){growthFilled=true;$('#happyOn').checked=g.on;$('#happyFrom').value=g.from;$('#happyTo').value=g.to;$('#alertAt').value=g.alert;$('#happyZone').textContent=g.zone;}
+  }
+  $('#queueAlert')?.addEventListener('change',async e=>{const x=e.target,on=x.checked;x.disabled=true;const {error}=await supabaseClient.rpc('set_queue_alert',{p_on:on});x.disabled=false;if(error){x.checked=!on;alert(error.message);}else if(growth)growth.alerts=on;});
+  $('#growthForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();const b=$('#growthSave');b.disabled=true;
+    const {error}=await supabaseClient.rpc('save_growth',{p_on:$('#happyOn').checked,p_from:Number($('#happyFrom').value),p_to:Number($('#happyTo').value),p_alert:Number($('#alertAt').value)});
+    b.disabled=false;setSocialMessage('#growthMessage',error?error.message:'Saved.',Boolean(error));if(!error){growthFilled=false;await loadGrowth();}
+  });
+  // ELO of one player. The database checks the role again and keeps a record.
+  async function loadEloLog(){
+    const id=currentUser.id,{data,error}=await supabaseClient.rpc('elo_log');if(error||sessionUserId!==id)return;
+    const people=Object.fromEntries((await getProfiles([...new Set(data.flatMap(x=>[x.user_id,x.changed_by]).filter(Boolean))])).map(p=>[p.id,p]));if(sessionUserId!==id)return;
+    setHtml('#eloLog',data.length?data.map(x=>`<div class="elo-change"><div>${nameLink(people[x.user_id]||{id:x.user_id})}<small>${escapeHtml(new Date(x.created_at).toLocaleString(document.documentElement.lang||'en',{dateStyle:'medium',timeStyle:'short'}))}${x.changed_by?` · <span class="user-text">${escapeHtml(playerLabel(people[x.changed_by]||{}))}</span>`:''}${x.reason?` · <span class="user-text">${escapeHtml(x.reason)}</span>`:''}</small></div><span class="tag">${x.mode==='1v1'?'1V1':'5V5'}</span><strong>${x.old_elo} → ${x.new_elo}</strong></div>`).join(''):note('No changes yet.'));
+  }
+  async function pickElo(p){
+    const r=await loadDuelRating(p.id);eloPick={...p,one:r?.elo??1000};$('#eloForm').hidden=false;setHtml('#eloFound','');
+    setHtml('#eloWho',`<span class="avatar avatar-s">${avatarInner(p)}</span>${nameLink(p)}<span><small>5V5</small> <b>${Number(p.elo||0)}</b></span><span><small>1V1</small> <b>${Number(eloPick.one)}</b></span>`);
+    $('#eloNew').value=$('#eloMode').value==='1v1'?eloPick.one:Number(p.elo||0);setSocialMessage('#eloMessage','');
+  }
+  $('#eloMode')?.addEventListener('change',e=>{if(eloPick)$('#eloNew').value=e.target.value==='1v1'?eloPick.one:Number(eloPick.elo||0);});
+  let eloFound=[];
+  $('#eloSearch')?.addEventListener('submit',async e=>{
+    e.preventDefault();$('#eloForm').hidden=true;eloPick=null;
+    try{eloFound=await searchProfiles($('#eloName').value);setHtml('#eloFound',eloFound.length?eloFound.map(p=>`<button type="button" class="mini-row" data-elo-pick="${escapeHtml(p.id)}"><span class="avatar avatar-s">${avatarInner(p)}</span><strong class="user-text">${escapeHtml(playerLabel(p))}</strong><b>${Number(p.elo||0)}</b></button>`).join(''):note('No players found.'));}
+    catch(error){setHtml('#eloFound',note(error.message));}
+  });
+  $('#eloFound')?.addEventListener('click',e=>{const b=e.target.closest('[data-elo-pick]'),p=b&&eloFound.find(x=>x.id===b.dataset.eloPick);if(p)pickElo(p).catch(console.error);});
+  $('#eloForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();if(!eloPick)return;const p=eloPick,mode=$('#eloMode').value,to=Number($('#eloNew').value),was=mode==='1v1'?p.one:Number(p.elo||0),b=$('#eloSave');
+    if(!confirm(`${playerLabel(p)} · ${mode}: ${was} → ${to}?`))return;b.disabled=true;
+    const {error}=await supabaseClient.rpc('set_player_elo',{p_user:p.id,p_mode:mode,p_elo:to,p_reason:$('#eloReason').value.trim()||null});b.disabled=false;
+    if(!error){$('#eloReason').value='';const [fresh]=await getProfiles([p.id]);await pickElo(fresh||{...p,...(mode==='5v5'?{elo:to}:{})});loadEloLog().catch(console.error);sendPushes();if(p.id===currentUser.id){await refreshMe();loadDuel();}}
+    setSocialMessage('#eloMessage',error?error.message:'Saved.',Boolean(error));
+  });
   let missions=null,missionsAt=0;
   const MISSIONS={play:'Finish games',win:'Win games',duel_win:'Win 1v1 duels',team:'Finish 5v5 matches',rivals:'Play 1v1 against different players',map_win:'Win on this map',days:'Play on different days'};
   async function loadMissions(){missionsAt=Date.now();const d=await plusRpc('my_missions');if(d?.day&&d.week){missions={...d,at:Date.now()};renderMissions();}}
@@ -1712,7 +1789,7 @@
     put('#outcomeTitle',won?'VICTORY':'DEFEAT');put('#outcomeMap',map||'');put('#outcomeLabel',label);
     put('#outcomeChange',rated?signedNumber(change):'NO ELO');$('#outcomeChange').className=change>0?'is-up':change<0?'is-down':'';
     $('#outcomeElo').hidden=!rated;$('#outcomeCoins').hidden=true;
-    loadMissions().catch(console.error);loadShop().then(gain=>{if(run===outcomeRun&&gain>0){setHtml('#outcomeCoins',`${COIN}<b>+${coins(gain)}</b>`);$('#outcomeCoins').hidden=false;}}).catch(console.error);
+    loadMissions().catch(console.error);loadGrowth().catch(console.error);loadShop().then(gain=>{if(run===outcomeRun&&gain>0){setHtml('#outcomeCoins',`${COIN}<b>+${coins(gain)}</b>`);$('#outcomeCoins').hidden=false;}}).catch(console.error);
     const up=$('#outcomeLevel');up.hidden=true;up.textContent=b.level>a.level?'LEVEL UP':'LEVEL DOWN';
     const again=$('#outcomeRematch');again.hidden=!rival;if(rival)again.dataset.challenge=rival;else delete again.dataset.challenge;
     const paint=value=>{$('#outcomeNumber').textContent=Math.round(value).toLocaleString('en-US');setHtml('#outcomeBadge',levelBadge(value));$('#outcomeBar').style.width=`${levelInfo(value).progress}%`;};
@@ -2271,6 +2348,7 @@
   }
   setInterval(()=>{if(currentUser&&duel)tickDuel();},500);
   function renderDuelPlayers(){
+    renderRevenge();
     const list=$('#duelPlayers');if(!list||!currentUser)return;
     const others=onlineProfiles.filter(p=>p.id!==currentUser.id),off=duelBusy||duelActive()||!duelsInstalled;
     setHtml(list,others.length?others.slice(0,30).map(p=>`<div class="mini-row"><span class="avatar avatar-s">${avatarInner(p)}</span>${nameLink(p)}<button class="btn btn-ghost social-small" type="button" data-challenge="${escapeHtml(p.id)}" ${off?'disabled':''}>CHALLENGE</button></div>`).join(''):note('No other players are online right now.'));
@@ -2352,7 +2430,7 @@
     if(name==='ranking'){loadCountries().catch(log);loadSeason().catch(log);}
     if(name==='admin')loadSeason().catch(log);
     if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);loadEffects().catch(log);loadGifts().catch(log);}
-    if(name==='overview')loadLive().catch(log);if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
+    if(['overview','duel','settings','admin'].includes(name))loadGrowth().catch(log);if(name==='overview')loadLive().catch(log);if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
     if(name==='admin')$('#discordPanel').hidden=currentRole!=='server_leader'||!communityInstalled;
     if(name==='party')loadParty().catch(log);
     if(name==='ranking'){loadLeaderboard();renderLadder();}
@@ -2443,7 +2521,7 @@
   async function matchRpc(name,args,oldName,oldArgs=args){
     if(matchInstalled){
       const r=await supabaseClient.rpc(name,args);
-      if(!votesMissing(r.error)){if(!r.error&&r.data?.notify?.length){r.data.notify.forEach(id=>{if(id!==currentUser?.id)tellPlayer(id);});sendPushes();}return r;}
+      if(!votesMissing(r.error)){if(!r.error&&r.data?.notify?.length){r.data.notify.forEach(id=>{if(id!==currentUser?.id)tellPlayer(id);});sendPushes();}else if(!r.error&&name==='find_match')sendPushes();return r;}
       matchInstalled=false;
     }
     return oldName?supabaseClient.rpc(oldName,oldArgs):{data:null,error:null};
@@ -3398,6 +3476,47 @@
     ["Win ELO and coins", "Получай ELO и монеты", "ELO ve jeton kazan"],
     ["One rival", "Один соперник", "Tek rakip"],
     ["Separate 1v1 ELO", "Отдельный ELO 1 на 1", "Ayrı 1v1 ELO"],
+    ["HAPPY HOUR", "СЧАСТЛИВЫЙ ЧАС", "MUTLU SAAT"],
+    ["Happy Hour", "Счастливый час", "Mutlu saat"],
+    ["Every game gives double coins now", "Сейчас каждая игра даёт вдвое больше монет", "Şu an her maç iki kat jeton veriyor"],
+    ["Every game gives double coins", "Каждая игра даёт вдвое больше монет", "Her maç iki kat jeton verir"],
+    ["STARTS IN", "НАЧАЛО ЧЕРЕЗ", "BAŞLAMASINA"],
+    ["FIRST STEPS", "ПЕРВЫЕ ШАГИ", "İLK ADIMLAR"],
+    ["First steps", "Первые шаги", "İlk adımlar"],
+    ["Choose your country", "Выберите страну", "Ülkeni seç"],
+    ["Add a friend", "Добавьте друга", "Arkadaş ekle"],
+    ["Finish your first 1v1 duel", "Сыграйте первую дуэль 1 на 1", "İlk 1v1 düellonu bitir"],
+    ["GO", "ПЕРЕЙТИ", "GİT"],
+    ["GET", "ПОЛУЧИТЬ", "AL"],
+    ["COINS", "МОНЕТ", "JETON"],
+    ["Finish all steps first.", "Сначала выполните все шаги.", "Önce tüm adımları bitir."],
+    ["REVENGE", "РЕВАНШ", "İNTİKAM"],
+    ["Revenge", "Реванш", "İntikam"],
+    ["These players beat you last. Win the next duel and get extra coins.", "Эти игроки победили вас последними. Выиграйте следующую дуэль и получите дополнительные монеты.", "Seni en son bu oyuncular yendi. Sonraki düelloyu kazan, ek jeton al."],
+    ["Tell me when a 5v5 match needs only a few more players", "Сообщать, когда для матча 5 на 5 не хватает нескольких игроков", "5v5 maçına birkaç oyuncu kaldığında haber ver"],
+    ["CHECK LEVEL ROLES", "ПРОВЕРИТЬ РОЛИ УРОВНЕЙ", "SEVİYE ROLLERİNİ KONTROL ET"],
+    ["Level roles work.", "Роли уровней работают.", "Seviye rolleri çalışıyor."],
+    ["Add the DISCORD_BOT_TOKEN and DISCORD_SERVER_ID secrets in Supabase first.", "Сначала добавьте в Supabase секреты DISCORD_BOT_TOKEN и DISCORD_SERVER_ID.", "Önce Supabase'e DISCORD_BOT_TOKEN ve DISCORD_SERVER_ID ekle."],
+    ["CHANGE ELO", "ИЗМЕНИТЬ ELO", "ELO DEĞİŞTİR"],
+    ["Mode", "Режим", "Mod"],
+    ["New ELO", "Новый ELO", "Yeni ELO"],
+    ["Reason", "Причина", "Sebep"],
+    ["LAST CHANGES", "ПОСЛЕДНИЕ ИЗМЕНЕНИЯ", "SON DEĞİŞİKLİKLER"],
+    ["No changes yet.", "Изменений пока нет.", "Henüz değişiklik yok."],
+    ["Double coins every day", "Двойные монеты каждый день", "Her gün iki kat jeton"],
+    ["From (hour)", "С (час)", "Başlangıç (saat)"],
+    ["To (hour)", "До (час)", "Bitiş (saat)"],
+    ["Queue alert from (players)", "Уведомлять от (игроков)", "Sıra bildirimi (oyuncu)"],
+    ["Time zone:", "Часовой пояс:", "Saat dilimi:"],
+    ["The end must be later than the start.", "Конец должен быть позже начала.", "Bitiş başlangıçtan sonra olmalı."],
+    ["Choose from 3 to 9 players.", "Выберите от 3 до 9 игроков.", "3 ile 9 oyuncu arası seç."],
+    ["ELO must be from 0 to 5000.", "ELO должен быть от 0 до 5000.", "ELO 0 ile 5000 arasında olmalı."],
+    ["This player is searching or playing now. Try after the game.", "Этот игрок сейчас ищет игру или играет. Попробуйте после игры.", "Bu oyuncu şu an arıyor veya oynuyor. Maçtan sonra dene."],
+    ["Only the Server Leader can do this.", "Это может сделать только лидер сервера.", "Bunu yalnızca sunucu lideri yapabilir."],
+    ["Terms of Use", "Правила", "Kullanım Şartları"],
+    ["Privacy Policy", "Конфиденциальность", "Gizlilik Politikası"],
+    ["By continuing you accept these rules:", "Продолжая, вы принимаете:", "Devam ederek kabul edersin:"],
+    ["RULES AND PRIVACY", "ПРАВИЛА И КОНФИДЕНЦИАЛЬНОСТЬ", "KURALLAR VE GİZLİLİK"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
