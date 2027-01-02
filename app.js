@@ -932,13 +932,19 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
-    clips=null;clipsInstalled=visitsInstalled=voiceInstalled=true;clipRun++;voice={id:'',url:'',at:0};renderClips();['#clipList','#clipWinners','#clipNote','#statsBody','#botState'].forEach(x=>setHtml(x,''));if($('#statsPanel'))$('#statsPanel').hidden=true;growth=null;growthInstalled=true;growthAt=eloPick=null;renderGrowth();resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
+    clips=null;clipsInstalled=visitsInstalled=voiceInstalled=true;clipRun++;voice={id:'',url:'',at:0};renderClips();['#clipList','#clipWinners','#clipNote','#statsBody','#botState'].forEach(x=>setHtml(x,''));if($('#statsPanel'))$('#statsPanel').hidden=true;growth=null;growthInstalled=true;growthAt=eloPick=null;renderGrowth();resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar','#menuMe'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     closeCard();closeVs();myPlace=null;placeAt=0;$$('.skill-slot').forEach(x=>setHtml(x,''));clearTimeout(levelTimer);if($('#levelWindow'))$('#levelWindow').hidden=true;live=null;liveInstalled=true;homeChosen=false;homeMode='5v5';vsRoom=null;setHtml('#homeTop','');profileMode=myTrend='';myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
     ['#partyInviteMessage','#partyInvitesMessage'].forEach(id=>setSocialMessage(id,''));$$('[data-invite-count]').forEach(b=>{b.hidden=true;});
     ['#overviewStats','#overviewMatches','#overviewNotifications','#friendsLeaderboard','#historyStats','#matchHistoryList','#profileStats','#profileMatches','#profileMaps','#eloTrend','#playerPage','#matchChatMessages','#partyInvitesList','#sentInvitesList','#partyInviteResults','#onlinePlayers'].forEach(id=>setHtml(id,''));
   }
+  // Top of the phone menu: picture, both ELOs, coins. The level is the higher one, like the Discord role.
+  function renderMenuMe(){
+    if(!myProfile)return;const five=Number(myProfile.elo||0),one=duel?.me?Number(duel.me.elo):null;
+    setHtml('#menuMe',`<span class="avatar">${avatarInner(myProfile)}</span><span><strong class="user-text">${escapeHtml(playerLabel(myProfile))}</strong><span class="menu-elo"><span class="user-text">5V5 <b>${five.toLocaleString('en-US')}</b></span>${one===null?'':`<span class="user-text">1V1 <b>${one.toLocaleString('en-US')}</b></span>`}${shop?`<span class="menu-coins">${COIN}<b>${coins(shop.coins)}</b></span>`:''}</span></span>${levelBadge(Math.max(five,one??0))}`);
+  }
+  $('#menuMe')?.addEventListener('click',()=>goView('profile'));
   function renderMe(){
     if(!myProfile)return;
     const p=myProfile;
@@ -2578,7 +2584,7 @@
     document.body.classList.remove('dashboard-menu-open');
   };
   const openDashMenu=()=>{
-    dashSidebar?.classList.add('is-open');
+    renderMenuMe();dashSidebar?.classList.add('is-open');
     dashBackdrop?.classList.add('is-open');
     dashBackdrop?.setAttribute('aria-hidden','false');
     dashMenuToggle?.setAttribute('aria-expanded','true');
@@ -2917,7 +2923,7 @@
   const languageDictionaries={
     ru:{
       'HOME':'ГЛАВНАЯ','LEADERBOARD':'ТАБЛИЦА ЛИДЕРОВ','HOW TO PLAY':'КАК ИГРАТЬ','LANG':'ЯЗЫК',
-      'Overview':'Обзор','Play 5v5':'Играть 5 на 5','Party / Lobby':'Группа / Лобби','Friends':'Друзья','Rankings':'Рейтинг','Match history':'История матчей','Profile':'Профиль','Tournaments':'Турниры','Achievements':'Достижения','Chat':'Чат','Settings':'Настройки','Admin Panel':'Панель администратора',
+      'Overview':'Обзор','Play 5v5':'Играть 5 на 5','Party / Lobby':'Группа / Лобби','Friends':'Друзья','Rankings':'Рейтинг','Match history':'История матчей','Profile':'Профиль','Tournaments':'Турниры','Achievements':'Достижения','Chat':'Чат','Settings':'Настройки','Admin Panel':'Админ-панель',
       'COMPETE':'СОРЕВНОВАНИЯ','YOUR PROGRESS':'ВАШ ПРОГРЕСС','COMMUNITY':'СООБЩЕСТВО',
       'PLAYER OVERVIEW':'ОБЗОР ИГРОКА','COMPETITIVE MATCHMAKING':'СОРЕВНОВАТЕЛЬНЫЙ ПОДБОР','MATCH LOBBY':'ЛОББИ МАТЧА','PARTY / LOBBY':'ГРУППА / ЛОББИ','PLAYER FRIENDS':'ДРУЗЬЯ ИГРОКА','GLOBAL RANKINGS':'ГЛОБАЛЬНЫЙ РЕЙТИНГ','MATCH HISTORY':'ИСТОРИЯ МАТЧЕЙ','PLAYER PROFILE':'ПРОФИЛЬ ИГРОКА','TOURNAMENTS':'ТУРНИРЫ','ACHIEVEMENTS':'ДОСТИЖЕНИЯ','COMMUNITY CHAT':'ЧАТ СООБЩЕСТВА','PLAYER SETTINGS':'НАСТРОЙКИ ИГРОКА','ADMIN PANEL':'ПАНЕЛЬ АДМИНИСТРАТОРА',
       'STAFF TOOLS':'ИНСТРУМЕНТЫ ПЕРСОНАЛА','ADMIN ':'АДМИН ',' PANEL':' ПАНЕЛЬ','Manage registered members and community roles.':'Управление зарегистрированными участниками и ролями сообщества.',
