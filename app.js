@@ -1196,7 +1196,10 @@
   $('#cupForm')?.addEventListener('submit',async e=>{e.preventDefault();const n=$('#cupName');if(await cupCall('create_cup',{p_name:n.value.trim(),p_size:Number($('#cupSize').value)}))n.value='';});
   $('#testRoles')?.addEventListener('click',async e=>{
     const b=e.currentTarget;b.disabled=true;let text='',bad=true;
-    try{const r=await pushCall('roles');bad=!/^(ready|updated|these players)/.test(r.roles||'');text=r.roles===undefined?'Update the push function in Supabase first.':r.roles==='off'?'Add the DISCORD_BOT_TOKEN and DISCORD_SERVER_ID secrets in Supabase first.':bad?`Discord: ${r.roles}`:'Level roles work.';}catch(error){text=error.message;}
+    const link=$('#botInvite');link.hidden=true;
+    try{const r=await pushCall('roles');bad=!/^(ready|updated|these players)/.test(r.roles||'');text=r.roles===undefined?'Update the push function in Supabase first.':r.roles==='off'?'Level roles are off. To use them, add the DISCORD_BOT_TOKEN secret in Supabase.':bad?`Discord: ${r.roles}`:'Level roles work.';
+      if(r.roles==='off')bad=false;
+      if(/^https:\/\/discord\.com\/oauth2\/authorize\?client_id=\d+&/.test(r.invite||'')){link.href=r.invite;link.hidden=false;text='One step left: add the bot to your Discord server.';bad=false;}}catch(error){text=error.message;}
     b.disabled=false;setSocialMessage('#discordMessage',text,bad);
   });
   $('#testDiscord')?.addEventListener('click',async e=>{
@@ -3518,6 +3521,9 @@
     ["Privacy Policy", "Конфиденциальность", "Gizlilik Politikası"],
     ["By continuing you accept these rules:", "Продолжая, вы принимаете:", "Devam ederek kabul edersin:"],
     ["RULES AND PRIVACY", "ПРАВИЛА И КОНФИДЕНЦИАЛЬНОСТЬ", "KURALLAR VE GİZLİLİK"],
+    ["Level roles are off. To use them, add the DISCORD_BOT_TOKEN secret in Supabase.", "Роли уровней выключены. Чтобы включить, добавьте в Supabase секрет DISCORD_BOT_TOKEN.", "Seviye rolleri kapalı. Açmak için Supabase'e DISCORD_BOT_TOKEN ekle."],
+    ["One step left: add the bot to your Discord server.", "Остался один шаг: добавьте бота на свой сервер Discord.", "Son adım: botu Discord sunucuna ekle."],
+    ["ADD BOT TO SERVER", "ДОБАВИТЬ БОТА НА СЕРВЕР", "BOTU SUNUCUYA EKLE"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
