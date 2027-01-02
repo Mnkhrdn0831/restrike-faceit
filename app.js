@@ -104,7 +104,7 @@
         if(sessionUserId!==user.id)return;
         if(error)throw error;
         if(!p)throw new Error('Your player profile was not created. Check profiles table INSERT policy.');
-        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadGrowth().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);loadEffects().catch(console.error);loadGifts().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
+        myProfile={...p,avatar_url:p.avatar_url||avatarUrl||null};renderMe();useInvite().catch(console.error);loadGrowth().catch(console.error);loadClips().catch(console.error);noteVisit().catch(console.error);loadWorn().catch(console.error);loadShop().catch(console.error);loadEffects().catch(console.error);loadGifts().catch(console.error);showPlus();loadTags().catch(console.error);loadMissions().catch(console.error);loadSeason().catch(console.error);openLinkedGame().catch(console.error);
         const publicName=p.display_name||p.username||nick;
         $('#dashNickname').textContent=publicName.toUpperCase();
         $('#profileNickname').textContent=publicName;
@@ -155,7 +155,7 @@
     $$('.dash-view').forEach(v=>v.hidden=v.dataset.view!==name);document.body.dataset.current=name;
     $$('.dash-nav').forEach(b=>b.classList.toggle('active',b.dataset.dashView===name));
     moveTab(name);renderSearchPill();if(name==='party'){lobbyCentred='';centreLobby(0);}
-    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',shop:'SHOP',missions:'MISSIONS',clubs:'CLUBS',game:'MATCH',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
+    const titles={overview:'PLAYER OVERVIEW',play:'COMPETITIVE MATCHMAKING',lobby:'MATCH ROOM',duel:'1V1 DUEL',party:'PARTY / LOBBY',friends:'PLAYER FRIENDS',notifications:'NOTIFICATIONS',ranking:'GLOBAL RANKINGS',shop:'SHOP',missions:'MISSIONS',clubs:'CLUBS',game:'MATCH',clips:'CLIP OF THE WEEK',matches:'MATCH HISTORY',profile:'PLAYER PROFILE',player:'PLAYER PROFILE',tournaments:'TOURNAMENTS',achievements:'ACHIEVEMENTS',chat:'COMMUNITY CHAT',settings:'PLAYER SETTINGS',admin:'ADMIN PANEL'};
     $('#dashPageTitle').textContent=titles[name]||'PLAYER OVERVIEW';
     window.scrollTo(0,0);
     if(name==='lobby')startRoom();else stopRoom();
@@ -848,7 +848,7 @@
 
   // ---------- Profile card: a picture of the profile to post anywhere ----------
   const LEVEL_COLORS=['#e8e8ea','#54d858','#54d858','#ffcf33','#ffcf33','#ffcf33','#ffcf33','#ff7a22','#ff7a22','#ff3131'];
-  let cardUrl='',cardFile=null,cardRun=0;
+  let cardUrl='',cardFile=null,cardRun=0,cardWin=false;
   const cardImage=(url,cors)=>new Promise(done=>{const i=new Image();if(cors){i.crossOrigin='anonymous';i.referrerPolicy='no-referrer';}const t=setTimeout(()=>done(null),6000);i.onload=()=>{clearTimeout(t);done(i);};i.onerror=()=>{clearTimeout(t);done(null);};i.src=url;});
   async function drawCard(){
     const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),p=myProfile,one=profileModeNow()==='1v1',r=duel?.me,font=getComputedStyle($('#profileNickname')).fontFamily,name=playerLabel(p);
@@ -874,18 +874,51 @@
     text(location.host||'RS-FACEIT',X,1300,38,{color:'#ff8a5c',weight:700});
     return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('The picture could not be made.')),'image/png'));
   }
+  // A finished game that you won, as a tall picture for a story
+  const say=t=>languageDictionaries[document.documentElement.lang]?.[t]||t;
+  async function drawWin(x){
+    const W=1080,H=1920,X=W/2,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),p=myProfile,me=x.players.find(q=>q.id===p.id),one=x.kind==='1v1',map=mapInfo(x.map),font=getComputedStyle($('#profileNickname')).fontFamily,name=playerLabel(p),frame=worn[p.id]||shop?.equipped;
+    const elo=one?Number(duel?.me?.elo??1000):Number(p.elo||0),level=levelInfo(elo).level,color=LEVEL_COLORS[level-1];
+    const cover=(img,x0,y,w,h)=>{const k=Math.max(w/img.naturalWidth,h/img.naturalHeight),a=img.naturalWidth*k,b=img.naturalHeight*k;g.drawImage(img,x0+(w-a)/2,y+(h-b)/2,a,b);};
+    const text=(t,x0,y,size,o={})=>{g.font=`700 ${size}px ${font}`;let n=size;while(n>18&&g.measureText(t).width>(o.max||940))g.font=`700 ${--n}px ${font}`;g.textAlign=o.align||'center';g.textBaseline='alphabetic';g.fillStyle=o.color||'#fff';g.fillText(t,x0,y);};
+    g.fillStyle='#0b0b0c';g.fillRect(0,0,W,H);const back=map&&await cardImage(map.key+'.webp');if(back)cover(back,0,0,W,1240);
+    const shade=g.createLinearGradient(0,0,0,H);[[0,.72],[.16,.3],[.36,.42],[.6,.97],[1,1]].forEach(([at,a])=>shade.addColorStop(at,`rgba(11,11,12,${a})`));g.fillStyle=shade;g.fillRect(0,0,W,H);
+    const light=g.createRadialGradient(X,760,60,X,760,760);light.addColorStop(0,'rgba(255,90,31,.5)');light.addColorStop(1,'rgba(255,90,31,0)');g.fillStyle=light;g.fillRect(0,0,W,H);
+    // logo, kind of game
+    const mark=$('.brand-mark svg path')?.getAttribute('d');if(mark){g.save();g.translate(70,120);g.scale(1.9,1.9);g.fillStyle='#fff';g.fill(new Path2D(mark));g.restore();}
+    text(one?'1V1':'5V5',W-70,200,84,{align:'right',color:'#ff6a33'});
+    text(say('VICTORY'),X,430,210,{max:960});if(map)text(map.name.toUpperCase(),X,510,54,{color:'#ffb08f'});
+    const Y=800,r=frame?172:196,img=/^https:\/\//.test(p.avatar_url||'')?await cardImage(bigPicture(p.avatar_url)+(bigPicture(p.avatar_url).includes('?')?'&':'?')+'card=1',true):null;
+    g.save();g.beginPath();g.arc(X,Y,r,0,7);g.fillStyle='#26262b';g.shadowColor='#000';g.shadowBlur=60;g.fill();g.shadowBlur=0;g.clip();if(img)cover(img,X-r,Y-r,2*r,2*r);else text(name.slice(0,1).toUpperCase(),X,Y+66,190,{color:'#ff642c'});g.restore();
+    if(frame&&window.RSFrames?.has(frame)){const f=document.createElement('canvas');f.width=f.height=580;RSFrames.draw(f,frame,1.3);g.drawImage(f,X-290,Y-290);}else{g.lineWidth=10;g.strokeStyle='#ff642c';g.beginPath();g.arc(X,Y,r+3,0,7);g.stroke();}
+    text(name,X,1190,112);
+    // level and ELO, centred together
+    const big=elo.toLocaleString('en-US');g.font=`700 150px ${font}`;const w=g.measureText(big).width,left=X-(140+36+w)/2,cx=left+70,cy=1325,a0=Math.PI*.75,arc=(to,k)=>{g.beginPath();g.arc(cx,cy,62,a0,a0+Math.PI*1.5*to);g.strokeStyle=k;g.lineWidth=12;g.lineCap='round';g.stroke();};
+    g.beginPath();g.arc(cx,cy,74,0,7);g.fillStyle='#121214';g.fill();arc(1,'#3a3a40');arc(level/10,color);text(String(level),cx,cy+25,level===10?62:72,{color});text(big,left+176,1380,150,{align:'left',max:1000});
+    const cells=[['ELO',x.change?`+${x.change}`:'—','#5fd668']];if(me?.kills!=null)cells.push([`${say('KILLS')} / ${say('DEATHS')}`,`${me.kills}/${me.deaths}`,'#fff'],['K/D',kdText(me.kills,me.deaths),'#fff']);
+    const gap=24,wide=Math.min(460,(W-120-gap*(cells.length-1))/cells.length),from=X-(wide*cells.length+gap*(cells.length-1))/2;
+    cells.forEach(([k,v,col],i)=>{const x0=from+i*(wide+gap);g.fillStyle='#1c1c20';g.beginPath();if(g.roundRect)g.roundRect(x0,1460,wide,180,8);else g.rect(x0,1460,wide,180);g.fill();text(k,x0+wide/2,1515,32,{color:'#a9a9b2',max:wide-20});text(v,x0+wide/2,1605,80,{color:col,max:wide-20});});
+    g.fillStyle='#ff5a1f';g.fillRect(0,1730,W,190);text(say('PLAY ME ON RS-FACEIT'),X,1810,54);text(location.host||'RS-FACEIT',X,1870,38);
+    return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('The picture could not be made.')),'image/png'));
+  }
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-win-image]');if(!b||b.disabled)return;b.disabled=true;const id=b.dataset.winImage;
+    try{const g=await plusRpc('match_page',{p_id:id});if(g?.players.some(p=>p.id===currentUser?.id&&Number(p.team)===g.winner)){if(g.kind==='5v5')await refreshMe().catch(console.error);await openCard(g);}}
+    finally{b.disabled=false;}
+  });
   function closeCard(){cardRun++;const d=$('#cardDialog');if(d?.open)d.close();if(cardUrl)URL.revokeObjectURL(cardUrl);cardUrl='';cardFile=null;}
-  async function openCard(){
-    if(!myProfile)return;closeCard();const run=++cardRun,d=$('#cardDialog'),img=$('#cardPicture');img.hidden=true;['#cardShare','#cardSave'].forEach(x=>{$(x).hidden=true;});setSocialMessage('#cardMessage','Making your card…');d.showModal();
+  async function openCard(win=null){
+    if(win instanceof Event)win=null;
+    if(!myProfile)return;closeCard();const run=++cardRun,d=$('#cardDialog'),img=$('#cardPicture');img.hidden=true;['#cardShare','#cardSave'].forEach(x=>{$(x).hidden=true;});setSocialMessage('#cardMessage','Making your card…');$('#cardTitle').textContent=win?'WIN PICTURE':'YOUR CARD';cardWin=Boolean(win);d.showModal();
     try{
-      await document.fonts?.ready;const blob=await drawCard();if(run!==cardRun)return;const file=`${(myProfile.username||'player').replace(/[^a-z0-9_-]/gi,'')||'player'}-rs-faceit.png`;
+      await document.fonts?.ready;const blob=await(win?drawWin(win):drawCard());if(run!==cardRun)return;const file=`${(myProfile.username||'player').replace(/[^a-z0-9_-]/gi,'')||'player'}-rs-faceit${win?'-win':''}.png`;
       cardUrl=URL.createObjectURL(blob);cardFile=window.File?new File([blob],file,{type:'image/png'}):null;img.src=cardUrl;img.hidden=false;const save=$('#cardSave');save.href=cardUrl;save.download=file;save.hidden=false;
       let can=false;try{can=Boolean(cardFile&&navigator.canShare?.({files:[cardFile]}));}catch(_error){/* sharing files is not possible here */}$('#cardShare').hidden=!can;setSocialMessage('#cardMessage','On a phone you can also hold the picture to save it.');
     }catch(error){if(run===cardRun){console.error('Card:',error);setSocialMessage('#cardMessage','The picture could not be made.',true);}}
   }
   $('#openCard')?.addEventListener('click',openCard);$('#cardClose')?.addEventListener('click',closeCard);$('#cardDialog')?.addEventListener('close',()=>{if(cardUrl)closeCard();});
   $('#cardDialog')?.addEventListener('click',e=>{if(e.target===e.currentTarget)closeCard();});
-  $('#cardShare')?.addEventListener('click',()=>{if(cardFile)navigator.share({files:[cardFile],text:`1v1 me on RS-FACEIT: ${inviteLink()}`}).catch(()=>{});});
+  $('#cardShare')?.addEventListener('click',()=>{if(cardFile)navigator.share({files:[cardFile],text:`${cardWin?'I won on RS-FACEIT':'1v1 me on RS-FACEIT'}: ${inviteLink()}`}).catch(()=>{});});
   $('#cardLink')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(inviteLink());setSocialMessage('#cardMessage','Invite link copied.');}catch(_error){setSocialMessage('#cardMessage',inviteLink());}});
   function trendHtml(points){
     if(points.length<2)return note('Your ELO graph appears after two rated matches.');
@@ -899,7 +932,7 @@
   function resetMyData(){
     resetDuel();
     activeBan=null;clearInterval(banTimer);if($('#banNotice'))$('#banNotice').hidden=true;['#staffMatches','#staffReports','#staffBans'].forEach(id=>setHtml(id,''));setSocialMessage('#staffMessage','');resetClaim();
-    growth=null;growthInstalled=true;growthAt=eloPick=null;renderGrowth();resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
+    clips=null;clipsInstalled=visitsInstalled=voiceInstalled=true;clipRun++;voice={id:'',url:'',at:0};renderClips();['#clipList','#clipWinners','#clipNote','#statsBody','#botState'].forEach(x=>setHtml(x,''));if($('#statsPanel'))$('#statsPanel').hidden=true;growth=null;growthInstalled=true;growthAt=eloPick=null;renderGrowth();resetPlus();gifts=giftAdmin=giftEdit=giftPicture=giftSure=null;giftsInstalled=true;giftId=giftPick='';giftRun++;['#giftGrid','#giftOrders','#giftQueue','#giftStock'].forEach(x=>setHtml(x,''));if($('#giftAdmin'))$('#giftAdmin').hidden=true;effects=null;effectsInstalled=true;effectSure=null;shopTab='frames';effectRun++;$('#myEffect')?.setAttribute('f','');setHtml('#effectGrid','');shop=null;shopInstalled=true;shopPick=shopSure=null;shopBusy=false;shopRun++;worn={};frameTags.forEach(setFrame);['#shopGrid','#shopStage','#coinHistory','#chipAvatar','#profileAvatar'].forEach(x=>setHtml(x,''));if($('#coinChip'))$('#coinChip').hidden=$('#shopCard').hidden=true;
     cups=null;cupPeople={};cupRun++;clearTimeout(cupTimer);communityInstalled=true;Object.keys(commended).forEach(k=>delete commended[k]);['#cupList','#awardList','#profileCard','#inviteCount','#duelCommend'].forEach(x=>setHtml(x,''));
     ladder=null;ladderInstalled=true;ladderPeople={};rankTab='weekly';['#ladderPodium','#ladderRows','#ladderMe','#ladderLast','#profileMedals'].forEach(x=>setHtml(x,''));
     closeCard();closeVs();myPlace=null;placeAt=0;$$('.skill-slot').forEach(x=>setHtml(x,''));clearTimeout(levelTimer);if($('#levelWindow'))$('#levelWindow').hidden=true;live=null;liveInstalled=true;homeChosen=false;homeMode='5v5';vsRoom=null;setHtml('#homeTop','');profileMode=myTrend='';myProfile=null;myStats=null;myStatsAt=0;['#homeHero','#homeMatches'].forEach(x=>setHtml(x,''));friendProfiles=[];stopOnline();pendingInvites=[];popupInvite=null;closedPopups.clear();if($('#invitePopup'))$('#invitePopup').hidden=true;sentInvites=[];inviteResults=null;roomId=null;stopRoom();
@@ -1196,9 +1229,10 @@
   $('#cupForm')?.addEventListener('submit',async e=>{e.preventDefault();const n=$('#cupName');if(await cupCall('create_cup',{p_name:n.value.trim(),p_size:Number($('#cupSize').value)}))n.value='';});
   $('#testRoles')?.addEventListener('click',async e=>{
     const b=e.currentTarget;b.disabled=true;let text='',bad=true;
-    const link=$('#botInvite');link.hidden=true;
+    const link=$('#botInvite');link.hidden=true;setHtml('#botState','');
     try{const r=await pushCall('roles');bad=!/^(ready|updated|these players)/.test(r.roles||'');text=r.roles===undefined?'Update the push function in Supabase first.':r.roles==='off'?'Level roles are off. To use them, add the DISCORD_BOT_TOKEN secret in Supabase.':bad?`Discord: ${r.roles}`:'Level roles work.';
       if(r.roles==='off')bad=false;
+      if(r.bot&&r.roles!=='off'&&!r.invite){const line=(name,x)=>{const miss=/^missing: (.+)$/.exec(x||''),ok=x==='ready';return `<div class="bot-line"><b class="${ok?'is-up':'is-down'}">${ok?'✓':'!'}</b><div><span>${name}</span>${ok?'':miss?`<small><span>Turn on for the bot\'s role in Discord:</span> <b class="user-text">${escapeHtml(miss[1])}</b></small>`:`<small class="user-text">${escapeHtml(x||'')}</small>`}</div></div>`;};setHtml('#botState',line('Commands /elo /top /queue',r.bot.commands)+line('Team voice channels',r.bot.voice));}
       if(/^https:\/\/discord\.com\/oauth2\/authorize\?client_id=\d+&/.test(r.invite||'')){link.href=r.invite;link.hidden=false;text='One step left: add the bot to your Discord server.';bad=false;}}catch(error){text=error.message;}
     b.disabled=false;setSocialMessage('#discordMessage',text,bad);
   });
@@ -1247,9 +1281,9 @@
     if(!data||typeof data!=='object'){shopInstalled=false;return;}
     const before=worn;worn=data;frameTags.forEach(tag=>{const u=tag.getAttribute('u');if(u&&before[u]!==worn[u])setFrame(tag);});
   }
-  const FRAME_NAMES={crosshair:'Crosshair',frost:'Frost',inferno:'Inferno',thunder:'Thunder',comet:'Comet',void:'Void',phoenix:'Phoenix',dragon:'Dragon',champion:'Champion',founder:'Beta Founder'};
+  const FRAME_NAMES={crosshair:'Crosshair',frost:'Frost',inferno:'Inferno',thunder:'Thunder',comet:'Comet',void:'Void',phoenix:'Phoenix',dragon:'Dragon',champion:'Champion',founder:'Beta Founder',clip:'Clip of the Week'};
   const COIN='<svg class="coin" aria-hidden="true"><use href="#i-coin"/></svg>',coins=n=>Number(n).toLocaleString('en-US');
-  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',effect:'Profile effect',gift:'Knife or gloves',gift_back:'Refund',mission:'Mission',season:'Season reward',happy:'Happy Hour',revenge:'Revenge',steps:'First steps'};
+  const COIN_REASONS={'5v5_win':'5v5 win','5v5_loss':'5v5 game','1v1_win':'1v1 win','1v1_loss':'1v1 game',first_win:'First win of the day',award:'Achievement',ladder:'Weekly ladder',cup:'Cup win',buy:'Frame',effect:'Profile effect',gift:'Knife or gloves',gift_back:'Refund',mission:'Mission',season:'Season reward',happy:'Happy Hour',revenge:'Revenge',steps:'First steps',clip:'Clip of the Week'};
   async function loadShop(){
     if(!currentUser||!shopInstalled){renderShop();return 0;}
     const run=++shopRun,id=currentUser.id;shopAt=Date.now();const {data,error}=await supabaseClient.rpc('shop_state');if(run!==shopRun||sessionUserId!==id)return 0;
@@ -1267,9 +1301,9 @@
     const button=f.owned?`<button type="button" class="btn ${on?'btn-ghost':'btn-primary'} btn-large" data-frame-equip="${on?'':f.id}">${on?'TAKE OFF':'EQUIP'}</button>`
       :f.kind!=='shop'?'':short>0?`<div class="shop-need"><div class="bar"><i style="width:${Math.max(0,Math.round(shop.coins/f.price*100))}%"></i></div><p><span>COINS MISSING</span> <b>${coins(short)}</b></p></div>`
       :`<button type="button" class="btn btn-primary btn-large" data-frame-buy="${f.id}">${shopSure===f.id?'CONFIRM':'BUY'}</button>`;
-    if(!fx)setHtml('#shopStage',`<span class="avatar shop-big">${avatarInner(myProfile,true,f.id)}</span><h2>${escapeHtml(frameName(f.id))}</h2>${f.price?`<p class="shop-price">${COIN}<b>${coins(f.price)}</b></p>`:`<p class="dash-note">${f.kind==='champion'?'Only for cup winners.':f.kind==='season'?'Season reward: 10 games and the right level.':'Only for players of the beta.'}</p>`}${button}`);
+    if(!fx)setHtml('#shopStage',`<span class="avatar shop-big">${avatarInner(myProfile,true,f.id)}</span><h2>${escapeHtml(frameName(f.id))}</h2>${f.price?`<p class="shop-price">${COIN}<b>${coins(f.price)}</b></p>`:`<p class="dash-note">${f.kind==='champion'?'Only for cup winners.':f.kind==='season'?'Season reward: 10 games and the right level.':f.kind==='clip'?'Only for winners of the Clip of the Week.':'Only for players of the beta.'}</p>`}${button}`);
     $$('#shopStage button').forEach(b=>{b.disabled=shopBusy;});
-    if(!fx)setHtml(box,shop.frames.map(x=>`<button type="button" class="shop-item ${x.owned?'is-owned':''}" data-frame-pick="${x.id}"><span class="avatar">${avatarInner(myProfile,false,x.id)}</span><strong>${escapeHtml(frameName(x.id))}</strong><small>${shop.equipped===x.id?'<b>EQUIPPED</b>':x.owned?'<b>OWNED</b>':x.kind==='shop'?`${COIN}${coins(x.price)}`:x.kind==='champion'?'CUP WINNERS':x.kind==='season'?'SEASON':'BETA PLAYERS'}</small></button>`).join(''));
+    if(!fx)setHtml(box,shop.frames.map(x=>`<button type="button" class="shop-item ${x.owned?'is-owned':''}" data-frame-pick="${x.id}"><span class="avatar">${avatarInner(myProfile,false,x.id)}</span><strong>${escapeHtml(frameName(x.id))}</strong><small>${shop.equipped===x.id?'<b>EQUIPPED</b>':x.owned?'<b>OWNED</b>':x.kind==='shop'?`${COIN}${coins(x.price)}`:x.kind==='champion'?'CUP WINNERS':x.kind==='season'?'SEASON':x.kind==='clip'?'CLIP WINNERS':'BETA PLAYERS'}</small></button>`).join(''));
     $$('#shopGrid [data-frame-pick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.framePick===f.id)));
     setHtml('#coinHistory',shop.history.length?shop.history.map(x=>`<div class="mini-row"><span>${COIN_REASONS[x.reason]||''}</span>${x.key?`<em>${escapeHtml(x.reason==='buy'?FRAME_NAMES[x.key]||x.key:x.key)}</em>`:''}<strong class="${x.amount>0?'is-up':'is-down'}">${x.amount>0?'+':'−'}${coins(Math.abs(x.amount))}</strong></div>`).join(''):note('No coins yet. Finish a game to earn some.'));
   }
@@ -1465,7 +1499,7 @@
     const min=Math.max(1,Math.round((Date.parse(g.at)-Date.parse(g.started))/60000)),step=(b,i)=>`<li><span class="match-thumb">${mapImage(mapInfo(b.map))}</span><div><strong>${escapeHtml(b.map)}</strong><small><b class="is-down">BAN</b> ${one?`<span class="user-text">${escapeHtml(playerLabel(who(g.captains[b.team-1])))}</span>`:`<span>TEAM ${Number(b.team)}</span>`}</small></div></li>`;
     setHtml('#gamePage',`<div class="room-head game-head">${map?mapImage(map):''}${side(1)}<div class="room-status"><span class="tag">${one?'1V1 DUEL':'COMPETITIVE 5V5'}</span><h2>${map?escapeHtml(map.name).toUpperCase():'—'}</h2><p>${escapeHtml(new Date(g.at).toLocaleString(document.documentElement.lang||'en',{dateStyle:'medium',timeStyle:'short'}))} · ${min} min</p></div>${side(2)}</div>
       ${perfHtml(g,people,mvp)}
-      <div class="social-actions game-actions"><button type="button" class="btn btn-primary" id="copyGame">COPY LINK</button>${!one&&mineIn?`<button type="button" class="btn btn-ghost" data-open-room="${escapeHtml(g.id)}">MATCH ROOM</button>`:''}</div>
+      <div class="social-actions game-actions"><button type="button" class="btn btn-primary" id="copyGame">COPY LINK</button>${g.players.some(p=>p.id===currentUser.id&&Number(p.team)===g.winner)?`<button type="button" class="btn btn-primary" data-win-image="${escapeHtml(g.id)}">WIN PICTURE</button>`:''}${!one&&mineIn?`<button type="button" class="btn btn-ghost" data-open-room="${escapeHtml(g.id)}">MATCH ROOM</button>`:''}</div>
       ${[1,2].sort((a,b)=>(b===g.winner)-(a===g.winner)).map(t=>`<div class="panel score-panel"><div class="score-row score-head"><h3>${title(t)}</h3><span class="score-num">K</span><span class="score-num">D</span><span class="score-num">K/D</span><span class="score-num">ELO</span><span class="score-end"></span></div>${teams[t-1].map(row).join('')}</div>`).join('')}
       <p class="dash-note">Players enter their own kills and deaths.</p>
       ${g.bans.length?`<div class="panel"><div class="panel-head"><h3>MAP VETO</h3></div><ol class="veto-steps">${g.bans.map(step).join('')}${map?`<li class="is-picked"><span class="match-thumb">${mapImage(map)}</span><div><strong>${escapeHtml(map.name)}</strong><small><b class="is-up">PLAYED</b></small></div></li>`:''}</ol></div>`:''}`);
@@ -1537,6 +1571,55 @@
     const {error}=await supabaseClient.rpc('save_growth',{p_on:$('#happyOn').checked,p_from:Number($('#happyFrom').value),p_to:Number($('#happyTo').value),p_alert:Number($('#alertAt').value)});
     b.disabled=false;setSocialMessage('#growthMessage',error?error.message:'Saved.',Boolean(error));if(!error){growthFilled=false;await loadGrowth();}
   });
+  // ---------- Clip of the Week, visits and statistics (clips-and-discord.sql) ----------
+  let clips=null,clipsInstalled=true,clipPeople={},clipRun=0,clipBusy=false,visitsInstalled=true;
+  const CLIP_SITES=[[/youtu/,'YouTube'],[/tiktok/,'TikTok'],[/medal/,'Medal'],[/streamable/,'Streamable'],[/twitch/,'Twitch'],[/instagram/,'Instagram']],clipSite=u=>{try{const x=new URL(u);return x.protocol==='https:'?CLIP_SITES.find(([r])=>r.test(x.hostname))?.[1]||'':'';}catch(_error){return '';}};
+  async function loadClips(){
+    if(!currentUser||!clipsInstalled||!supabaseClient)return;const run=++clipRun,id=currentUser.id,{data,error}=await supabaseClient.rpc('clips_state');if(run!==clipRun||sessionUserId!==id)return;
+    if(error){if(votesMissing(error)){clipsInstalled=false;clips=null;}else console.error('Clips:',error);renderClips();return;}
+    if(!data||!Array.isArray(data.list)){clips=null;renderClips();return;}
+    const need=[...new Set([...data.list,...data.winners].map(c=>c.user))].filter(u=>!clipPeople[u]);if(need.length)(await getProfiles(need)).forEach(p=>{clipPeople[p.id]=p;});if(run!==clipRun)return;
+    clips={...data,at:Date.now()};renderClips();
+  }
+  function renderClips(){
+    const nav=$('.dash-nav[data-dash-view="clips"]'),card=$('#clipCard');if(!nav)return;nav.hidden=card.hidden=!clips;$('#clipBody').hidden=!clips;$('#clipEmpty').hidden=Boolean(clips);if(!clips)return;
+    const n=clips.list.length;setHtml(card,`<svg><use href="#i-clip"/></svg><div><strong>CLIP OF THE WEEK</strong><small>${n?`<span>Clips this week:</span> ${n}`:'<span>Be the first to send a clip</span>'}</small></div><b>${!n?'SEND':clips.vote?'WATCH':'VOTE'}</b>`);
+    $('#clipLeft').textContent=leftText(Math.max(0,clips.ends_in-(Date.now()-clips.at)/1000)+59);
+    setHtml('#clipPrize',`<span class="avatar">${avatarInner(myProfile,false,'clip')}</span><span>${COIN}<b>500</b></span><span>Special frame</span>`);
+    $('#clipForm').hidden=!clips.can||Boolean(clips.mine);const why=!clips.can?'Finish one game to send a clip and vote.':clips.mine==='removed'?'Staff removed your clip. You can send a new one next week.':clips.mine?'Your clip is in. Ask your friends to vote!':'';setHtml('#clipNote',why?note(why):'');
+    const staff=Boolean(currentRole)&&canModerate();
+    setHtml('#clipList',n?clips.list.map(c=>{const mine=c.user===currentUser.id,on=clips.vote===c.id,site=clipSite(c.url);return `<div class="clip-row ${mine?'is-mine':''}">${site?`<a class="clip-watch" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span class="user-text">${site}</span></a>`:'<span></span>'}<div class="clip-info"><strong class="user-text">${escapeHtml(c.title)}</strong><small>${nameLink(clipPeople[c.user]||{id:c.user})}${mine||staff?`<button type="button" class="clip-delete" data-clip-remove="${escapeHtml(c.id)}">REMOVE</button>`:''}</small></div><button type="button" class="clip-vote" data-clip-vote="${escapeHtml(c.id)}" aria-pressed="${on}" ${mine||!clips.can||clipBusy?'disabled':''}><b>${Number(c.votes)}</b><span>${on?'VOTED':mine?'VOTES':'VOTE'}</span></button></div>`;}).join(''):note('No clips yet this week.'));
+    $('#clipWinPanel').hidden=!clips.winners.length;setHtml('#clipWinners',clips.winners.map(c=>`<div class="clip-winner"><span class="avatar avatar-s">${avatarInner(clipPeople[c.user]||{id:c.user})}</span><div><strong class="user-text">${escapeHtml(c.title)}</strong><small>${nameLink(clipPeople[c.user]||{id:c.user})}</small></div>${clipSite(c.url)?`<a class="btn btn-ghost social-small" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">WATCH</a>`:''}</div>`).join(''));
+  }
+  async function clipCall(name,args,done=''){
+    if(clipBusy)return false;clipBusy=true;const {error}=await supabaseClient.rpc(name,args);clipBusy=false;setSocialMessage('#clipMessage',error?error.message:done,Boolean(error));await loadClips();renderClips();return !error;
+  }
+  $('#clipForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();let url=$('#clipUrl').value.trim();if(url&&!/^https?:/i.test(url))url='https://'+url;if(await clipCall('add_clip',{p_url:url.replace(/^http:/i,'https:'),p_title:$('#clipTitle').value.trim()},'Your clip is in.'))e.target.reset();
+  });
+  $('[data-view="clips"]')?.addEventListener('click',e=>{
+    const v=e.target.closest('[data-clip-vote]'),x=e.target.closest('[data-clip-remove]');
+    if(v&&!v.disabled)clipCall('vote_clip',{p_clip:v.dataset.clipVote});else if(x&&confirm('Remove this clip?'))clipCall('remove_clip',{p_clip:x.dataset.clipRemove});
+  });
+  // Counts one visit per hour. "true" means that the server has Discord work waiting.
+  async function noteVisit(){
+    if(!currentUser||!visitsInstalled||document.hidden||!supabaseClient)return;const {data,error}=await supabaseClient.rpc('note_visit');
+    if(error){if(votesMissing(error))visitsInstalled=false;return;}if(data===true)sendPushes();
+  }
+  setInterval(()=>noteVisit().catch(console.error),240000);
+  async function loadStats(){
+    const box=$('#statsPanel');if(!box)return;if(currentRole!=='server_leader'||!visitsInstalled){box.hidden=true;return;}
+    const id=currentUser.id,{data:d,error}=await supabaseClient.rpc('admin_stats');if(sessionUserId!==id)return;if(error||!d?.days){box.hidden=true;if(error&&!votesMissing(error))console.error('Statistics:',error);return;}
+    box.hidden=false;const lang=document.documentElement.lang||'en',day=x=>new Date(x+'T12:00:00').toLocaleDateString(lang,{weekday:'short',day:'numeric',month:'short'}),hour=i=>`${String(i).padStart(2,'0')}:00–${String((i+1)%24).padStart(2,'0')}:00`;
+    const tile=(v,k)=>`<div><strong>${Number(v).toLocaleString('en-US')}</strong><span>${k}</span></div>`;
+    const plot=(title,rows,ends,unit)=>{const top=Math.max(1,...rows.map(r=>r.n)),best=rows.reduce((a,r)=>r.n>a.n?r:a,rows[0]);return `<section class="bars"><header><h4>${title}</h4><output data-rest="${best.n?escapeHtml(best.name):''}" data-n="${best.n}">${best.n?`<span>Highest</span>: <b class="user-text">${escapeHtml(best.name)} · ${best.n}</b>`:'<span>No data yet</span>'}</output></header><div class="bar-plot">${rows.map(r=>`<button type="button" data-bar="${escapeHtml(r.name)}" data-n="${r.n}" aria-label="${escapeHtml(r.name)}: ${r.n}"><i style="height:${r.n?Math.max(2,Math.round(r.n/top*100)):0}%"></i></button>`).join('')}</div><div class="bar-ends user-text">${ends.map(x=>`<span>${escapeHtml(x)}</span>`).join('')}</div></section>`;};
+    setHtml('#statsBody',`<div class="stat-tiles">${tile(d.now,'ONLINE THIS HOUR')}${tile(d.week,'PLAYERS IN 7 DAYS')}${tile(d.new7,'NEW IN 7 DAYS')}${tile(d.total,'ACCOUNTS')}${tile(d.played,'PLAYED A GAME')}</div>`
+      +plot('PLAYERS PER DAY',d.days.map(x=>({name:day(x.day),n:x.visitors})),[day(d.days[0].day),day(d.days[13].day)])+plot('GAMES PER DAY',d.days.map(x=>({name:day(x.day),n:x.five+x.one})),[day(d.days[0].day),day(d.days[13].day)])
+      +plot('BUSIEST HOURS (14 DAYS)',d.hours.map((x,i)=>({name:hour(i),n:x.visitors})),['00','06','12','18','23'])
+      +`<details class="stat-table"><summary>SHOW AS TABLE</summary><table><thead><tr><th>DAY</th><th>PLAYERS</th><th>NEW</th><th>5V5</th><th>1V1</th></tr></thead><tbody>${d.days.slice().reverse().map(x=>`<tr><td class="user-text">${escapeHtml(day(x.day))}</td><td>${x.visitors}</td><td>${x.new}</td><td>${x.five}</td><td>${x.one}</td></tr>`).join('')}</tbody></table></details><p class="dash-note"><span>Visits are counted since</span> <b class="user-text">${d.since?escapeHtml(day(d.since)):'—'}</b></p>`);
+  }
+  const showBar=e=>{const b=e.target.closest?.('[data-bar]');if(!b)return;const box=b.closest('.bars');box.querySelectorAll('.is-on').forEach(x=>x.classList.remove('is-on'));b.classList.add('is-on');const o=box.querySelector('output');o.innerHTML='<b class="user-text"></b>';o.firstChild.textContent=`${b.dataset.bar} · ${b.dataset.n}`;};
+  ['pointerover','focusin','click'].forEach(t=>$('#statsPanel')?.addEventListener(t,showBar));
   // ELO of one player. The database checks the role again and keeps a record.
   async function loadEloLog(){
     const id=currentUser.id,{data,error}=await supabaseClient.rpc('elo_log');if(error||sessionUserId!==id)return;
@@ -1782,11 +1865,19 @@
     if(error){setSocialMessage('#roomCodeMessage',error.message,true);return;}
     input.value='';tellRoom();await loadRoom();
   });
+  // The server opens a Discord voice channel for each team when the match goes live.
+  let voice={id:'',url:'',at:0},voiceInstalled=true;
+  function renderVoice(){
+    const box=$('#roomVoice'),m=room?.match;if(!box)return;if(voice.id!==m?.id)voice={id:m?.id||'',url:'',at:0};
+    const live=Boolean(m&&m.status==='live'&&!isFinished(m)&&room.isPlayer&&voiceInstalled);box.hidden=!live||!voice.url;if(!box.hidden)$('#voiceLink').href=voice.url;
+    if(!live||Date.now()-voice.at<(voice.url?60000:8000))return;const mine=voice;mine.at=Date.now();
+    supabaseClient.rpc('my_voice',{p_match_id:m.id}).then(({data,error})=>{if(error){if(votesMissing(error))voiceInstalled=false;return;}const url=/^https:\/\/discord\.com\/channels\/\d+\/\d+$/.test(data||'')?data:'';if(mine.url!==url){mine.url=url;if(room&&voice===mine)renderVoice();}}).catch(console.error);
+  }
   const tellRoom=()=>room?.players.forEach(p=>{if(p.user_id!==currentUser?.id)tellPlayer(p.user_id);});
   const vetoLeft=()=>room?.veto?.turn?room.veto.until-Date.now():null;
   // Full-screen VICTORY / DEFEAT with the ELO counting up. Shown once, only if this page saw the game live.
   let outcomeRun=0,sawOpen=null;
-  function showOutcome({won,from,to,rated=true,map,label,rival=null}){
+  function showOutcome({won,from,to,rated=true,map,label,rival=null,id=''}){
     const box=$('#outcomeWindow');if(!box)return;const run=++outcomeRun,a=levelInfo(from),b=levelInfo(to),change=to-from;
     box.classList.toggle('is-win',won);box.classList.toggle('is-loss',!won);
     const put=(id,text)=>{const el=$(id);el.textContent=text;};
@@ -1795,6 +1886,7 @@
     $('#outcomeElo').hidden=!rated;$('#outcomeCoins').hidden=true;
     loadMissions().catch(console.error);loadGrowth().catch(console.error);loadShop().then(gain=>{if(run===outcomeRun&&gain>0){setHtml('#outcomeCoins',`${COIN}<b>+${coins(gain)}</b>`);$('#outcomeCoins').hidden=false;}}).catch(console.error);
     const up=$('#outcomeLevel');up.hidden=true;up.textContent=b.level>a.level?'LEVEL UP':'LEVEL DOWN';
+    const pic=$('#outcomeShare');pic.hidden=!won||!id||!plusInstalled();pic.dataset.winImage=id;
     const again=$('#outcomeRematch');again.hidden=!rival;if(rival)again.dataset.challenge=rival;else delete again.dataset.challenge;
     const paint=value=>{$('#outcomeNumber').textContent=Math.round(value).toLocaleString('en-US');setHtml('#outcomeBadge',levelBadge(value));$('#outcomeBar').style.width=`${levelInfo(value).progress}%`;};
     const finish=()=>{paint(to);if(rated&&a.level!==b.level)up.hidden=false;};
@@ -1970,7 +2062,7 @@
     const before=!finished&&m.status!=='cancelled'&&players.length===10;if(before)loadScout(m.id,players.map(p=>p.user_id),'5v5',()=>{if(room?.match.id===m.id)renderRoom();}).catch(console.error);
     const sc=before?scoutHtml(scouts[m.id]?.data,teams.map(t=>t.slice().sort((a,b)=>elo(b)-elo(a)).map(p=>p.user_id)),people,mean,['TEAM 1','TEAM 2']):'';setHtml('#roomScout',sc);$('#roomScout').hidden=!sc;
     renderSide('#roomSide',room.side,m.id,['TEAM 1','TEAM 2'],live);
-    renderCode();
+    renderCode();renderVoice();
     renderResult();
     if(resultState){const rs=resultState();syncPane('lobbyRoom',m.id,finished||rs.canSubmit,room.messages.filter(x=>x.sender_id!==currentUser.id).length);}
     tickTimerOnly();
@@ -2045,7 +2137,7 @@
     const n=claims.length,total=room.players.length||10,me=room.players.find(p=>p.user_id===currentUser.id);
     const won=r?.status==='final'&&me?Number(me.team_number)===r.winner_team:null,change=me?.elo_after!=null&&me?.elo_before!=null?me.elo_after-me.elo_before:null;
     if(me&&won===null)sawOpen=m.id;
-    else if(me&&sawOpen===m.id&&change!==null){sawOpen=null;loadLadder().catch(console.error);showOutcome({won,from:me.elo_before,to:me.elo_after,map:mapInfo(m.map_name)?.name,label:'5V5 MATCH'});}
+    else if(me&&sawOpen===m.id&&change!==null){sawOpen=null;loadLadder().catch(console.error);showOutcome({won,from:me.elo_before,to:me.elo_after,map:mapInfo(m.map_name)?.name,label:'5V5 MATCH',id:m.id});}
     const text=!resultsInstalled?NOT_INSTALLED:claimError?claimError
       :r?.status==='final'?(won===null?'The result is confirmed and ELO has been updated.':won?'Victory confirmed. Your ELO has been updated.':'Defeat confirmed. Your ELO has been updated.')
       :r?.status==='void'?'This match was cancelled by staff. ELO did not change.'
@@ -2212,7 +2304,7 @@
         duelRated=d.id;loadDuelRanking().catch(console.error);loadLadder().catch(console.error);
         if(duelOpened===d.id&&d.winner){
           const first=d.player1===currentUser.id,won=d.winner===currentUser.id,to=first?d.elo1:d.elo2;
-          showOutcome({won,to,from:won?to-d.elo_change:to+d.elo_change,rated:d.elo_change>0,map:mapInfo(d.map)?.name,label:'1V1 DUEL',rival:first?d.player2:d.player1});
+          showOutcome({won,to,from:won?to-d.elo_change:to+d.elo_change,rated:d.elo_change>0,map:mapInfo(d.map)?.name,label:'1V1 DUEL',rival:first?d.player2:d.player1,id:d.id});
         }
       }
       if(newRating)renderMe();
@@ -2432,7 +2524,8 @@
     if(name==='clubs'){setSocialMessage('#clubMessage','');renderClubs();loadClubs().catch(log);}
     if(name==='settings'){setSocialMessage('#countryMessage','');countryOptions();}
     if(name==='ranking'){loadCountries().catch(log);loadSeason().catch(log);}
-    if(name==='admin')loadSeason().catch(log);
+    if(name==='admin'){loadSeason().catch(log);loadStats().catch(log);}
+    if(name==='clips'){setSocialMessage('#clipMessage','');renderClips();}if(name==='clips'||name==='overview')loadClips().catch(log);
     if(name==='shop'){shopSure=null;setSocialMessage('#shopMessage','');renderShop();loadShop().catch(log);loadEffects().catch(log);loadGifts().catch(log);}
     if(['overview','duel','settings','admin'].includes(name))loadGrowth().catch(log);if(name==='overview')loadLive().catch(log);if(name==='tournaments')loadCups().catch(log);if(name==='achievements'||name==='friends')loadMyStats();
     if(name==='admin')$('#discordPanel').hidden=currentRole!=='server_leader'||!communityInstalled;
@@ -3524,6 +3617,64 @@
     ["Level roles are off. To use them, add the DISCORD_BOT_TOKEN secret in Supabase.", "Роли уровней выключены. Чтобы включить, добавьте в Supabase секрет DISCORD_BOT_TOKEN.", "Seviye rolleri kapalı. Açmak için Supabase'e DISCORD_BOT_TOKEN ekle."],
     ["One step left: add the bot to your Discord server.", "Остался один шаг: добавьте бота на свой сервер Discord.", "Son adım: botu Discord sunucuna ekle."],
     ["ADD BOT TO SERVER", "ДОБАВИТЬ БОТА НА СЕРВЕР", "BOTU SUNUCUYA EKLE"],
+    ["WIN PICTURE", "КАРТИНКА ПОБЕДЫ", "GALİBİYET RESMİ"],
+    ["PLAY ME ON RS-FACEIT", "СЫГРАЙ СО МНОЙ НА RS-FACEIT", "RS-FACEIT'TE BENİMLE OYNA"],
+    ["TEAM VOICE", "ГОЛОСОВОЙ КАНАЛ", "TAKIM SESLİSİ"],
+    ["A Discord voice channel only for your team.", "Голосовой канал Discord только для вашей команды.", "Yalnızca takımın için bir Discord ses kanalı."],
+    ["JOIN VOICE", "ВОЙТИ В КАНАЛ", "SESE KATIL"],
+    ["CLIP OF THE WEEK", "КЛИП НЕДЕЛИ", "HAFTANIN KLİBİ"],
+    ["Clip of the Week", "Клип недели", "Haftanın Klibi"],
+    ["Clips", "Клипы", "Klipler"],
+    ["CLIPS", "КЛИПЫ", "KLİPLER"],
+    ["Clips this week:", "Клипов на этой неделе:", "Bu haftaki klipler:"],
+    ["Be the first to send a clip", "Отправьте первый клип", "İlk klibi sen gönder"],
+    ["WATCH", "СМОТРЕТЬ", "İZLE"],
+    ["VOTE", "ГОЛОС", "OY VER"],
+    ["VOTED", "ВЫБРАНО", "OY VERDİN"],
+    ["VOTES", "ГОЛОСА", "OYLAR"],
+    ["THIS WEEK", "ЭТА НЕДЕЛЯ", "BU HAFTA"],
+    ["Send your best clip and vote. The clip with the most votes wins on Monday. It needs at least 2 votes.", "Отправьте лучший клип и голосуйте. В понедельник побеждает клип с наибольшим числом голосов. Нужно минимум 2 голоса.", "En iyi klibini gönder ve oy ver. Pazartesi en çok oy alan klip kazanır. En az 2 oy gerekir."],
+    ["Special frame", "Особая рамка", "Özel çerçeve"],
+    ["Link to your clip", "Ссылка на клип", "Klibinin bağlantısı"],
+    ["Title", "Название", "Başlık"],
+    ["SEND CLIP", "ОТПРАВИТЬ КЛИП", "KLİBİ GÖNDER"],
+    ["LAST WINNERS", "ПРОШЛЫЕ ПОБЕДИТЕЛИ", "SON KAZANANLAR"],
+    ["No clips yet this week.", "На этой неделе клипов пока нет.", "Bu hafta henüz klip yok."],
+    ["Finish one game to send a clip and vote.", "Сыграйте одну игру, чтобы отправлять клипы и голосовать.", "Klip göndermek ve oy vermek için bir oyun bitir."],
+    ["Finish one game first.", "Сначала сыграйте одну игру.", "Önce bir oyun bitir."],
+    ["Staff removed your clip. You can send a new one next week.", "Ваш клип удалила администрация. Новый можно отправить на следующей неделе.", "Klibin yetkililer tarafından kaldırıldı. Gelecek hafta yenisini gönderebilirsin."],
+    ["Your clip is in. Ask your friends to vote!", "Ваш клип принят. Попросите друзей проголосовать!", "Klibin eklendi. Arkadaşlarından oy iste!"],
+    ["Your clip is in.", "Ваш клип принят.", "Klibin eklendi."],
+    ["Use a link from YouTube, TikTok, Medal, Streamable, Twitch or Instagram.", "Нужна ссылка с YouTube, TikTok, Medal, Streamable, Twitch или Instagram.", "YouTube, TikTok, Medal, Streamable, Twitch veya Instagram bağlantısı kullan."],
+    ["The title must have 3 to 60 characters.", "В названии должно быть от 3 до 60 символов.", "Başlık 3 ile 60 karakter arasında olmalı."],
+    ["You already sent a clip this week.", "Вы уже отправили клип на этой неделе.", "Bu hafta zaten bir klip gönderdin."],
+    ["This clip was already sent.", "Этот клип уже отправлен.", "Bu klip zaten gönderildi."],
+    ["Voting for this clip is over.", "Голосование за этот клип закончено.", "Bu klip için oylama bitti."],
+    ["You cannot vote for your own clip.", "Нельзя голосовать за свой клип.", "Kendi klibine oy veremezsin."],
+    ["Clip not found.", "Клип не найден.", "Klip bulunamadı."],
+    ["Remove this clip?", "Удалить этот клип?", "Bu klip kaldırılsın mı?"],
+    ["Only for winners of the Clip of the Week.", "Только для победителей «Клипа недели».", "Yalnızca Haftanın Klibi kazananları için."],
+    ["CLIP WINNERS", "ПОБЕДИТЕЛИ КЛИПОВ", "KLİP KAZANANLARI"],
+    ["STATISTICS", "СТАТИСТИКА", "İSTATİSTİKLER"],
+    ["ONLINE THIS HOUR", "НА САЙТЕ В ЭТОТ ЧАС", "BU SAATTE ÇEVRİMİÇİ"],
+    ["PLAYERS IN 7 DAYS", "ИГРОКОВ ЗА 7 ДНЕЙ", "7 GÜNDE OYUNCU"],
+    ["NEW IN 7 DAYS", "НОВЫХ ЗА 7 ДНЕЙ", "7 GÜNDE YENİ"],
+    ["ACCOUNTS", "АККАУНТЫ", "HESAPLAR"],
+    ["PLAYED A GAME", "СЫГРАЛИ ИГРУ", "OYUN OYNAYAN"],
+    ["PLAYERS PER DAY", "ИГРОКИ ПО ДНЯМ", "GÜNLÜK OYUNCU"],
+    ["GAMES PER DAY", "ИГРЫ ПО ДНЯМ", "GÜNLÜK OYUN"],
+    ["BUSIEST HOURS (14 DAYS)", "САМЫЕ АКТИВНЫЕ ЧАСЫ (14 ДНЕЙ)", "EN YOĞUN SAATLER (14 GÜN)"],
+    ["Highest", "Максимум", "En yüksek"],
+    ["No data yet", "Данных пока нет", "Henüz veri yok"],
+    ["SHOW AS TABLE", "ПОКАЗАТЬ ТАБЛИЦУ", "TABLO OLARAK GÖSTER"],
+    ["DAY", "ДЕНЬ", "GÜN"],
+    ["NEW", "НОВЫЕ", "YENİ"],
+    ["Visits are counted since", "Посещения считаются с", "Ziyaretler şu tarihten beri sayılıyor:"],
+    ["CHECK BOT", "ПРОВЕРИТЬ БОТА", "BOTU KONTROL ET"],
+    ["Commands /elo /top /queue", "Команды /elo /top /queue", "/elo /top /queue komutları"],
+    ["Team voice channels", "Голосовые каналы команд", "Takım ses kanalları"],
+    ["Turn on for the bot's role in Discord:", "Включите для роли бота в Discord:", "Discord'da botun rolü için aç:"],
+    ["SEND", "ОТПРАВИТЬ", "GÖNDER"],
     ["The party leader stopped the search.", "Лидер группы остановил поиск.", "Takım lideri aramayı durdurdu."],
     ["Remove player", "Удалить игрока", "Oyuncuyu çıkar"],
     ["Party matchmaking is not installed yet. The site owner needs to run party-queue.sql.", "Групповой подбор ещё не установлен. Владельцу сайта нужно запустить party-queue.sql.", "Takım eşleştirmesi henüz kurulmadı. Site sahibinin party-queue.sql dosyasını çalıştırması gerekiyor."]
